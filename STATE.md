@@ -82,3 +82,7 @@ None required. Optional: owner look at butt/thigh jiggle and in-match chains; an
 - 2026-11-25 owner: sounds the RoR2 way (no Wwise download) -> v1.2.0 sound route (in-place PCM bank media).
 - 2026-11-25 owner heard the test beep -> v1.2.0 released; animation-per-skin researched (lobby/MVP only).
 - 2026-11-25 presentation pass: two defects found by running the README for real -> v1.2.1.
+- 2026-11-30 game patched to 1.1.4117081 (changelist 4117081, S11.0): `mrforge sync` pulled the exact
+  usmap (`5.3.2-4117081+++depot_marvel+S11.0_release-Marvel.usmap`, sha256 a8939319…a937) + AES key;
+  `mrforge index` built 325025 packages / 41 containers in 7.2 s. doctor: usmap/index ok, texture/material/
+  physics routes available again.
