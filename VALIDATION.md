@@ -3,6 +3,15 @@
 Evidence per tier. `static`, `build`, `package` are proven by the forge; `load` and `gameplay` only by an in-game
 look (`mrforge check-load --confirm`). "live" = run on the build machine against the installed game and tools.
 
+## v1.3.1 - 2026-12-01 (setup follow-up)
+
+| Check | Result | How |
+|---|---|---|
+| Self-copy guard | test failed first (tool folder deleted, FileNotFoundError), passes after the fix | `python tests/run_tests.py` (110) |
+| `mrforge setup` live | 6 tools `installed` from `.mrforge/tools`, no download | live |
+| `setup --from <recycled path>` | warning names the missing folder; uassettool stays installed | live |
+| `setup --force --from .mrforge/tools --only retoc-rivals-cli` | kept as installed, probe ok | live |
+
 ## v1.3.0 - 2026-12-01 (game build 4117081, rebase, regions)
 
 | Check | Result | How |

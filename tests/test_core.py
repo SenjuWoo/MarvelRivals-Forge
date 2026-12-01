@@ -241,6 +241,28 @@ class Tools(ForgeCase):
         self.assertTrue((d / "Plug" / "Plug.uplugin").is_file())
         self.assertEqual(sorted(p.name for p in d.iterdir()), ["Plug"])
 
+    def test_force_from_own_tools_folder_keeps_the_copy(self):
+        """--force --from <forge home>/tools must not delete the installed copy before copying it from itself
+        (2026-12-01: the old tool collection was recycled, .mrforge/tools is the only copy)."""
+        from mrforge.home import home
+        from mrforge.tools import exe_path, setup
+        a = self.tmp / "demo.zip"
+        _zip(a, {"demo.exe": b"EXE"})
+        lk = self._lock(a, b"EXE")
+        setup(lk=lk)
+        r = setup(lk=lk, from_dirs=[str(home() / "tools")], force=True, offline=True)
+        self.assertEqual(r["errors"], [], r)
+        self.assertEqual(r["tools"][0]["source"], "installed")
+        self.assertEqual(exe_path(lk["tools"][0]).read_bytes(), b"EXE")
+
+    def test_missing_from_folder_is_named(self):
+        from mrforge.tools import setup
+        a = self.tmp / "demo.zip"
+        _zip(a, {"demo.exe": b"EXE"})
+        r = setup(lk=self._lock(a, b"EXE"), from_dirs=[str(self.tmp / "recycled")])
+        self.assertEqual(r["tools"][0]["source"], "download")
+        self.assertTrue(any("recycled" in w for w in r["warnings"]), r)
+
     def test_unsafe_archive(self):
         from mrforge.tools import setup
         a = self.tmp / "demo.zip"

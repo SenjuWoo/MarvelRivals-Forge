@@ -170,6 +170,12 @@ def resolve(t: dict, from_dirs: list[Path] | None = None, offline: bool = False,
     if st["installed"] and st["hash_ok"] and not force:
         return {"name": t["name"], "source": "installed", "path": st["path"]}
     found = _find_in(from_dirs or [], t)
+    if found and target.exists() and found.resolve() in (target.resolve(), *target.resolve().parents):
+        # --from pointed at the forge's own tools folder: the match is the installed copy itself. Re-copying it
+        # would delete it first (it is the only copy once an outside collection is gone).
+        if st["installed"] and st["hash_ok"]:
+            return {"name": t["name"], "source": "installed", "path": st["path"]}
+        found = None
     if found:
         if target.exists():
             shutil.rmtree(target)
@@ -218,6 +224,8 @@ def setup(from_dirs: list[str] | None = None, offline: bool = False, force: bool
           only: list[str] | None = None, fetch=None, lk: dict | None = None) -> dict:
     lk = lk or lock()
     results, errors = [], []
+    warnings = [f"--from {d}: folder does not exist; skipped (installed copies in {home() / 'tools'} and verified "
+                "downloads still apply)" for d in from_dirs or [] if not Path(d).is_dir()]
     for t in lk["tools"]:
         if only and t["name"] not in only:
             continue
@@ -238,4 +246,4 @@ def setup(from_dirs: list[str] | None = None, offline: bool = False, force: bool
                  "note": "UAssetTool downloads this DLL itself on its first extraction when missing"}
     except ForgeError:
         pass
-    return {"tools": results, "errors": errors, "oodle": oodle}
+    return {"tools": results, "errors": errors, "warnings": warnings, "oodle": oodle}

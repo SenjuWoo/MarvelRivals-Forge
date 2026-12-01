@@ -109,6 +109,7 @@ def cmd_setup(args, out):
     if args.projects_root:
         save_config({"projects_root": args.projects_root})
     d = setup(args.from_dirs, args.offline, args.force, args.only)
+    out.warn(d.pop("warnings", []))
     for e in d["errors"]:
         out.errors.append(e)
     if d["oodle"] and not d["oodle"]["present"]:
@@ -178,7 +179,8 @@ def cmd_capabilities(args, out):
 
 def cmd_guide(args, out):
     from .knowledge import routes
-    return {"cold_start": ["mrforge doctor", "mrforge setup --from <folder with tool copies>  (or plain mrforge setup)",
+    return {"cold_start": ["mrforge doctor", "mrforge setup  (reuses hash-matching copies in the forge's .mrforge/tools, "
+                           "else downloads the pinned releases; --from <folder> only to adopt copies kept elsewhere)",
                            "mrforge sync", "mrforge index", "mrforge plan \"<what the user wants>\"",
                            "follow the commands it prints"],
             "routes": [{"id": r["id"], "summary": r["summary"], "release": r.get("release"), "commands": r["commands"]}
@@ -638,7 +640,7 @@ def parser() -> argparse.ArgumentParser:
     add("version", cmd_version, "print the forge version")
     add("game", cmd_game, "find the installed game; build, loader, mod manager")
     s = add("setup", cmd_setup, "fetch or adopt the pinned tools into .mrforge/tools")
-    s.add_argument("--from", dest="from_dirs", action="append", help="folder with existing tool copies (matched by hash)")
+    s.add_argument("--from", dest="from_dirs", action="append", help="extra folder with existing tool copies (matched by hash); not needed for the forge's own .mrforge/tools")
     s.add_argument("--offline", action="store_true", help="never download")
     s.add_argument("--force", action="store_true", help="re-resolve even when installed")
     s.add_argument("--only", action="append", help="limit to one tool name (repeatable)")

@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.3.1 - 2026-12-01
+
+Tool setup follow-up.
+
+- Fixed: `mrforge setup --force --from <forge>/.mrforge/tools` deleted a tool's installed folder before copying it
+  from itself, leaving no copy. A `--from` match that is the installed copy is now kept as installed.
+- `setup` names a `--from` folder that does not exist (it was skipped silently) and carries on with the installed
+  copies and verified downloads.
+- `guide`, `setup --help` and the skill say that plain `mrforge setup` reuses the hash-matching copies in
+  `.mrforge/tools` (else downloads the pinned releases); `--from` is only for copies kept elsewhere.
+
 ## 1.3.0 - 2026-12-01
 
 Game patch 1.1.4117081 and less typing for body edits.
