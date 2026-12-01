@@ -3,6 +3,18 @@
 Evidence per tier. `static`, `build`, `package` are proven by the forge; `load` and `gameplay` only by an in-game
 look (`mrforge check-load --confirm`). "live" = run on the build machine against the installed game and tools.
 
+## v1.3.0 - 2026-12-01 (game build 4117081, rebase, regions)
+
+| Check | Result | How |
+|---|---|---|
+| doctor on 1.1.4117081 | all 7 routes available (usmap/index refreshed by sync/index) | live |
+| Offline suite | pass (108 tests) incl. rebase after a simulated patch (physics, sounds), retarget of moved media, add-chain/inflate regions, plan keywords | `python tests/run_tests.py` |
+| selftest texture / physics / mesh --lobby | static/build/package pass on 4117081 (mesh 338 s) | live |
+| Mesh export determinism | `.uemodel` of SK_1061_1061303 (+ _Lobby) byte-identical between builds 4066382 and 4117081 exports | sha256 |
+| `mrforge rebase` (forge-v1-test) | 3 packages, 2 meshes, 2 banks re-extracted, none changed by the patch, 68 s; then build 320 s and validate all pass (V-TEX, V-PHYS x2, V-MESH, V-SND); redeployed | live |
+| Region project (fresh, 1061303) | `mesh inflate --region butt --region thighs` moved 12,598 / 13,362 verts, `mesh check` clean; `phys add-chain --region chest --region butt` 4 roots; `phys springs` 3 regions = 12 bones; build 315 s, validate all pass | live |
+| load / gameplay on 4117081 | not run | needs an in-game look |
+
 ## v1.2.0 - 2026-11-25 (sound route)
 
 | Check | Result | How |

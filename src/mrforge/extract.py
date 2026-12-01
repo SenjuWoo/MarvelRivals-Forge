@@ -78,7 +78,7 @@ def run(root: Path, textures: list[str] | None = None, materials: bool = False, 
     cl = version(groot)["changelist"]
     if m.get("game_changelist") and m["game_changelist"] != cl:
         raise ForgeError("PROJECT_BUILD_STALE", f"project was created for build {m['game_changelist']}, game is {cl}",
-                         "re-extract in a fresh project, or update game_changelist in mrforge.json after reviewing")
+                         "mrforge rebase  (re-extracts this project's vanilla data for the installed build, keeps edits)")
     usmap = require_usmap(cl)
     idx = I.load(cl)
     chosen = select(idx, m["skin_id"], textures, materials, all_, extra, vfx, physics)

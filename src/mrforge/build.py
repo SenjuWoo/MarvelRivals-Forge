@@ -117,6 +117,14 @@ def run(root: Path, game_arg=None, force_meshes: bool = False) -> dict:
     if not lk.get("changelist") and not meshes and not snd_state.get("banks"):
         raise ForgeError("NOT_EXTRACTED", "this project has no vanilla extraction yet",
                          "mrforge extract --textures <glob> | --materials | --physics | --sounds | --all, or mrforge mesh export")
+    from .game import find_game, version
+    from .rebase import stale_parts
+    groot, _ = find_game(game_arg)
+    cl = version(groot)["changelist"]
+    stale = stale_parts(root, cl)
+    if stale:
+        raise ForgeError("PROJECT_BUILD_STALE", f"extracted for game build {sorted(set(stale.values()))} "
+                         f"({', '.join(stale)}), the game is {cl}", "mrforge rebase, then mrforge build")
     t0 = time.time()
     regenerated = X.regenerate_all(root, lk) if lk.get("textures") else []
     tex_changed = X.changed(root, lk) if lk.get("textures") else []
@@ -128,11 +136,6 @@ def run(root: Path, game_arg=None, force_meshes: bool = False) -> dict:
     all_ops = PH.load_ops(root)["assets"]
     phys_ue = [k for k in phys_changed if PH.editor_ops(all_ops.get(k, []))]
     phys_json = [k for k in phys_changed if k not in phys_ue]
-    groot = cl = None
-    if meshes or phys_ue or not lk.get("changelist"):
-        from .game import find_game, version
-        groot, _ = find_game(game_arg)
-        cl = version(groot)["changelist"]
     changelist = lk.get("changelist") or snd_state.get("changelist") or cl
     usmap = require_usmap(changelist)
     stage_root = root / "build" / "stage"

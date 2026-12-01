@@ -82,7 +82,9 @@
         "rim",
         "fresnel",
         "intensity",
-        "gloss"
+        "gloss",
+        "glowing",
+        "glows"
       ],
       "weak_keywords": [
         "shine",
@@ -133,7 +135,21 @@
         "nude",
         "naked",
         "add accessory",
-        "hair style"
+        "hair style",
+        "thicker",
+        "thiccer",
+        "curvy",
+        "curvier",
+        "wider",
+        "larger",
+        "slimmer",
+        "thinner",
+        "fatter",
+        "plumper",
+        "inflate",
+        "enlarge",
+        "shrink",
+        "busty"
       ],
       "weak_keywords": [
         "body",
@@ -146,7 +162,7 @@
         "mrforge new \"<Mod Name>\" --skin <skinId> --kind mesh",
         "cd <project>; mrforge mesh export --lobby",
         "mrforge mesh blend   then edit work/mesh/*.blend in Blender (keep bones, weights, material slots)",
-        "mrforge mesh inflate --bone <bone> --factor 1.2   (optional scripted body-shape edit)",
+        "mrforge mesh inflate --region chest|butt|thighs --factor 1.2   (scripted body-shape edit; or --bone <bone>; 0.9 = smaller)",
         "mrforge mesh preview   then look at build/preview/<mesh>.png",
         "mrforge mesh check",
         "mrforge build   (cooks only edited meshes; mesh build cooks all)",
@@ -191,7 +207,7 @@
         "mrforge new \"<Mod Name>\" --skin <skinId> --kind physics",
         "cd <project>; mrforge extract --physics",
         "mrforge phys list   (nodes, chains, root bones, parameters)",
-        "mrforge phys add-chain --root L_Breast_01_Jnt --root R_Breast_01_Jnt --preset jiggle   (in matches)",
+        "mrforge phys add-chain --region chest --region butt --preset jiggle   (in matches; or --root <bone>)",
         "mrforge phys springs --region chest --region butt --region thighs   (lobby; or --bone <name>)",
         "mrforge phys set Damping 0.25 --bone \"*hair*\"   (tune existing chains)",
         "mrforge build",

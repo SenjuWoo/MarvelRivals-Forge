@@ -73,16 +73,26 @@ SPRING_REGIONS = {
 }
 
 
-def region_bones(regions: list[str] | None, bones: list[str] | None) -> list[str]:
-    """--region names expanded to bones, plus explicit --bone names, in order without repeats."""
+# Chain roots / inflate centres per region: a chain swings the root's children (Breast_02 under Breast_01), and
+# inflate takes each bone with its children, so only the top soft-tissue joint of each side is named.
+CHAIN_REGIONS = {
+    "chest": ["L_Breast_01_Jnt", "R_Breast_01_Jnt"],
+    "butt": ["L_ButtScale", "R_ButtScale"],
+    "thighs": SPRING_REGIONS["thighs"],
+}
+
+
+def region_bones(regions: list[str] | None, bones: list[str] | None, table: dict | None = None) -> list[str]:
+    """--region names expanded to bones (spring bones by default), plus explicit bone names, in order without repeats."""
+    table = SPRING_REGIONS if table is None else table
     out = []
     for r in regions or []:
-        if r not in SPRING_REGIONS:
-            raise UsageError(f"unknown region {r!r}", f"one of: {', '.join(SPRING_REGIONS)}, or name bones with --bone")
-        out += SPRING_REGIONS[r]
+        if r not in table:
+            raise UsageError(f"unknown region {r!r}", f"one of: {', '.join(table)}, or name bones explicitly")
+        out += table[r]
     out += bones or []
     if not out:
-        raise UsageError("no bones: give --region and/or --bone", f"regions: {', '.join(SPRING_REGIONS)}")
+        raise UsageError("no bones: give --region and/or a bone name", f"regions: {', '.join(table)}")
     return list(dict.fromkeys(out))
 
 

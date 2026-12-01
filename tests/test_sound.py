@@ -197,6 +197,45 @@ class SoundPipeline(ForgeCase):
         self.assertEqual(code, 0, d)
         self.assertEqual(len(d["data"]["files"]), 1)
 
+    def test_rebase_retargets_changed_bank(self):
+        self.cli("extract", "--sounds", cwd=self.root)
+        self.cli("sound", "replace", EVENT, str(wav(self.tmp / "claw.wav")), cwd=self.root)
+        audio = json.loads((self.paks / "fake_audio.json").read_text(encoding="utf-8"))
+        patched = bank()[:-1] + b""  # same ids, different bytes: the patch touched the bank
+        audio["Patch_-Windows_1.1.4066382_P.pak"]["files"][f"Content/WwiseAudio/bnk_sfx_{SKIN}.bnk"] =             base64.b64encode(patched).decode()
+        (self.paks / "fake_audio.json").write_text(json.dumps(audio), encoding="utf-8")
+        self.patch_game()
+        code, d = self.cli("rebase", cwd=self.root)
+        self.assertEqual(code, 0, d)
+        rel = f"bnk_sfx_{SKIN}.bnk"
+        self.assertEqual(d["data"]["sounds"]["changed_in_patch"], [rel])
+        self.assertEqual(d["data"]["sounds"]["retargeted"][rel]["kept"], [EVENT])
+        ops = SN.load_ops(self.root)["replace"][rel]
+        self.assertEqual(sorted(ops), ["1001", "1002", "1003"])
+        self.assertTrue(ops["1003"]["silence"])
+        code, d = self.cli("build", cwd=self.root)
+        self.assertEqual(code, 0, d)
+
+    def test_retarget_follows_moved_media(self):
+        self.cli("extract", "--sounds", cwd=self.root)
+        self.cli("sound", "replace", EVENT, str(wav(self.tmp / "claw.wav")), cwd=self.root)
+        rel = f"bnk_sfx_{SKIN}.bnk"
+        st = SN.load_state(self.root)
+        ev = st["banks"][rel]["events"][EVENT]
+        ev["primary"], ev["layers"] = [2001, 2002], [2003]
+        st["banks"][rel]["events"].pop(f"sfx_{SKIN}_q_release_play", None)
+        from mrforge.util import save_json
+        save_json(SN.state_path(self.root), st)
+        ops = SN.load_ops(self.root)
+        ops["replace"][rel]["555"] = {"silence": True, "for": f"sfx_{SKIN}_gone_play"}
+        ops["replace"][rel]["556"] = dict(ops["replace"][rel]["1001"], **{"for": f"sfx_{SKIN}_gone_play"})
+        save_json(SN.ops_path(self.root), ops)
+        r = SN.retarget(self.root, rel)
+        self.assertEqual(r["lost"], [f"event sfx_{SKIN}_gone_play"])
+        new = SN.load_ops(self.root)["replace"][rel]
+        self.assertEqual(sorted(new), ["2001", "2002", "2003"])
+        self.assertEqual(new["2001"]["for"], EVENT)
+
     def test_tampered_pak_and_bank_conflict(self):
         self.cli("extract", "--sounds", cwd=self.root)
         self.cli("sound", "replace", EVENT, str(wav(self.tmp / "a.wav")), cwd=self.root)

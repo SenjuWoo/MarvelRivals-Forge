@@ -11,6 +11,7 @@ mrforge doctor                 # what is missing, each check with a fix
 mrforge setup                  # pinned tools into .mrforge/tools (add --from <folder> to adopt existing copies)
 mrforge sync                   # mapping (.usmap) for the installed build + AES key
 mrforge index                  # vanilla package index for this build (~5 s)
+mrforge rebase                 # in each existing project: vanilla for the new build, edits kept
 ```
 
 Not installed? `mrforge.cmd <command>` runs from the checkout, or run `Install.ps1` once for a PATH launcher.
@@ -50,7 +51,7 @@ mrforge check-load           # after the user looked in game; --confirm "<what t
 
 cli (parser, JSON contract) - home (forge home, config, log) - game (Steam discovery, build, loader) - tools
 (lock, setup, run) - sync (usmap, key) - index (vanilla listing) - catalog (names) - skin (inspect) - mods
-(installed mods, conflicts) - project (new, bump) - extract - tex (Pillow ops) - mat (material JSON) - phys (KawaiiPhysics chains in Post_*_Physics JSON) - snd (Wwise banks: events, in-place PCM media) - build (every route,
+(installed mods, conflicts) - project (new, bump) - extract - tex (Pillow ops) - mat (material JSON) - phys (KawaiiPhysics chains in Post_*_Physics JSON) - snd (Wwise banks: events, in-place PCM media) - rebase (move a project to a new game build) - build (every route,
 one container) -
 validate - package - deploy - checkload - selftest - doctor - knowledge (facts, routes, plan) - ue (UE 5.3.2
 detection) - uat (UAssetTool output parsers) - mesh (export, Blender, inflate, preview, check) - uebuild (UE import +

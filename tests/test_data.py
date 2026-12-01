@@ -67,6 +67,8 @@ class Knowledge(ForgeCase):
             "softer hair physics": "physics",
             "replace voice lines": "sound",
             "custom gunshot sound for the primary fire": "sound",
+            "glowing eyes": "material",
+            "curvier hips and thicker thighs": "mesh",
             "new hud icon": "unsupported",
             "change ability cooldown": "unsupported",
         }
@@ -75,6 +77,7 @@ class Knowledge(ForgeCase):
         both = plan("make her chest bigger and add jiggle")
         self.assertEqual(both["combine"]["routes"], ["mesh", "physics"])
         self.assertNotIn("combine", plan("make the eyes glow stronger"))
+        self.assertEqual(set(plan("thicker thighs with jiggle in lobby")["combine"]["routes"]), {"mesh", "physics"})
         self.assertGreaterEqual(len(table), 12)
 
 

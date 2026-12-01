@@ -1,10 +1,10 @@
 ---
 name: marvelrivals-forge
 description: Make, check, package and deploy Marvel Rivals skin mods (recolors, retextures, logos, skin tone, material tints and glow, body-shape and outfit mesh edits, jiggle/hair/cloth physics, custom weapon/ability/hero-select sounds) with the mrforge CLI. Use for any Marvel Rivals mod, .pak/.utoc/.ucas, ~mods, skin id, texture, material, mesh, physics or sound edit request.
-version: 1.2.2
+version: 1.3.0
 ---
 
-# MarvelRivals-Forge (mrforge 1.2.2)
+# MarvelRivals-Forge (mrforge 1.3.0)
 
 Every command prints JSON `{ok, data, errors[{code,message,fix}], warnings, gaps}`; exit 0/1/2 (usage)/3
 (environment). Follow `errors[].fix`. If `mrforge` is not on PATH, run `mrforge.cmd` from the forge folder.
@@ -12,6 +12,8 @@ Every command prints JSON `{ok, data, errors[{code,message,fix}], warnings, gaps
 ## Cold start (and after every game patch)
 1. `mrforge doctor` - fix every `fail` (a patch shows as `usmap: fail` -> `mrforge sync`, then `mrforge index`).
 2. `mrforge setup` (or `--from <folder with tool copies>`), `mrforge sync`, `mrforge index`.
+3. Existing projects after a patch: `mrforge rebase` in each (re-extracts vanilla for the new build, keeps every
+   edit, names what the patch changed), then `mrforge build` + `validate`. `build` refuses a stale project.
 
 ## Make a mod
 1. `mrforge plan "<request>"` - route + exact commands. Routes: `texture`, `material`, `physics` (no editor),
@@ -24,18 +26,20 @@ Every command prints JSON `{ok, data, errors[{code,message,fix}], warnings, gaps
 5. Edit:
    - textures: `mrforge tex hue|tint|levels|overlay|replace <texture> ... [--mask m.png]` (never colour-edit `_N`)
    - materials: `mrforge mat set <MI> <Param> <value>`
-   - physics: `mrforge phys list`, `mrforge phys add-chain --root <bone> [--root <bone>] --preset jiggle|bouncy|firm`,
+   - physics: `mrforge phys list`, `mrforge phys add-chain --region chest|butt|thighs` (or `--root <bone>`, repeatable) `--preset jiggle|bouncy|firm`,
      `mrforge phys set <Param> <value> --bone "<glob>"`
-   - meshes: edit `work/mesh/*.blend` in Blender, or `mrforge mesh inflate --bone <bone> --factor 1.2`
+   - meshes: edit `work/mesh/*.blend` in Blender, or `mrforge mesh inflate --region chest|butt|thighs --factor 1.2` (or `--bone <bone>`; 0.9 = smaller)
 6. Look before building: `mrforge tex sheet` -> `build/preview/sheet.png`; `mrforge mesh preview` ->
    `build/preview/<mesh>.png`; `mrforge mesh check` must pass.
 7. `mrforge build` (one container for every edit; cooks only edited meshes), `mrforge validate` (all
    static/build/package rules pass: V-TEX, V-MAT, V-PHYS, V-MESH as applicable), `mrforge package`.
 8. Only if the user wants it in game: `mrforge deploy`; after they look: `mrforge check-load --confirm "<note>"`.
 
-## Jiggle (chest/butt/thighs)
+## Body shape + jiggle (chest/butt/thighs)
+- Shape: `mrforge mesh export --lobby`, `mrforge mesh blend`, `mrforge mesh inflate --region butt --region thighs
+  --factor 1.25`, `mrforge mesh preview` (look), `mrforge mesh check`. Regions work on the female body rig.
 - In matches: `mrforge extract --physics`, then
-  `mrforge phys add-chain --root L_Breast_01_Jnt --root R_Breast_01_Jnt --preset jiggle` (no editor; leaf bones
+  `mrforge phys add-chain --region chest --region butt --preset jiggle` (no editor; leaf bones
   such as `L_ButtScale` work through the preset's dummy tip).
 - In the lobby / hero select (what people look at first, confirmed in game for the chest):
   `mrforge phys springs --region chest --region butt --region thighs` (or `--bone <name>`, repeatable).
