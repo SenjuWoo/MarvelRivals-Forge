@@ -1,8 +1,8 @@
 # STATE
 
-Version: 1.3.0 (mrforge rebase after game patches; --region on mesh inflate and phys add-chain; build refuses stale projects)
+Version: 1.3.1 (setup --force --from own tools folder no longer deletes the copy; missing --from named; 1.3.0: rebase, regions)
 Updated: 2026-12-01
-Last known-good release: v1.3.0 (see the v1.3.0 tag; CI green on the tagged commit); previous v1.2.2
+Last known-good release: v1.3.1 (see the v1.3.1 tag; CI green on the tagged commit); previous v1.3.0
 
 ## Goal
 
@@ -51,6 +51,8 @@ pinned tools, facts from the installed game, build -> validate -> package -> dep
 - v1.3.0 (T49): game build 4117081 verified (selftests texture/physics/mesh --lobby); `mrforge rebase`; `build`
   refuses stale projects; `--region` for `mesh inflate` and `phys add-chain`; plan keywords. Test mod rebased,
   rebuilt, validate all pass, redeployed. Tests 108.
+- v1.3.1 (T50): field report (LOCAL.md tool table named recycled Tools\Github copies) cleared; LOCAL.md points at
+  `.mrforge\tools`; setup self-copy data-loss bug fixed; missing `--from` named. Tests 110.
 
 ## Not done / not verified
 
@@ -92,3 +94,4 @@ None required. Optional: owner look at butt/thigh jiggle and in-match chains; an
   `mrforge index` built 325025 packages / 41 containers in 7.2 s. doctor: usmap/index ok, texture/material/
   physics routes available again.
 - 2026-12-01 owner: make the forge effortless for mesh/texture/jiggle edits -> v1.3.0 (rebase, regions, plan words).
+- 2026-12-01 field report: tool copies moved to .mrforge\tools only -> v1.3.1 (setup self-copy fix, guidance).
