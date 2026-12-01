@@ -1,8 +1,8 @@
 # STATE
 
-Version: 1.2.2 (knowledge records Texture/ and Material/ folders; 1.2.1: extract fix, launcher exit code, README and cover)
-Updated: 2026-11-25
-Last known-good release: v1.2.2 (see the v1.2.2 tag; CI green on the tagged commit); previous v1.2.1
+Version: 1.3.0 (mrforge rebase after game patches; --region on mesh inflate and phys add-chain; build refuses stale projects)
+Updated: 2026-12-01
+Last known-good release: v1.3.0 (see the v1.3.0 tag; CI green on the tagged commit); previous v1.2.2
 
 ## Goal
 
@@ -48,9 +48,14 @@ pinned tools, facts from the installed game, build -> validate -> package -> dep
 - v1.2.2: asset-layout doc and fact `layout.singular_folders`; `skin list` hint names Storm; README catalog/CI
   wording.
 
+- v1.3.0 (T49): game build 4117081 verified (selftests texture/physics/mesh --lobby); `mrforge rebase`; `build`
+  refuses stale projects; `--region` for `mesh inflate` and `phys add-chain`; plan keywords. Test mod rebased,
+  rebuilt, validate all pass, redeployed. Tests 108.
+
 ## Not done / not verified
 
-- In game: butt/thigh springs and the in-match chains not yet looked at.
+- In game: butt/thigh springs and the in-match chains not yet looked at; the 4117081 rebuild of the test mod not
+  looked at yet.
 - Animation route (per-skin lobby/MVP animations through UE 5.3.2 import + cook) not built.
 - T29 bundle part (companion registry + ai-tooling-stack row) lives in the bundle repository.
 
@@ -86,3 +91,4 @@ None required. Optional: owner look at butt/thigh jiggle and in-match chains; an
   usmap (`5.3.2-4117081+++depot_marvel+S11.0_release-Marvel.usmap`, sha256 a8939319…a937) + AES key;
   `mrforge index` built 325025 packages / 41 containers in 7.2 s. doctor: usmap/index ok, texture/material/
   physics routes available again.
+- 2026-12-01 owner: make the forge effortless for mesh/texture/jiggle edits -> v1.3.0 (rebase, regions, plan words).

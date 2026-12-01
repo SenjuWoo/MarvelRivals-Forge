@@ -206,6 +206,15 @@ class ForgeCase(unittest.TestCase):
         from mrforge.index import build
         build(self.paks, CL)
 
+    def patch_game(self, changelist: int = CL + 1000):
+        """Simulate a game patch: new build number, its usmap and package index."""
+        (self.game / "MarvelGame" / "version.json").write_text(
+            json.dumps({"version": f"1.1.{changelist}", "changelist": changelist}), encoding="utf-8")
+        self.seed_usmap(changelist)
+        from mrforge.index import build
+        build(self.paks, changelist)
+        return changelist
+
     def cli(self, *argv, cwd=None):
         from mrforge.cli import main
         buf = io.StringIO()

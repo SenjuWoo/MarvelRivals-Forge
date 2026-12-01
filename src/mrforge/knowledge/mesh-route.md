@@ -10,7 +10,7 @@ cd projects/body-edit
 mrforge mesh export --lobby            # vanilla .uemodel + materials + PNG (lobby mesh too)
 mrforge mesh blend                     # work/mesh/SK_<hero>_<skin>.blend (+ _Lobby.blend)
 # edit the .blend files in Blender: sculpt/move vertices, keep bones, weights and material slots
-mrforge mesh inflate --bone L_Breast_01_Jnt --bone R_Breast_01_Jnt --factor 1.2   # optional scripted edit
+mrforge mesh inflate --region chest --factor 1.2   # optional scripted edit (chest|butt|thighs, or --bone <b>)
 mrforge mesh preview                   # build/preview/<mesh>.png: vanilla | edited, front and side: look at it
 mrforge mesh check                     # bones, hierarchy, slot names/order, vertex groups vs vanilla
 mrforge build                          # cooks edited meshes (Unreal 5.3.2) + any texture/material/physics edits

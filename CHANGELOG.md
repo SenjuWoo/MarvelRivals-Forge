@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.3.0 - 2026-12-01
+
+Game patch 1.1.4117081 and less typing for body edits.
+
+- `mrforge rebase`: after a game patch, moves a mod project to the installed build and keeps every edit. It
+  re-extracts the project's packages (texture/material/physics ops replay on the new vanilla at build), exports the
+  meshes again (an unchanged mesh keeps its .blend; a changed one is re-imported, the old .blend is backed up and
+  the logged `mesh inflate` edits are replayed) and the sound banks (replacements are re-targeted by event name
+  when the patch changed a bank). It reports what the patch changed.
+- `build` now refuses a project extracted for another game build (`PROJECT_BUILD_STALE`, fix: `mrforge rebase`)
+  instead of building it and failing V-STALE afterwards; `validate`'s V-STALE error carries the same fix.
+- `mrforge mesh inflate --region chest|butt|thighs` and `mrforge phys add-chain --region chest|butt|thighs`, like
+  `phys springs --region`. Region bones no longer raise the "not referenced by the vanilla asset" warning.
+- `plan` knows more body-shape words (thicker, curvier, wider, slimmer, inflate, ...) and "glowing", so a request
+  such as "thicker thighs with jiggle in the lobby" is one mesh + physics project; the plan commands use regions.
+- Verified on build 4117081: offline suite (108 tests), selftests texture, physics and mesh --lobby, the test mod
+  rebased and rebuilt, and a fresh region project (inflate butt + thighs, chains, 12 springs) built and validated.
+
 ## 1.2.2 - 2026-11-25
 
 Knowledge and hint follow-up to 1.2.1.

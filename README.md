@@ -54,7 +54,8 @@ mrforge selftest texture # end-to-end smoke run, never deploys
 and `-SkipTests` skips the test suite. A second run converges. `Uninstall.ps1` removes the launcher, its PATH
 entry and the skill copies, and keeps `.venv`, `.mrforge` and `projects`.
 
-Run `mrforge setup`, `sync` and `index` again after every game patch.
+Run `mrforge setup`, `sync` and `index` again after every game patch, then `mrforge rebase` in each mod project:
+it re-extracts the project's vanilla data for the new build, keeps every edit and names what the patch changed.
 
 ## A two-minute tour
 
@@ -86,11 +87,11 @@ mrforge new "Curvy Bounce" --skin <skinId> --kind texture,mesh,physics
 cd projects\curvy-bounce
 mrforge mesh export --lobby
 mrforge mesh blend
-mrforge mesh inflate --bone L_Breast_01_Jnt --bone R_Breast_01_Jnt --factor 1.2
+mrforge mesh inflate --region chest --region butt --region thighs --factor 1.2
 mrforge mesh preview     # look at build\preview\<mesh>.png
 mrforge mesh check
 mrforge extract --physics
-mrforge phys add-chain --root L_Breast_01_Jnt --root R_Breast_01_Jnt --preset jiggle
+mrforge phys add-chain --region chest --region butt --preset jiggle
 mrforge build            # one container: edited meshes (Unreal 5.3.2) + physics
 mrforge validate
 ```
@@ -126,6 +127,7 @@ Lobby jiggle: `mrforge phys springs --region chest|butt|thighs` (or `--bone <bon
 | Vanilla assets of the skin | `mrforge extract --textures <glob> \| --materials \| --physics \| --sounds \| --all` |
 | Edits | `mrforge tex ...` · `mrforge mat ...` · `mrforge phys ...` · `mrforge mesh ...` · `mrforge sound ...` |
 | Release loop | `mrforge build` · `validate` · `package` · `deploy` · `undeploy` |
+| After a game patch (per project) | `mrforge rebase` |
 | Smoke runs on the real toolchain | `mrforge selftest texture\|physics\|mesh [--lobby]` |
 | After an in-game look | `mrforge check-load [--confirm "<what you saw>"]` |
 

@@ -135,6 +135,29 @@ class PhysPipeline(ForgeCase):
         code, d = self.run_cli("build")
         self.assertEqual(d["errors"][0]["code"], "NOTHING_TO_BUILD")
 
+    def test_rebase_after_game_patch(self):
+        self.run_cli("extract", "--physics")
+        self.run_cli("phys", "add-chain", "--region", "chest")
+        code, d = self.run_cli("rebase")
+        self.assertEqual((code, d["data"]["up_to_date"]), (0, True))
+        new = self.patch_game()
+        code, d = self.run_cli("build")
+        self.assertEqual(d["errors"][0]["code"], "PROJECT_BUILD_STALE", d)
+        self.assertIn("mrforge rebase", d["errors"][0]["fix"])
+        code, d = self.run_cli("extract", "--physics")
+        self.assertIn("mrforge rebase", d["errors"][0]["fix"])
+        code, d = self.run_cli("rebase")
+        self.assertEqual(code, 0, d)
+        self.assertEqual((d["data"]["to"], d["data"]["packages"]["packages"]), (new, 2))
+        self.assertIsNone(d["data"]["meshes"])
+        code, d = self.run_cli("build")
+        self.assertEqual(code, 0, d)
+        code, d = self.run_cli("validate")
+        self.assertEqual(code, 0, d)
+        self.assertEqual({r["rule"]: r["status"] for r in d["data"]["rules"]}["V-STALE"], "pass")
+        m = json.loads((self.root / "mrforge.json").read_text(encoding="utf-8"))
+        self.assertEqual((m["game_changelist"], m["rebased"][-1]["to"]), (new, new))
+
     def test_v_phys_fails_when_edit_missing_from_mod(self):
         self.run_cli("extract", "--physics")
         self.run_cli("phys", "add-chain", "--root", "L_Breast_01_Jnt")
@@ -176,6 +199,11 @@ class MeshChanges(ForgeCase):
             inflate(self.tmp, [], 1.2)
         with self.assertRaises(UsageError):
             inflate(self.tmp, ["spine_04"], 5.0)
+
+    def test_chain_regions(self):
+        self.assertEqual(PH.region_bones(["chest"], [], PH.CHAIN_REGIONS), ["L_Breast_01_Jnt", "R_Breast_01_Jnt"])
+        self.assertEqual(len(PH.region_bones(["chest", "butt", "thighs"], [], PH.CHAIN_REGIONS)), 10)
+        self.assertEqual(set(PH.CHAIN_REGIONS), set(PH.SPRING_REGIONS))
 
 
 
@@ -279,4 +307,11 @@ class SpringsCli(ForgeCase):
         self.assertEqual(len(bones), 8)
         self.assertIn("R_ButtScale", bones)
         code, d = self.cli("phys", "springs", cwd=self.root)
+        self.assertEqual(code, 2, d)
+
+    def test_add_chain_by_region(self):
+        code, d = self.cli("phys", "add-chain", "--region", "chest", "--region", "butt", cwd=self.root)
+        self.assertEqual(code, 0, d)
+        self.assertEqual(d["data"]["roots"], ["L_Breast_01_Jnt", "R_Breast_01_Jnt", "L_ButtScale", "R_ButtScale"])
+        code, d = self.cli("phys", "add-chain", cwd=self.root)
         self.assertEqual(code, 2, d)

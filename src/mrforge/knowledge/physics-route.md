@@ -8,7 +8,7 @@ mrforge new "Jiggle" --skin 1061303 --kind physics
 cd projects/jiggle
 mrforge extract --physics                  # Post_<skin>_Physics (+ _Lobby_Physics) -> JSON
 mrforge phys list                          # nodes in evaluation order, chains, root bones, parameters
-mrforge phys add-chain --root L_Breast_01_Jnt --root R_Breast_01_Jnt --preset jiggle
+mrforge phys add-chain --region chest --region butt --preset jiggle   # or --root <bone>
 mrforge phys set Damping 0.25 --bone "*hair*"          # tune existing chains
 mrforge build && mrforge validate && mrforge package
 ```

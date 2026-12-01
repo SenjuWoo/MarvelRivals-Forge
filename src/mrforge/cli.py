@@ -446,8 +446,9 @@ def cmd_phys(args, out):
         return {"reset": keys}
     if a == "add-chain":
         params = PH.parse_params(args.param, args.preset)
+        roots = PH.region_bones(args.region, args.root, PH.CHAIN_REGIONS)
         done = []
-        for bone in args.root:
+        for bone in roots:
             op = {"op": "add_chain", "root": bone, "params": params}
             if args.host:
                 op["host"] = args.host
@@ -455,12 +456,14 @@ def cmd_phys(args, out):
         names = set()
         for k in {x["asset"] for x in done}:
             names |= set(load_json(root / lk["physics"][k]["vanilla_json"]).get("NameMap", []))
-        unknown = [b for b in args.root if b not in names]
+        # Region bones are the body rig's known soft-tissue joints; vanilla in-match assets rarely name them yet.
+        known = {x for r in args.region or [] for x in PH.CHAIN_REGIONS.get(r, [])}
+        unknown = [b for b in roots if b not in names and b not in known]
         if unknown:
             out.warn(f"{unknown} not referenced by the vanilla asset: check the exact bone name (mrforge mesh blend + "
                      "Blender, or FModel); a wrong name simulates nothing")
         out.gaps.append("physics runs in game only: jiggle is proven by an in-game look (check-load --confirm)")
-        return {"added": done, "next": "mrforge build, then mrforge validate"}
+        return {"added": done, "roots": roots, "next": "mrforge build, then mrforge validate"}
     if a == "springs":
         params = PH.spring_params(args.preset, args.stiffness, args.damping, args.max_displacement, args.rotate)
         bones = PH.region_bones(args.region, args.bone)
@@ -499,7 +502,9 @@ def cmd_mesh(args, out):
     elif a == "fbx":
         d = X.fbx(root)
     elif a == "inflate":
-        d = X.inflate(root, args.bone, args.factor, args.mesh, not args.no_children)
+        from . import phys as PH
+        d = X.inflate(root, PH.region_bones(args.region, args.bone, PH.CHAIN_REGIONS), args.factor, args.mesh,
+                      not args.no_children)
     elif a == "preview":
         d = X.preview(root, args.focus)
     elif a == "build":
@@ -536,12 +541,23 @@ def cmd_build(args, out):
     return d
 
 
+def cmd_rebase(args, out):
+    from .rebase import rebase
+    d = rebase(_project(args), args.game)
+    out.warn(d.pop("warnings", []))
+    return d
+
+
+RULE_FIX = {"V-STALE": "mrforge rebase (moves the project to the installed game build), then mrforge build"}
+
+
 def cmd_validate(args, out):
     from .validate import run
     d, ok = run(_project(args), args.game, not args.quick)
     for r in d["rules"]:
         if r["status"] == "fail":
-            out.errors.append({"code": r["rule"], "message": r["detail"]})
+            out.errors.append({"code": r["rule"], "message": r["detail"], **({"fix": RULE_FIX[r["rule"]]}
+                                                                              if r["rule"] in RULE_FIX else {})})
         elif r["status"] == "warn":
             out.warn(f"{r['rule']}: {r['detail']}")
     out.gaps.append("load and gameplay tiers need an in-game check (mrforge deploy, then mrforge check-load --confirm)")
@@ -756,7 +772,9 @@ def parser() -> argparse.ArgumentParser:
     t.add_argument("--bone", help="only chains whose root matches this glob")
     ps.add_parser("presets", description="parameter presets for add-chain (jiggle, bouncy, firm)")
     t = ps.add_parser("add-chain", description="simulate a bone chain that has no physics yet (e.g. chest or butt jiggle)")
-    t.add_argument("--root", action="append", required=True, help="root bone; its children swing (repeatable)")
+    t.add_argument("--region", action="append",
+                   help="body region: chest, butt, thighs (repeatable; expands to the soft-tissue chain roots)")
+    t.add_argument("--root", action="append", help="root bone; its children swing (repeatable)")
     t.add_argument("--preset", choices=["jiggle", "bouncy", "firm"], default="jiggle")
     t.add_argument("--param", action="append", help="Param=value override, e.g. Damping=0.2 (repeatable)")
     t.add_argument("--host", help="KawaiiPhysics node to add the chain to (default: the node evaluated last)")
@@ -791,7 +809,9 @@ def parser() -> argparse.ArgumentParser:
     t.add_argument("--force", action="store_true", help="re-import over an existing .blend")
     xs.add_parser("fbx", description="export the .blend to build/fbx/*.fbx (no leaf bones)")
     t = xs.add_parser("inflate", description="weight-driven body-shape edit: grow or shrink the skin around bones")
-    t.add_argument("--bone", action="append", required=True, help="bone name, e.g. L_Breast_01_Jnt (repeatable)")
+    t.add_argument("--region", action="append",
+                   help="body region: chest, butt, thighs (repeatable; the rig's soft-tissue bones with their children)")
+    t.add_argument("--bone", action="append", help="bone name, e.g. L_Breast_01_Jnt (repeatable)")
     t.add_argument("--factor", type=float, default=1.2, help="1.2 = 20%% bigger, 0.9 = 10%% smaller")
     t.add_argument("--mesh", choices=["all", "game", "lobby"], default="all")
     t.add_argument("--no-children", action="store_true", help="only the named bones' own weights")
@@ -802,6 +822,7 @@ def parser() -> argparse.ArgumentParser:
     for name, sp in xs.choices.items():
         sp.set_defaults(fn=cmd_mesh, cmdname=f"mesh {name}")
 
+    add("rebase", cmd_rebase, "after a game patch: re-extract the project's vanilla data for the installed build, keep every edit")
     add("build", cmd_build, "build every changed texture, material, physics asset and mesh into one mod container")
     s = add("validate", cmd_validate, "rules over the built mod; evidence tiers")
     s.add_argument("--quick", action="store_true", help="skip the round-trip extraction")

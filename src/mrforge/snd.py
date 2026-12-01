@@ -495,6 +495,49 @@ def replace(root: Path, target: str, src: Path, media_id: int | None = None, kee
     return {"bank": rel, "event": label, "replaced": primary, "silenced": layers, "audio": info, "shared_with": shared}
 
 
+def retarget(root: Path, rel: str) -> dict:
+    """Re-point one bank's replacements after a patch changed the bank: media ids can move, event names stay.
+    Each event replacement is recorded again from the patched bank's event map (same audio file, same choice of
+    silenced layers); a --media replacement keeps its id when the patched bank still has it."""
+    st = load_state(root)
+    ops = load_ops(root)
+    old = ops["replace"].get(rel, {})
+    by_label: dict[str, dict] = {}
+    for mid, v in old.items():
+        g = by_label.setdefault(v["for"], {"rec": None, "silence": False, "media": []})
+        if v.get("silence"):
+            g["silence"] = True
+        else:
+            g["rec"] = g["rec"] or {k: v[k] for k in ("file", "sha256", "for", "source") if k in v}
+            g["media"].append(mid)
+    new, kept, lost = {}, [], []
+    bank = st["banks"][rel]
+    for label, g in by_label.items():
+        if not g["rec"]:
+            continue
+        if label.isdigit():
+            if label in bank["media"]:
+                new[label] = dict(g["rec"])
+                kept.append(label)
+            else:
+                lost.append(f"media {label}")
+            continue
+        e = next((e for n, e in bank["events"].items() if n.lower() == label.lower()), None)
+        if not e:
+            lost.append(f"event {label}")
+            continue
+        for mm in e["primary"]:
+            new[str(mm)] = dict(g["rec"])
+        if g["silence"]:
+            for mm in e["layers"]:
+                new.setdefault(str(mm), {"silence": True, "for": label})
+        kept.append(label)
+    ops["replace"][rel] = new
+    ops["replace"] = {r: b for r, b in ops["replace"].items() if b}
+    save_json(ops_path(root), ops)
+    return {"kept": sorted(kept), "lost": lost}
+
+
 def reset(root: Path, target: str | None = None) -> list[str]:
     ops = load_ops(root)
     if not target:
