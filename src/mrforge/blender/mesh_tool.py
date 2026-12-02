@@ -119,6 +119,59 @@ def render(prefix: str, focus: str | None) -> dict:
     return {"renders": out}
 
 
+def add_missing_slots(ob, arm, names: list) -> list:
+    """Give the mesh every game slot: slots used only by lower LODs are missing from a LOD0 import.
+
+    The FBX needs the game's full slot list in order, and Unreal drops a slot that has no faces, so each missing
+    slot gets one ~0.5 mm triangle duplicated from the face nearest the torso (it keeps that face's weights and UVs)
+    and moved 1 cm inside the body. Field-proven on SK_1020_1020800 (slot MI_1020800_LOD2_MAT, 2026-12-02)."""
+    import bmesh
+    me = ob.data
+    have = [sl.material.name if sl.material else sl.name for sl in ob.material_slots]
+    pos, j = [], 0
+    for i, n in enumerate(names):
+        if j < len(have) and have[j] == n:
+            pos.append(i)
+            j += 1
+    if j != len(have):
+        pos = list(range(len(have)))  # names differ (material names, not slot names): LOD-only slots come last
+    missing = [i for i in range(len(names)) if i not in pos]
+    mats = [None] * len(names)
+    for k, i in enumerate(pos):
+        mats[i] = ob.material_slots[k].material or bpy.data.materials.new(name=f"__mrf_slot_{i}")
+    for i in missing:
+        mats[i] = bpy.data.materials.new(name=f"__mrf_lod_slot_{i}")
+    index = [pos[p.material_index] if p.material_index < len(pos) else pos[-1] for p in me.polygons]
+    me.materials.clear()
+    for m in mats:
+        me.materials.append(m)
+    for p, i in zip(me.polygons, index):
+        p.material_index = i
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bm.faces.ensure_lookup_table()
+    verts = [v.co for v in bm.verts]
+    centre = sum(verts, verts[0] * 0) / max(1, len(verts))
+    if arm and "spine_03" in arm.data.bones:
+        centre = ob.matrix_world.inverted() @ (arm.matrix_world @ arm.data.bones["spine_03"].head_local)
+    src = min(bm.faces, key=lambda f: (f.calc_center_median() - centre).length)
+    shapes = list(bm.verts.layers.shape.values())
+    for i in missing:
+        dup = bmesh.ops.duplicate(bm, geom=[src])
+        face = next(g for g in dup["geom"] if isinstance(g, bmesh.types.BMFace))
+        c, n = face.calc_center_median(), face.normal.copy()
+        for v in face.verts:
+            d = v.co - c
+            v.co = c + (d.normalized() * 0.00025 if d.length > 0 else d) - n * 0.01
+            for layer in shapes:
+                v[layer] = v.co.copy()  # zero morph delta on the hidden triangle
+        face.material_index = i
+    bm.to_mesh(me)
+    bm.free()
+    me.update()
+    return [names[i] for i in missing]
+
+
 def to_centimetres() -> None:
     """Make the scene natively centimetres with no object scale, so the FBX needs no unit conversion at all.
 
@@ -165,6 +218,7 @@ def main(argv):
         res = {"result": list(r), **summary()}
     elif cmd == "fbx":
         bpy.ops.wm.open_mainfile(filepath=argv[1])
+        added = []
         arms = [o for o in bpy.data.objects if o.type == "ARMATURE"]
         if len(arms) == 1:
             # Unreal's FBX importer drops an armature object named "Armature"; any other name becomes an extra root
@@ -178,6 +232,7 @@ def main(argv):
             if len(meshes) != 1:
                 raise SystemExit(f"expected one mesh object, found {len(meshes)}")
             ob = meshes[0]
+            added = add_missing_slots(ob, arms[0] if arms else None, names) if len(ob.material_slots) < len(names) else []
             if len(ob.material_slots) != len(names):
                 raise SystemExit(f"mesh has {len(ob.material_slots)} slots, game has {len(names)}")
             old = {sl.material for sl in ob.material_slots if sl.material}
@@ -197,7 +252,7 @@ def main(argv):
         to_centimetres()
         bpy.ops.export_scene.fbx(filepath=argv[2], add_leaf_bones=False, use_selection=False,
                                  object_types={"ARMATURE", "MESH"}, mesh_smooth_type="FACE")
-        res = {"fbx": argv[2], **summary()}
+        res = {"fbx": argv[2], **summary(), "added_slots": added if len(argv) > 3 else []}
     elif cmd == "inflate":
         bpy.ops.wm.open_mainfile(filepath=argv[1])
         res = inflate(json.load(open(argv[2], encoding="utf-8")))

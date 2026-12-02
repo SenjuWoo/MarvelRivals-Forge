@@ -82,14 +82,52 @@ CHAIN_REGIONS = {
 }
 
 
-def region_bones(regions: list[str] | None, bones: list[str] | None, table: dict | None = None) -> list[str]:
-    """--region names expanded to bones (spring bones by default), plus explicit bone names, in order without repeats."""
+# Region bones per rig family, first match wins (a family matches when its first bone is in the skeleton; only the
+# bones the skeleton has are used). "spring" = bones a SpringBone moves (must carry weights); "chain" = KawaiiPhysics
+# chain roots and mesh-inflate centres (taken with their children).
+# - breast-joint rig (1061303 and others): see SPRING_REGIONS / CHAIN_REGIONS above.
+# - breast_l rig (Mantis 1020800, field report 2026-12-02): breast_l/_r carry the weights (breast_*_end does not);
+#   thigh_vol_{ft,bk,up}_l/_r are unweighted parents of weighted _end bones. No butt or groin bone: the mound and
+#   cheeks follow the pelvis, so butt jiggle there needs added soft weights (knowledge: physics-route).
+REGION_RIGS = {
+    "chest": [{"spring": SPRING_REGIONS["chest"], "chain": CHAIN_REGIONS["chest"]},
+              {"spring": ["breast_l", "breast_r"], "chain": ["breast_l", "breast_r"]}],
+    "butt": [{"spring": SPRING_REGIONS["butt"], "chain": CHAIN_REGIONS["butt"]}],
+    "thighs": [{"spring": SPRING_REGIONS["thighs"], "chain": CHAIN_REGIONS["thighs"]},
+               {"spring": [f"thigh_vol_{p}_end_{s}" for p in ("ft", "bk", "up") for s in "lr"],
+                "chain": [f"thigh_vol_{p}_{s}" for p in ("ft", "bk", "up") for s in "lr"]}],
+}
+_SOFT = ("breast", "bust", "chest", "butt", "glute", "hip", "thigh", "pelvis", "groin", "belly")
+
+
+def _candidates(names: set[str]) -> list[str]:
+    # The mesh NameMap also holds morph targets (SK_..._bs) and asset names; keep bone-like names only.
+    bonelike = (n for n in names if not n.lower().endswith("_bs") and not n.startswith(("SK_", "MI_", "T_", "/")))
+    return sorted(n for n in bonelike if any(k in n.lower() for k in _SOFT))[:40]
+
+
+def region_bones(regions: list[str] | None, bones: list[str] | None, table: dict | None = None,
+                 names: set[str] | None = None) -> list[str]:
+    """--region names expanded to bones, plus explicit bone names, in order without repeats.
+
+    table: SPRING_REGIONS (default) or CHAIN_REGIONS. names: the skeleton's bone names when known; regions then
+    resolve to that rig's bones (REGION_RIGS) and an unsupported region fails with the soft-tissue bones it has."""
     table = SPRING_REGIONS if table is None else table
+    kind = "chain" if table is CHAIN_REGIONS else "spring"
     out = []
     for r in regions or []:
         if r not in table:
             raise UsageError(f"unknown region {r!r}", f"one of: {', '.join(table)}, or name bones explicitly")
-        out += table[r]
+        if not names:
+            out += table[r]
+            continue
+        alt = next((a for a in REGION_RIGS[r] if a[kind][0] in names), None)
+        have = [b for b in (alt or {}).get(kind, []) if b in names]
+        if not have:
+            flag = "--root" if kind == "chain" else "--bone"
+            raise ForgeError("REGION_UNSUPPORTED_RIG", f"this skeleton has none of the known {r} bones",
+                             f"name bones with {flag} <name>; soft-tissue bones on this rig: {', '.join(_candidates(names)) or 'none found'}")
+        out += have
     out += bones or []
     if not out:
         raise UsageError("no bones: give --region and/or a bone name", f"regions: {', '.join(table)}")
@@ -468,7 +506,8 @@ def resolve_keys(lock: dict, asset: str | None, editor: bool = False) -> list[st
         lobby = [k for k in ph if k.endswith("_Lobby_Physics")]
         if not lobby:
             raise ForgeError("PHYS_NO_LOBBY_ASSET", "no lobby post-process asset extracted",
-                             "pass --asset Post_<skin>_Physics, or mrforge extract --physics")
+                             "mrforge extract --physics; if the skin has none (its lobby mesh uses no post-process "
+                             "blueprint), mrforge phys springs --new-lobby ... builds one (needs mesh export --lobby)")
         return lobby
     if not asset:
         with_kawaii = [k for k, v in ph.items() if v.get("kawaii_nodes")]
@@ -484,7 +523,28 @@ def resolve_keys(lock: dict, asset: str | None, editor: bool = False) -> list[st
 
 
 def base_json(root: Path, lock: dict, key: str) -> dict:
-    return load_json(Path(root) / lock["physics"][key]["work_json"])
+    rec = lock["physics"][key]
+    if rec.get("new"):
+        raise ForgeError("PHYS_NEW_ASSET_SPRINGS_ONLY", f"{key} is a new lobby blueprint (no vanilla graph): it takes "
+                         "springs only", f"mrforge phys springs --asset {key} ...")
+    return load_json(Path(root) / rec["work_json"])
+
+
+def lobby_key(m: dict) -> str:
+    return f"Post_{m['skin_id']}_Lobby_Physics"
+
+
+def new_lobby_record(m: dict) -> dict:
+    """Lock record of a lobby post-process blueprint the skin does not have: built at its conventional path (next
+    to the in-match one) from springs only, and assigned to the lobby mesh at build time."""
+    pkg = f"Marvel/Content/Marvel/Characters/{m['hero_id']}/{m['skin_id']}/{lobby_key(m)}.uasset"
+    return {"package": pkg, "new": True, "kawaii_nodes": 0, "chains": 0, "anim_nodes": 0}
+
+
+def new_lobby_targets(lock: dict, ops: dict) -> dict[str, str]:
+    """{asset key: package} of new lobby blueprints that have springs to build."""
+    return {k: r["package"] for k, r in lock.get("physics", {}).items()
+            if r.get("new") and editor_ops(ops.get(k, []))}
 
 
 def apply(root: Path, lock: dict, key: str) -> dict:

@@ -33,14 +33,18 @@ def doc(name: str) -> str:
     return p.read_text(encoding="utf-8")
 
 
+STRONG = 10  # one strong keyword outranks any number of weak ones (body-part words must not beat "jiggle")
+
+
 def _score(request: str, route: dict) -> int:
     text = request.lower()
     score = 0
     for kw in route.get("keywords", []):
         if re.search(r"(?<![a-z])" + re.escape(kw.lower()) + r"(?![a-z])", text):
-            score += 3 if " " in kw else 2
+            score += STRONG * (3 if " " in kw else 2)
     for kw in route.get("weak_keywords", []):
-        if kw.lower() in text:
+        # whole words (plural allowed): "butt" must not match "button", "chest" not "chestnut"
+        if re.search(r"(?<![a-z])" + re.escape(kw.lower()) + r"(?:s|es)?(?![a-z])", text):
             score += 1
     return score
 
@@ -60,7 +64,7 @@ def plan(request: str, route_status: dict | None = None) -> dict:
            "confidence": "matched" if best_score else "default (no keyword matched; texture is the usual skin route)",
            "alternatives": alts}
     # Requests that name two editable routes ("bigger chest and jiggle") are one project with both kinds.
-    strong = [r["id"] for sc, _, r in scored[1:] if sc >= 2 and r["id"] in KINDS_ROUTES and best["id"] in KINDS_ROUTES]
+    strong = [r["id"] for sc, _, r in scored[1:] if sc >= STRONG * 2 and r["id"] in KINDS_ROUTES and best["id"] in KINDS_ROUTES]
     if strong:
         out["combine"] = {"routes": [best["id"], *strong],
                           "how": f"one project: mrforge new \"<Mod Name>\" --skin <skinId> --kind {','.join([best['id'], *strong])}; "

@@ -3,6 +3,16 @@
 Evidence per tier. `static`, `build`, `package` are proven by the forge; `load` and `gameplay` only by an in-game
 look (`mrforge check-load --confirm`). "live" = run on the build machine against the installed game and tools.
 
+## v1.4.0 - 2026-12-02 (second rig: Mantis 1020800)
+
+| Check | Result | How |
+|---|---|---|
+| Offline suite | pass (116 tests) incl. rig-family regions and REGION_UNSUPPORTED_RIG, `--new-lobby` registration/list/rebase/route-mix, lobby mesh cooked with the new blueprint path, null-in-vanilla slot, plan body-shape table | `python tests/run_tests.py` |
+| Mesh NameMap as bone list | SK_1061_1061303 to_json in 0.9 s: 586 names incl. every breast/ButtScale/thigh_muscle bone | live |
+| LOD-only slot | FBX step on the pristine SK_1020_1020800 blend: `MI_1020800_LOD2_MAT` added, 12 slots | live Blender |
+| Field project without the wrapper | copy of the 1020800 project: `phys springs --new-lobby` (registration), plain `mrforge build` 214 s (2 meshes, in-match chains, new lobby blueprint; lobby mesh -> Post_1020800_Lobby_Physics; null slot MI_Facial_BS passed), `validate` all pass | live |
+| load / gameplay | owner confirmed the same design in game with the field wrapper (hero select); forge-built package not looked at | owner (field) |
+
 ## v1.3.2 - 2026-12-01 (redirected AppData)
 
 | Check | Result | How |

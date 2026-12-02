@@ -56,4 +56,27 @@ One container: `mrforge build` puts edited meshes and any texture, material and 
 with UAssetTool when meshes are present). It cooks only meshes whose `.blend` differs from the import;
 `mrforge mesh build` cooks every exported mesh (unchanged round trip, used by `selftest mesh`).
 
+LOD-only slots: a game mesh can list a slot only lower LODs use (SK_1020_1020800: `MI_1020800_LOD2_MAT`); the LOD0
+import lacks it. The FBX step adds each such slot back with one ~0.5 mm triangle (copied from the face nearest the
+torso, so it has valid weights) 1 cm inside the body, because Unreal drops a slot with no faces. `mesh check` still
+compares with the LOD0 import. The cooked mesh has LOD0 only (vanilla has 4): it draws full detail at every distance.
+Slots whose vanilla material is null (`MaterialInterface: 0`, e.g. 1020800 lobby `MI_Facial_BS`) stay unbound.
+
+Sculpting beyond `mesh inflate` (field-proven on 1020800 "Perky Mantis", 2026-12-02)
+- Layered suits (raised panels and straps in the same shell, 3-4 mm apart): use a radial space warp, not a
+  projection. From a centre inside the body, cast along each direction to the first suit surface (radius rs), add a
+  dome height H*(1-t^a)^b (t = angular distance across a per-azimuth footprint, exponents >= 2 for a round apex),
+  and move every vertex within ~12 mm of rs on that ray by the same amount, so layer spacing is kept exactly.
+  Projecting onto a target shape collapsed the layers (z-fighting); nearest-point layer transfer and inward-normal
+  casting shredded bevels. Zero slope at the footprint edge (C1) is what avoids the "implant" look.
+- Overlay straps over the new shape: neighbour-smoothed offsets (~25 passes), at most ~30 % squash. Small loose
+  parts (badges, buckles; coincident-vertex islands) move rigidly by their mean offset.
+- Fine creases: subdivide a tight masked zone (bmesh subdivide_edges cuts=1, grid fill, 3 passes: 17 mm -> ~2 mm);
+  weights, UVs and shape keys interpolate, and a changed vertex count is fine (V-MESH matches normals by position).
+- Normals: keep vanilla custom normals where nothing moved; for moved/new vertices use area-weighted face normals
+  within ~1.6 local edge lengths, skipping faces > 60 deg off; set with normals_split_custom_set.
+- Shape keys: give the basis and every key layer the same offset (morph deltas unchanged).
+- Rebuild from pristine blends by script every run (no compounding across reruns and rebases), and look at textured
+  renders of close-ups and a posed test (thighs +/-30-40 deg): the A-pose `mesh preview` misses such defects.
+
 Physics (jiggle/cloth): see `mrforge knowledge physics-route`.

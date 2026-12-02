@@ -143,15 +143,22 @@ def build_postprocess(root: Path, groot: Path, key: str, rec: dict, ops: list[di
     extract_vanilla(layout(groot)["paks_dir"], raw, [pattern_for(mesh_pkg)])
     refs = vanilla_refs(raw / mesh_pkg, usmap)
     asset_path = "/Game/" + rec["package"][len("Marvel/Content/"):-len(".uasset")]
-    if refs.get("postprocess") != asset_path:
+    new = bool(rec.get("new"))
+    if new:
+        # phys springs --new-lobby: the vanilla mesh has no post-process blueprint; the mesh cook assigns this one.
+        if refs.get("postprocess"):
+            raise ForgeError("POSTPROCESS_TAKEN", f"{Path(mesh_pkg).stem} already uses {refs['postprocess']}",
+                             "springs go into that blueprint: mrforge extract --physics, phys reset, phys springs")
+    elif refs.get("postprocess") != asset_path:
         raise ForgeError("POSTPROCESS_NOT_USED", f"{Path(mesh_pkg).stem} uses {refs.get('postprocess')}, not {asset_path}",
-                         "springs only take effect in the post-process blueprint the mesh actually uses")
+                         "springs only take effect in the post-process blueprint the mesh actually uses; a skin "
+                         "without one: mrforge phys springs --new-lobby")
     if not refs.get("skeleton"):
         raise ForgeError("MESH_REFS_UNRESOLVED", f"no skeleton reference in {Path(mesh_pkg).stem}")
     # Vanilla graph (FModel JSON) and the mesh (for its skeleton), both from the game containers only.
-    js = export_from_mod(None, [rec["package"]], work, game_arg, mode="properties", ext=".json")
+    js = {} if new else export_from_mod(None, [rec["package"]], work, game_arg, mode="properties", ext=".json")
     um = export_from_mod(None, [mesh_pkg], work, game_arg)
-    if rec["package"] not in js or mesh_pkg not in um:
+    if (not new and rec["package"] not in js) or mesh_pkg not in um:
         raise ForgeError("POSTPROCESS_EXPORT_FAILED", f"vanilla export incomplete: json={list(js)} mesh={list(um)}")
     addon = T.tool_dir(T.require("ueformat-blender"))
     blend, fbx = work / "skeleton_source.blend", work / "skeleton_source.fbx"
@@ -172,8 +179,9 @@ def build_postprocess(root: Path, groot: Path, key: str, rec: dict, ops: list[di
                          "the bone and its children)", "pick bones that carry the soft tissue (mrforge phys springs "
                          "--region chest|butt|thighs, or check the vertex groups in Blender); mrforge phys reset first")
     job ={"fbx": str(fbx.resolve()), "mesh_tmp_path": "/Game/MrforgeTmp/SK_SkeletonSource",
-           "skeleton_path": refs["skeleton"], "abp_path": asset_path, "fmodel_json": str(js[rec["package"]].resolve()),
-           "spec": spec}
+           "skeleton_path": refs["skeleton"], "abp_path": asset_path,
+           # None: build_postprocess.py builds input pose -> local-to-component -> springs -> component-to-local -> root
+           "fmodel_json": None if new else str(js[rec["package"]].resolve()), "spec": spec}
     jp = work / "ue_job.json"
     save_json(jp, job)
     d = project_dir()
@@ -203,4 +211,6 @@ def build_postprocess(root: Path, groot: Path, key: str, rec: dict, ops: list[di
     return {"asset": key, "staged": stage / "Marvel" / "Content" / Path(rel + ".uasset"), "springs": len(spec["springs"]),
             "vanilla_nodes": imp.get("nodes"), "vanilla_links": imp.get("links"), "stubs_not_packed": len(imp.get("stubs", [])),
             "tail": rep.get("finish", {}).get("tail"), "anim_tools": tools_info,
-            "behaviour_note": "vanilla BlendListByInt stays on branch 0 (PoseDriver correctives always on)"}
+            "behaviour_note": ("new lobby post-process blueprint (the skin has none): input pose -> springs -> output; "
+                               "assigned to the lobby mesh by its cook") if new else
+            "vanilla BlendListByInt stays on branch 0 (PoseDriver correctives always on)"}

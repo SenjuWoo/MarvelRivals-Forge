@@ -420,18 +420,68 @@ def cmd_mat(args, out):
     raise UsageError("unknown mat action")
 
 
+def _new_lobby(root, lk, out, game_arg=None) -> str:
+    """Register the skin's missing lobby post-process blueprint (phys springs --new-lobby); returns its key."""
+    from . import index as I
+    from . import phys as PH
+    from . import project as P
+    from .extract import load_lock, lock_path
+    from .game import find_game, version
+    from .uepost import mesh_for
+    from .util import save_json
+    m = P.manifest(root)
+    key = PH.lobby_key(m)
+    have = lk.get("physics", {}).get(key)
+    if have and not have.get("new"):
+        raise UsageError(f"{key} is a vanilla asset of this skin (extracted): drop --new-lobby")
+    groot, _ = find_game(game_arg)
+    cl = version(groot)["changelist"]
+    idx = I.load(cl)
+    rec = PH.new_lobby_record(m)
+    if I.exists(idx, rec["package"]):
+        raise UsageError(f"the game has {key}: use the vanilla one", "mrforge extract --physics, then phys springs")
+    lobby_mesh = mesh_for(key, m)
+    if not I.exists(idx, lobby_mesh):
+        raise ForgeError("NO_LOBBY_MESH", f"{lobby_mesh} is not in build {cl}", "mrforge skin inspect <id> lists the meshes")
+    lk2 = load_lock(root, required=False)
+    lk2.setdefault("changelist", cl)
+    lk2["physics"][key] = rec
+    save_json(lock_path(root), lk2)
+    lk.setdefault("physics", {})[key] = rec
+    changed = False
+    for field in ("adds", "allow"):
+        if rec["package"] not in m.setdefault(field, []):
+            m[field].append(rec["package"])
+            changed = True
+    if "mesh" not in m.get("kinds", []):
+        m.setdefault("kinds", []).append("mesh")
+        changed = True
+    if changed:
+        P.save_manifest(root, m)
+    if not (root / "work" / "mesh" / (Path(lobby_mesh).stem + ".blend")).is_file():
+        out.warn(f"the lobby mesh must be rebuilt to use {key}: mrforge mesh export --lobby, then mrforge mesh blend "
+                 "(the build cooks it even when unedited)")
+    return key
+
+
 def cmd_phys(args, out):
     from . import phys as PH
+    from . import project as P
+    from .extract import load_lock
     from .util import load_json, save_json
     root = _project(args)
-    lk = _lock(root)
     a = args.action
+    lk = load_lock(root, required=not (a == "springs" and args.new_lobby))
     if a == "presets":
         return {"chain_presets": PH.PRESETS, "chain_params": sorted(PH.PARAMS), "spring_presets": PH.SPRING_PRESETS}
     if a == "list":
         import fnmatch
         res = []
         for k in PH.resolve_keys(lk, args.asset) if args.asset else sorted(lk.get("physics", {})):
+            if lk["physics"][k].get("new"):
+                res.append({"asset": k, "new": True, "package": lk["physics"][k]["package"],
+                            "edits": PH.load_ops(root)["assets"].get(k, [])})
+                continue
             info = PH.listing(PH.apply(root, lk, k))
             if args.bone:
                 info["chains"] = [c for c in info["chains"] if any(fnmatch.fnmatchcase(r, args.bone) for r in c["roots"])]
@@ -448,7 +498,10 @@ def cmd_phys(args, out):
         return {"reset": keys}
     if a == "add-chain":
         params = PH.parse_params(args.param, args.preset)
-        roots = PH.region_bones(args.region, args.root, PH.CHAIN_REGIONS)
+        from .mesh import skeleton_names
+        from .uepost import mesh_for
+        rig = skeleton_names(root, mesh_for("Post_Physics", P.manifest(root)), args.game) if args.region else None
+        roots = PH.region_bones(args.region, args.root, PH.CHAIN_REGIONS, rig)
         done = []
         for bone in roots:
             op = {"op": "add_chain", "root": bone, "params": params}
@@ -459,7 +512,7 @@ def cmd_phys(args, out):
         for k in {x["asset"] for x in done}:
             names |= set(load_json(root / lk["physics"][k]["vanilla_json"]).get("NameMap", []))
         # Region bones are the body rig's known soft-tissue joints; vanilla in-match assets rarely name them yet.
-        known = {x for r in args.region or [] for x in PH.CHAIN_REGIONS.get(r, [])}
+        known = {x for r in args.region or [] for alt in PH.REGION_RIGS.get(r, []) for x in alt["chain"]}
         unknown = [b for b in roots if b not in names and b not in known]
         if unknown:
             out.warn(f"{unknown} not referenced by the vanilla asset: check the exact bone name (mrforge mesh blend + "
@@ -468,8 +521,17 @@ def cmd_phys(args, out):
         return {"added": done, "roots": roots, "next": "mrforge build, then mrforge validate"}
     if a == "springs":
         params = PH.spring_params(args.preset, args.stiffness, args.damping, args.max_displacement, args.rotate)
-        bones = PH.region_bones(args.region, args.bone)
-        done = PH.record(root, lk, args.asset, {"op": "springs", "bones": bones, "params": params})
+        asset = args.asset
+        if args.new_lobby:
+            asset = _new_lobby(root, lk, out, args.game)
+            if not (args.region or args.bone):
+                return {"registered": asset, "package": lk["physics"][asset]["package"],
+                        "next": "mrforge phys springs --region ... (or --bone ...), then mrforge build"}
+        from .mesh import skeleton_names
+        from .uepost import mesh_for
+        rig = skeleton_names(root, mesh_for(asset or "Post_Lobby_Physics", P.manifest(root)), args.game)             if args.region else None
+        bones = PH.region_bones(args.region, args.bone, None, rig)
+        done = PH.record(root, lk, asset, {"op": "springs", "bones": bones, "params": params})
         out.gaps.append("springs are built in Unreal 5.3.2 at mrforge build (needs VS 2022 MSVC v143); the result is "
                         "proven only by an in-game look")
         return {"added": done, "note": "the asset is rebuilt from its vanilla graph plus these springs at build time",
@@ -505,7 +567,8 @@ def cmd_mesh(args, out):
         d = X.fbx(root)
     elif a == "inflate":
         from . import phys as PH
-        d = X.inflate(root, PH.region_bones(args.region, args.bone, PH.CHAIN_REGIONS), args.factor, args.mesh,
+        rig = X.blend_bone_names(root) if args.region else None
+        d = X.inflate(root, PH.region_bones(args.region, args.bone, PH.CHAIN_REGIONS, rig), args.factor, args.mesh,
                       not args.no_children)
     elif a == "preview":
         d = X.preview(root, args.focus)
@@ -798,6 +861,9 @@ def parser() -> argparse.ArgumentParser:
     t.add_argument("--max-displacement", type=float, help="cm the bone may move (reference 3)")
     t.add_argument("--rotate", action="store_true", help="also spring the rotation (default: translation only)")
     t.add_argument("--asset", help="post-process asset (default: Post_<skin>_Lobby_Physics)")
+    t.add_argument("--new-lobby", action="store_true",
+                   help="the skin has no lobby post-process blueprint: build a new one from springs only and assign "
+                        "it to the lobby mesh (needs mesh export --lobby + mesh blend)")
     t = ps.add_parser("reset", description="drop physics edits")
     t.add_argument("asset", nargs="?")
     for name, sp in ps.choices.items():

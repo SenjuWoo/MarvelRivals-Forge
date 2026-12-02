@@ -51,6 +51,21 @@ class Refs(unittest.TestCase):
         self.assertEqual(r["materials"][2]["path"], "/Game/Marvel/Characters/1061/1061303/Materials/MI_1061303_Equip_05")
         self.assertEqual(r["materials"][1]["tags"], ["MaterialTag.FX1", "MaterialTag.Cape"])
 
+    def test_null_in_vanilla_slot_is_not_unresolved(self):
+        """A slot whose vanilla material is null (MaterialInterface: 0) stays unbound; it must not abort the cook
+        (field report 2026-12-02: SK_1020_1020800_Lobby slot MI_Facial_BS)."""
+        from mrforge.uebuild import parse_refs, unresolved_slots
+        null_slot = ("    [3] MaterialInterface: 0\n        SlotName: MI_Facial_BS\n"
+                     "        ImportedSlotName: 01 - Default\n        GameplayTags: 0\n")
+        info = MESH_INFO.replace("  === Reference Skeleton", null_slot + "  === Reference Skeleton")
+        info = info.replace("Materials (3)", "Materials (4)")
+        r = parse_refs(info, DUMP)
+        self.assertEqual(r["materials"][3]["slot"], "MI_Facial_BS")
+        self.assertTrue(r["materials"][3]["null_in_vanilla"])
+        self.assertEqual(unresolved_slots(r), [])
+        broken = parse_refs(MESH_INFO.replace("[2] MaterialInterface: -4", "[2] MaterialInterface: -99"), DUMP)
+        self.assertEqual(unresolved_slots(broken), ["MI_1061303_Equip_03"])
+
 
 class Project(ForgeCase):
     with_game = False
