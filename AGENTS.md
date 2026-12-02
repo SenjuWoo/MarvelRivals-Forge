@@ -14,7 +14,10 @@ mrforge index                  # vanilla package index for this build (~5 s)
 mrforge rebase                 # in each existing project: vanilla for the new build, edits kept
 ```
 
-Not installed? `mrforge.cmd <command>` runs from the checkout, or run `Install.ps1` once for a PATH launcher.
+Not installed? `mrforge.cmd <command>` runs from the checkout, or run `Install.ps1` once for a PATH launcher. Run it
+from a normal terminal: a shell started by an MSIX app (the Claude desktop app's agent shells) has its
+`%LOCALAPPDATA%` writes redirected into the app's package folder, so `Install.ps1`/`Uninstall.ps1` stop with exit 3
+there (the app's Terminal panel and Start-menu terminals are fine).
 
 ## The loop
 

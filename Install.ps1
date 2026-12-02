@@ -21,6 +21,9 @@ $skillTargets = @(
 
 Write-Host '== MarvelRivals-Forge install =='
 Write-Host "root: $root"
+# Stop before any write when %LOCALAPPDATA% is redirected (shell started by an MSIX app such as Claude desktop).
+. (Join-Path $root 'tools\AppDataGuard.ps1')
+Assert-RealAppData
 if ($DryRun) {
   Write-Host 'Dry run: nothing will be changed.'
   Write-Host "  venv:     $root\.venv (pip install -e this folder)"

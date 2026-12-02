@@ -52,7 +52,9 @@ mrforge selftest texture # end-to-end smoke run, never deploys
 
 `Install.ps1 -Skills` also copies the agent skill into the AI tools it finds, `-DryRun` shows what it would do,
 and `-SkipTests` skips the test suite. A second run converges. `Uninstall.ps1` removes the launcher, its PATH
-entry and the skill copies, and keeps `.venv`, `.mrforge` and `projects`.
+entry and the skill copies, and keeps `.venv`, `.mrforge` and `projects`. Run both from a normal terminal: in a shell
+started by an MSIX app (such as the Claude desktop app's agent shells) `%LOCALAPPDATA%` writes are redirected into the
+app's package folder, so the scripts stop there with exit 3 and change nothing.
 
 Run `mrforge setup`, `sync` and `index` again after every game patch, then `mrforge rebase` in each mod project:
 it re-extracts the project's vanilla data for the new build, keeps every edit and names what the patch changed.

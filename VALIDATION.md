@@ -3,6 +3,17 @@
 Evidence per tier. `static`, `build`, `package` are proven by the forge; `load` and `gameplay` only by an in-game
 look (`mrforge check-load --confirm`). "live" = run on the build machine against the installed game and tools.
 
+## v1.3.2 - 2026-12-01 (redirected AppData)
+
+| Check | Result | How |
+|---|---|---|
+| Agent shell (Bash tool) | no package identity, yet a probe write to %LOCALAPPDATA% appeared in Packages\Claude_...\LocalCache\Local | probe |
+| Terminal panel | no package identity, writes real; real MarvelRivalsForge was MISSING before the repair | probe |
+| Redirected copy | bin\mrforge.cmd, install.json, 14 skill backups (each byte-equal to a tagged SKILL.md) | sha256 vs tags |
+| Guard test | failed first (Install -DryRun exit 0), passes after (Install and Uninstall exit 3, nothing written) | `python tests/run_tests.py` (111) |
+| Unpackaged reinstall | tests pass, real bin + install.json, skills 1.3.1 | Terminal panel |
+| Unpackaged doctor | ok by name and via the real launcher, also with the redirected copy renamed; all 7 routes available | Terminal panel |
+
 ## v1.3.1 - 2026-12-01 (setup follow-up)
 
 | Check | Result | How |

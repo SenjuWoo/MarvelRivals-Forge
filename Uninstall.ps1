@@ -4,6 +4,8 @@ param()
 # Keeps .venv, .mrforge\ (tools, caches, receipts) and projects\.
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
+. (Join-Path $root 'tools\AppDataGuard.ps1')
+Assert-RealAppData
 $state = Join-Path $env:LOCALAPPDATA 'MarvelRivalsForge'
 $binDir = Join-Path $state 'bin'
 $installJson = Join-Path $state 'install.json'
