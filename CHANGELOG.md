@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.4.0 - 2026-12-02
+
+Field results from a mesh + physics mod on a second rig (Mantis 1020800), folded into the forge.
+
+- `mrforge phys springs --new-lobby`: lobby jiggle for skins whose lobby mesh has no post-process blueprint (it
+  failed with PHYS_NO_LOBBY_ASSET). The new `Post_<skin>_Lobby_Physics` is registered in the lock and in the
+  project's `adds`/`allow`, built from springs only, and the lobby mesh is cooked pointing at it (also when its
+  shape is unedited). V-PHYS reads it back.
+- `--region chest|butt|thighs` on `phys springs`, `phys add-chain` and `mesh inflate` resolves against the skin's own
+  skeleton (bone names from the vanilla mesh, cached per game build). Added the breast_l rig family (`breast_l/_r`,
+  `thigh_vol_*`); a region a rig lacks fails with REGION_UNSUPPORTED_RIG and lists the rig's soft-tissue bones.
+- Fixed: a mesh whose game slot list has a slot only lower LODs use failed at the FBX step (11 slots vs 12). The slot
+  is added back with one hidden 0.5 mm triangle, and `build` names it.
+- Fixed: a slot whose vanilla material is null (`MaterialInterface: 0`) aborted the cook with MESH_REFS_UNRESOLVED.
+- `plan` routes body-shape requests (perky, cameltoe, bulge, breasts, hips, thighs ...) to the mesh route; one
+  strong keyword now outranks any number of weak ones, and weak keywords match whole words.
+- Knowledge: radial-warp sculpting of layered suits, local subdivision, normals and shape keys after a reshape,
+  soft weights for jiggle without a soft-tissue bone, field spring values (`mesh-route`, `physics-route`).
+
 ## 1.3.2 - 2026-12-01
 
 Installer guard for redirected AppData.

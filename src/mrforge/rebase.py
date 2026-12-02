@@ -51,6 +51,8 @@ def _packages(root: Path, cl: int, game_arg, warnings: list[str]) -> dict | None
     hand = {}
     for kind in ("materials", "physics"):
         for key, rec in lk.get(kind, {}).items():
+            if rec.get("new"):
+                continue  # a new blueprint (phys springs --new-lobby) has no vanilla data to re-extract
             w = root / rec["work_json"]
             if w.is_file() and sha256_file(w) != rec["json_sha256"]:
                 hand[rec["package"]] = rec["work_json"]

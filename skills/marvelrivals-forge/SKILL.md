@@ -1,10 +1,10 @@
 ---
 name: marvelrivals-forge
 description: Make, check, package and deploy Marvel Rivals skin mods (recolors, retextures, logos, skin tone, material tints and glow, body-shape and outfit mesh edits, jiggle/hair/cloth physics, custom weapon/ability/hero-select sounds) with the mrforge CLI. Use for any Marvel Rivals mod, .pak/.utoc/.ucas, ~mods, skin id, texture, material, mesh, physics or sound edit request.
-version: 1.3.2
+version: 1.4.0
 ---
 
-# MarvelRivals-Forge (mrforge 1.3.2)
+# MarvelRivals-Forge (mrforge 1.4.0)
 
 Every command prints JSON `{ok, data, errors[{code,message,fix}], warnings, gaps}`; exit 0/1/2 (usage)/3
 (environment). Follow `errors[].fix`. If `mrforge` is not on PATH, run `mrforge.cmd` from the forge folder.
@@ -38,7 +38,10 @@ Every command prints JSON `{ok, data, errors[{code,message,fix}], warnings, gaps
 
 ## Body shape + jiggle (chest/butt/thighs)
 - Shape: `mrforge mesh export --lobby`, `mrforge mesh blend`, `mrforge mesh inflate --region butt --region thighs
-  --factor 1.25`, `mrforge mesh preview` (look), `mrforge mesh check`. Regions work on the female body rig.
+  --factor 1.25`, `mrforge mesh preview` (look), `mrforge mesh check`. Regions resolve to the skin's own rig
+  (breast-joint rig: chest/butt/thighs; breast_l rig such as Mantis: chest/thighs, no butt bone); an unsupported
+  region fails with REGION_UNSUPPORTED_RIG and lists the rig's soft-tissue bones for `--bone`/`--root`. Detailed
+  sculpts (layered suits, creases, normals): `mrforge knowledge mesh-route`.
 - In matches: `mrforge extract --physics`, then
   `mrforge phys add-chain --region chest --region butt --preset jiggle` (no editor; leaf bones
   such as `L_ButtScale` work through the preset's dummy tip).
@@ -46,7 +49,11 @@ Every command prints JSON `{ok, data, errors[{code,message,fix}], warnings, gaps
   `mrforge phys springs --region chest --region butt --region thighs` (or `--bone <name>`, repeatable).
   The build rebuilds the vanilla lobby blueprint in Unreal 5.3.2 plus spring-bone nodes (needs the
   `physics-lobby` doctor route: VS 2022 MSVC v143). One asset takes either chains or springs, not both.
-- The female body rig has no belly bone. The build refuses spring bones the skeleton lacks or that move no skin.
+- Skin without a lobby blueprint (PHYS_NO_LOBBY_ASSET, e.g. Mantis 1020800): `mrforge phys springs --new-lobby
+  --region chest ...` creates `Post_<skin>_Lobby_Physics` and the build assigns it to the lobby mesh (needs
+  `mesh export --lobby` + `mesh blend`; adds/allow are written for you).
+- No belly bone on these rigs; butt/groin jiggle on a rig without such bones needs added soft weights on a helper
+  bone (`mrforge knowledge physics-route`). The build refuses spring bones the skeleton lacks or that move no skin.
 
 ## Sounds (no Wwise)
 `mrforge extract --sounds`, `mrforge sound list "*left*"` (left/right = primary/secondary fire, e/q/shift/f =

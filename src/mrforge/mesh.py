@@ -61,6 +61,49 @@ def vanilla_view(game_root: Path):
         shutil.rmtree(view, ignore_errors=True)
 
 
+def blend_bone_names(root: Path) -> set[str] | None:
+    """Bone names of the project's imported meshes (from mesh blend's record), or None before mesh blend."""
+    names = set()
+    for f in (Path(root) / "work" / "mesh").glob("*.vanilla.json"):
+        for a in load_json(f, {}).get("armatures", []):
+            names |= {b["name"] for b in a.get("bones", [])}
+    return names or None
+
+
+def skeleton_names(root: Path, pkg: str, game_arg=None) -> set[str] | None:
+    """Names in a vanilla mesh package (its NameMap holds every reference-skeleton bone), cached per game build.
+
+    Lets --region resolve to the rig a skin actually uses without a Blender export. None when it cannot be read
+    (no game, mapping or tool): callers then fall back to the default rig table."""
+    import tempfile
+    from .uat import extract_vanilla, pattern_for
+    try:
+        groot, _ = find_game(game_arg)
+        cl = version(groot)["changelist"]
+        cache = Path(root) / "work" / "rig" / f"{Path(pkg).stem}.{cl}.json"
+        if cache.is_file():
+            return set(load_json(cache, {}).get("names", [])) or None
+        if not I.exists(I.load(cl), pkg):
+            return None
+        usmap = require_usmap(cl)
+        raw = Path(root) / "vanilla" / "raw"
+        extract_vanilla(layout(groot)["paks_dir"], raw, [pattern_for(pkg)])
+        if not (raw / pkg).is_file():
+            return None
+        tmp = Path(tempfile.mkdtemp(prefix="mrf-rig-"))
+        try:
+            T.run_tool("uassettool", ["to_json", str(raw / pkg), str(usmap), str(tmp)], timeout=600)
+            j = tmp / (Path(pkg).stem + ".json")
+            names = load_json(j, {}).get("NameMap", []) if j.is_file() else []
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+        if names:
+            save_json(cache, {"package": pkg, "changelist": cl, "names": names})
+        return set(names) or None
+    except (ForgeError, OSError, ValueError):
+        return None
+
+
 def mesh_paths(m: dict, lobby: bool) -> list[str]:
     base = f"Marvel/Content/Marvel/Characters/{m['hero_id']}/{m['skin_id']}/Meshes/SK_{m['hero_id']}_{m['skin_id']}"
     return [base + ".uasset"] + ([base + "_Lobby.uasset"] if lobby else [])

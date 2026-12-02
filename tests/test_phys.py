@@ -315,3 +315,108 @@ class SpringsCli(ForgeCase):
         self.assertEqual(d["data"]["roots"], ["L_Breast_01_Jnt", "R_Breast_01_Jnt", "L_ButtScale", "R_ButtScale"])
         code, d = self.cli("phys", "add-chain", cwd=self.root)
         self.assertEqual(code, 2, d)
+
+
+class RigRegions(ForgeCase):
+    with_game = False
+    # bone names read from the Mantis 1020800 skeleton (field report 2026-12-02)
+    MANTIS = {"root", "pelvis", "SK_1020000_Leg_L_thigh_Bk_80_bs", "thigh_l", "thigh_r", "breast_l", "breast_r", "breast_l_end", "breast_r_end",
+              "thigh_vol_ft_l", "thigh_vol_ft_r", "thigh_vol_bk_l", "thigh_vol_bk_r",
+              "thigh_vol_ft_end_l", "thigh_vol_ft_end_r", "thigh_vol_bk_end_l", "thigh_vol_bk_end_r"}
+
+    def test_regions_follow_the_skeleton(self):
+        self.assertEqual(PH.region_bones(["chest"], [], None, self.MANTIS), ["breast_l", "breast_r"])
+        self.assertEqual(PH.region_bones(["thighs"], [], None, self.MANTIS),
+                         ["thigh_vol_ft_end_l", "thigh_vol_ft_end_r", "thigh_vol_bk_end_l", "thigh_vol_bk_end_r"])
+        self.assertEqual(PH.region_bones(["thighs"], [], PH.CHAIN_REGIONS, self.MANTIS),
+                         ["thigh_vol_ft_l", "thigh_vol_ft_r", "thigh_vol_bk_l", "thigh_vol_bk_r"])
+        with self.assertRaises(ForgeError) as e:
+            PH.region_bones(["butt"], [], PH.CHAIN_REGIONS, self.MANTIS)
+        self.assertEqual(e.exception.code, "REGION_UNSUPPORTED_RIG")
+        self.assertIn("--root", e.exception.fix)
+        self.assertIn("thigh_vol_bk_end_l", e.exception.fix)  # candidates named
+        self.assertNotIn("_bs", e.exception.fix)  # morph targets are not bones
+        rig61 = set(PH.SPRING_REGIONS["chest"] + PH.SPRING_REGIONS["butt"])
+        self.assertEqual(PH.region_bones(["chest"], [], PH.CHAIN_REGIONS, rig61), PH.CHAIN_REGIONS["chest"])
+        self.assertEqual(PH.region_bones(["butt"], [], None, None), PH.SPRING_REGIONS["butt"])  # unknown rig: default
+
+
+class NewLobby(ForgeCase):
+    """A skin whose lobby mesh uses no post-process blueprint (Mantis 1020800): phys springs --new-lobby."""
+
+    def setUp(self):
+        super().setUp()
+        fv = json.loads((self.paks / "fake_vanilla.json").read_text(encoding="utf-8"))
+        fv["packages"] = {k: v for k, v in fv["packages"].items() if not k.endswith("_Lobby_Physics.uasset")}
+        (self.paks / "fake_vanilla.json").write_text(json.dumps(fv), encoding="utf-8")
+        self.ready()
+        code, d = self.cli("new", "Lobby New", "--skin", SKIN, "--kind", "physics", "--out", str(self.tmp / "n"))
+        self.root = Path(d["data"]["project"])
+        self.cli("extract", "--physics", cwd=self.root)
+
+    def test_new_lobby_flow(self):
+        code, d = self.cli("phys", "springs", "--bone", "L_Breast_01_Jnt", cwd=self.root)
+        self.assertEqual(d["errors"][0]["code"], "PHYS_NO_LOBBY_ASSET")
+        self.assertIn("--new-lobby", d["errors"][0]["fix"])
+        code, d = self.cli("phys", "springs", "--new-lobby", "--bone", "L_Breast_01_Jnt", cwd=self.root)
+        self.assertEqual(code, 0, d)
+        key = f"Post_{SKIN}_Lobby_Physics"
+        self.assertEqual(d["data"]["added"][0]["asset"], key)
+        self.assertTrue(any("mesh export --lobby" in w for w in d["warnings"]))
+        lk = json.loads((self.root / "vanilla.lock.json").read_text(encoding="utf-8"))
+        self.assertTrue(lk["physics"][key]["new"])
+        m = json.loads((self.root / "mrforge.json").read_text(encoding="utf-8"))
+        pkg = lk["physics"][key]["package"]
+        self.assertEqual((m["adds"], m["allow"]), ([pkg], [pkg]))
+        self.assertIn("mesh", m["kinds"])
+        code, d = self.cli("phys", "list", cwd=self.root)
+        self.assertEqual(code, 0, d)
+        self.assertTrue(next(a for a in d["data"]["assets"] if a["asset"] == key)["new"])
+        code, d = self.cli("phys", "add-chain", "--root", "X_Jnt", "--asset", key, cwd=self.root)
+        self.assertEqual(d["errors"][0]["code"], "PHYS_ROUTE_MIX")
+        code, d = self.cli("build", cwd=self.root)
+        self.assertEqual(d["errors"][0]["code"], "NEW_LOBBY_NEEDS_MESH", d)
+        code, d = self.cli("phys", "springs", "--new-lobby", cwd=self.root)  # again: idempotent registration
+        self.assertEqual(code, 0, d)
+        m = json.loads((self.root / "mrforge.json").read_text(encoding="utf-8"))
+        self.assertEqual(m["adds"], [pkg])
+        code, d = self.cli("rebase", cwd=self.root)
+        self.assertEqual(code, 0, d)
+
+    def test_build_cooks_the_lobby_mesh_with_the_new_blueprint(self):
+        from mrforge import uebuild
+        from mrforge.util import save_json, sha256_file
+        self.cli("phys", "springs", "--new-lobby", "--bone", "L_Breast_01_Jnt", cwd=self.root)
+        mesh = self.root / "work" / "mesh"
+        mesh.mkdir(parents=True, exist_ok=True)
+        lobby = f"Marvel/Content/Marvel/Characters/1061/{SKIN}/Meshes/SK_1061_{SKIN}_Lobby.uasset"
+        save_json(mesh / "export.json", {"changelist": 4042190, "meshes": [{"package": lobby}]})
+        b = mesh / f"SK_1061_{SKIN}_Lobby.blend"
+        b.write_bytes(b"vanilla, unedited")
+        save_json(mesh / f"SK_1061_{SKIN}_Lobby.vanilla.json", {"blend_sha256": sha256_file(b)})
+        calls = []
+
+        def fake_cook(root, groot, pkg, usmap, stage, postprocess=None):
+            calls.append((pkg, postprocess))
+            raise uebuild.ForgeError("STOP_TEST", "cook intercepted")
+
+        old = uebuild._cook_one
+        uebuild._cook_one = fake_cook
+        try:
+            code, d = self.cli("build", cwd=self.root)
+        finally:
+            uebuild._cook_one = old
+        self.assertEqual(d["errors"][0]["code"], "STOP_TEST", d)
+        self.assertEqual(calls, [(lobby, f"/Game/Marvel/Characters/1061/{SKIN}/Post_{SKIN}_Lobby_Physics")])
+
+    def test_new_lobby_refused_when_the_game_has_one(self):
+        fv = json.loads((self.paks / "fake_vanilla.json").read_text(encoding="utf-8"))
+        fv["packages"][f"Marvel/Content/Marvel/Characters/1061/{SKIN}/Post_{SKIN}_Lobby_Physics.uasset"] = {
+            "kind": "json", "json": physics_json(with_kawaii=False)}
+        (self.paks / "fake_vanilla.json").write_text(json.dumps(fv), encoding="utf-8")
+        from mrforge import index
+        index._LOADED.clear()
+        index.build(self.paks, 4042190)
+        code, d = self.cli("phys", "springs", "--new-lobby", "--bone", "L_Breast_01_Jnt", cwd=self.root)
+        self.assertEqual(code, 2, d)
+        self.assertIn("extract --physics", d["errors"][0]["fix"])

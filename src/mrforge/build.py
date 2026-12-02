@@ -59,6 +59,8 @@ def _changed_physics(root: Path, lk: dict) -> list[str]:
     ops = PH.load_ops(root)["assets"]
     out = set(k for k, v in ops.items() if v and k in lk["physics"])
     for k, rec in lk["physics"].items():
+        if rec.get("new"):
+            continue  # no work JSON: a new lobby blueprint is built from its springs only
         w = Path(root) / rec["work_json"]
         if w.is_file() and sha256_file(w) != rec["json_sha256"]:
             out.add(k)
@@ -125,6 +127,18 @@ def run(root: Path, game_arg=None, force_meshes: bool = False) -> dict:
     if stale:
         raise ForgeError("PROJECT_BUILD_STALE", f"extracted for game build {sorted(set(stale.values()))} "
                          f"({', '.join(stale)}), the game is {cl}", "mrforge rebase, then mrforge build")
+    # A new lobby post-process blueprint only runs when the lobby mesh names it: that mesh is cooked with the new
+    # reference even when its shape is unedited.
+    new_post = {}
+    for key, pkg in PH.new_lobby_targets(lk, PH.load_ops(root)["assets"]).items():
+        from .uepost import mesh_for
+        mpkg = mesh_for(key, m)
+        if not (root / "work" / "mesh" / (Path(mpkg).stem + ".blend")).is_file():
+            raise ForgeError("NEW_LOBBY_NEEDS_MESH", f"{key} is new: the lobby mesh {Path(mpkg).stem} must be cooked to "
+                             "use it, and it is not exported", "mrforge mesh export --lobby, then mrforge mesh blend")
+        new_post[mpkg] = "/Game/" + pkg[len("Marvel/Content/"):-len(".uasset")]
+        if mpkg not in meshes:
+            meshes.append(mpkg)
     t0 = time.time()
     regenerated = X.regenerate_all(root, lk) if lk.get("textures") else []
     tex_changed = X.changed(root, lk) if lk.get("textures") else []
@@ -203,7 +217,11 @@ def run(root: Path, game_arg=None, force_meshes: bool = False) -> dict:
     mesh_done = []
     if meshes:
         from .uebuild import _cook_one
-        mesh_done = [_cook_one(root, groot, pkg, usmap, stage) for pkg in meshes]
+        mesh_done = [_cook_one(root, groot, pkg, usmap, stage, new_post.get(pkg)) for pkg in meshes]
+        for x in mesh_done:
+            if x.get("lod_only_slots"):
+                warnings.append(f"{Path(x['package']).stem}: LOD-only slots {x['lod_only_slots']} kept with one hidden "
+                                "0.5 mm triangle each (the cooked mesh has LOD0 only)")
         staged += meshes
         routes.append("mesh")
         for pkg in meshes:

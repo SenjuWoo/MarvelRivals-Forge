@@ -113,15 +113,24 @@ def parse_refs(text: str, dump: str) -> dict:
     for s in info["materials"]:
         r = by_index.get(s["index"])
         obj = imports[-r - 1] if r is not None and r < 0 and -r - 1 < len(imports) else None
-        mats.append({"slot": s["slot"], "tags": s["tags"], "path": pkg_of(obj)})
+        # MaterialInterface 0 = null in the vanilla cooked mesh; import_mesh.py keeps such a slot unbound.
+        mats.append({"slot": s["slot"], "tags": s["tags"], "path": pkg_of(obj), "null_in_vanilla": r == 0})
     return {"materials": mats,
             "skeleton": next((p for p in pkgs if p.endswith("_Skeleton")), None),
             "physics": next((p for p in pkgs if p.endswith("_PhysicsAsset")), None),
             "postprocess": next((p for p in pkgs if p.rsplit("/", 1)[-1].startswith("Post_") and p.endswith("_Physics")), None)}
 
 
-def _cook_one(root: Path, groot: Path, pkg: str, usmap: Path, stage: Path) -> dict:
-    """Import one edited mesh at its vanilla path with placeholders, cook, copy the cooked mesh into stage."""
+def unresolved_slots(refs: dict) -> list[str]:
+    """Slots with a vanilla material the import could not resolve (null-in-vanilla slots are fine)."""
+    return [x["slot"] for x in refs["materials"] if not x["path"] and not x.get("null_in_vanilla")]
+
+
+def _cook_one(root: Path, groot: Path, pkg: str, usmap: Path, stage: Path, postprocess: str | None = None) -> dict:
+    """Import one edited mesh at its vanilla path with placeholders, cook, copy the cooked mesh into stage.
+
+    postprocess: path of a new post-process blueprint for a mesh whose vanilla slot is empty (phys springs
+    --new-lobby); import_mesh.py creates its placeholder and assigns it, only the mesh is packed from this cook."""
     from .mesh import run_blender
     blend = root / "work" / "mesh" / (Path(pkg).stem + ".blend")
     if not blend.is_file():
@@ -129,7 +138,12 @@ def _cook_one(root: Path, groot: Path, pkg: str, usmap: Path, stage: Path) -> di
     raw = root / "vanilla" / "raw"
     extract_vanilla(layout(groot)["paks_dir"], raw, [pattern_for(pkg)])
     refs = vanilla_refs(raw / pkg, usmap)
-    missing = [x["slot"] for x in refs["materials"] if not x["path"]]
+    missing = unresolved_slots(refs)
+    if postprocess:
+        if refs.get("postprocess") and refs["postprocess"] != postprocess:
+            raise ForgeError("POSTPROCESS_TAKEN", f"{Path(pkg).stem} already uses {refs['postprocess']}",
+                             "springs go into that blueprint: mrforge extract --physics, phys reset, phys springs")
+        refs["postprocess"] = postprocess
     if missing or not refs["skeleton"]:
         raise ForgeError("MESH_REFS_UNRESOLVED", f"skeleton={refs['skeleton']} unresolved slots={missing}", "report this mesh")
     stem = Path(pkg).stem
@@ -137,7 +151,7 @@ def _cook_one(root: Path, groot: Path, pkg: str, usmap: Path, stage: Path) -> di
     save_json(names, [x["slot"] for x in refs["materials"]])
     fbx = root / "build" / "fbx" / f"{stem}.game-slots.fbx"
     fbx.parent.mkdir(parents=True, exist_ok=True)
-    run_blender(["fbx", str(blend), str(fbx), str(names)])
+    fx = run_blender(["fbx", str(blend), str(fbx), str(names)])
     d = init_project([t for x in refs["materials"] for t in x["tags"]])
     # Fresh content per mesh: placeholders of a previous mesh (shared skeleton paths) must not leak into this cook.
     for sub in ("Content/Marvel", "Saved/Cooked"):
@@ -170,6 +184,7 @@ def _cook_one(root: Path, groot: Path, pkg: str, usmap: Path, stage: Path) -> di
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(f, dst)
     return {"package": pkg, "ue_steps": rep["steps"], "ue_warnings": rep["warnings"], "slots": len(refs["materials"]),
+            "lod_only_slots": fx.get("added_slots", []),
             "refs": {k: v for k, v in refs.items() if k != "materials"},
             "staged": stage / "Marvel" / "Content" / Path(rel + ".uasset"), "vanilla_raw": raw / pkg}
 

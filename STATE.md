@@ -1,8 +1,8 @@
 # STATE
 
-Version: 1.3.2 (installers refuse redirected AppData; 1.3.1: setup self-copy fix; 1.3.0: rebase, regions)
-Updated: 2026-12-01
-Last known-good release: v1.3.2 (see the v1.3.2 tag; CI green on the tagged commit); previous v1.3.1
+Version: 1.4.0 (springs --new-lobby, per-rig regions, LOD-only and null slots, plan body words; 1.3.2: installer guard)
+Updated: 2026-12-02
+Last known-good release: v1.4.0 (see the v1.4.0 tag; CI green on the tagged commit); previous v1.3.2
 
 ## Goal
 
@@ -57,11 +57,16 @@ pinned tools, facts from the installed game, build -> validate -> package -> dep
   (agent shells are redirected even with no package identity); reinstalled from an unpackaged terminal into real
   AppData, doctor passes by name with the redirected copy renamed, redirected copy retired. Install/Uninstall now
   refuse redirected AppData (exit 3). Run installs from the Terminal panel or a Start-menu terminal. Tests 111.
+- v1.4.0 (T52): five field reports from the Mantis 1020800 mod (second rig) fixed in the forge: `phys springs
+  --new-lobby`, per-skeleton `--region` (breast_l rig), LOD-only slots at FBX time, null-in-vanilla slots, plan
+  body-shape words; knowledge gains the field sculpt/jiggle techniques. Live: a copy of that project builds with plain
+  `mrforge build` (no wrapper; 4 packages, lobby mesh -> new lobby blueprint) and validate passes. Tests 116.
 
 ## Not done / not verified
 
 - In game: butt/thigh springs and the in-match chains not yet looked at; the 4117081 rebuild of the test mod not
   looked at yet.
+- Cooked meshes have LOD0 only (vanilla 4); LOD import/generation not built.
 - Animation route (per-skin lobby/MVP animations through UE 5.3.2 import + cook) not built.
 - T29 bundle part (companion registry + ai-tooling-stack row) lives in the bundle repository.
 
@@ -100,3 +105,4 @@ None required. Optional: owner look at butt/thigh jiggle and in-match chains; an
 - 2026-12-01 owner: make the forge effortless for mesh/texture/jiggle edits -> v1.3.0 (rebase, regions, plan words).
 - 2026-12-01 field report: tool copies moved to .mrforge\tools only -> v1.3.1 (setup self-copy fix, guidance).
 - 2026-12-01 MSIX redirect repair: real AppData install, redirected copy retired, installer guard -> v1.3.2.
+- 2026-12-02 Mantis mod handoff (5 field reports) -> v1.4.0 (new lobby blueprint, rig regions, slot fixes).

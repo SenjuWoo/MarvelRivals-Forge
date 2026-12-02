@@ -48,9 +48,27 @@ Lobby / hero select: springs (v1.1, Unreal 5.3.2 headless)
 - Lobby assets can have no KawaiiPhysics node at all (1061303's lobby asset has 34 nodes, none KawaiiPhysics), so
   `add-chain` cannot extend them. `mrforge phys springs --bone <bone> ...` records spring-bone jiggle instead
   (presets reference = stiffness 80, damping 6, 3 cm, the values of a working community lobby mod; soft; firm).
-- `--region chest|butt|thighs` (repeatable) expands to the female body rig's soft-tissue bones: chest =
-  `L/R_Breast_01_Jnt`, `_02_Jnt`; butt = `L/R_ButtScale`; thighs = `thigh_muscle_01..03_l/_r`. The 1061303 rig has
-  no belly bone (the spine bones carry the torso; springing them sways the whole upper body).
+- `--region chest|butt|thighs` (repeatable) resolves against the skin's own skeleton (bone names read from the vanilla
+  mesh, cached in `work/rig/`). Known rig families:
+  - breast-joint rig (1061303 and others): chest = `L/R_Breast_01_Jnt`, `_02_Jnt`; butt = `L/R_ButtScale`;
+    thighs = `thigh_muscle_01..03_l/_r`. No belly bone (springing spine bones sways the whole upper body).
+  - breast_l rig (Mantis 1020800): chest = `breast_l/_r` (weighted; `breast_*_end` is not); thighs = springs on the
+    weighted `thigh_vol_{ft,bk,up}_end_l/_r`, chains/inflate on their unweighted parents `thigh_vol_*_l/_r`. No butt
+    or groin bone: the mound and cheeks follow the pelvis (~50-67 %).
+  A region the rig lacks fails with REGION_UNSUPPORTED_RIG and lists the rig's soft-tissue bones; use `--bone`/`--root`.
+- Skins without a lobby blueprint (the lobby mesh's post-process slot is empty, e.g. Mantis 1020800, whose lobby
+  AnimBP only links the shared ShowActor graph): `mrforge phys springs --new-lobby --region chest ...` registers
+  `Post_<skin>_Lobby_Physics` as a new asset (lock record flagged `new`, package added to `adds` and `allow`).
+  `build` creates it from springs only (input pose -> local-to-component -> springs -> component-to-local -> output)
+  and cooks the lobby mesh with that post-process reference, even if its shape is unedited, so `mesh export --lobby`
+  + `mesh blend` are needed. V-PHYS reads it back like a rebuilt vanilla one. Proven in game on 1020800 (2026-12-02).
+- Jiggle where the rig has no soft-tissue bone (butt/groin on the breast_l rig): give the area smooth extra weights
+  on a helper bone nothing drives (`thigh_vol_bk_end_*` per cheek; `thigh_vol_ft_end_*` 50/50 for the groin so the
+  sides cannot separate), taken from the pelvis first and renormalised, with a smoothstep taper (a hard cutoff left
+  a 0.1 weight step). Masks by position only, so seam duplicates stay identical. Then chains rooted on the unweighted
+  parent (`thigh_vol_*_l`: the weighted `_end` swings) and lobby springs on the weighted `_end`. Field values: groin
+  firm (LimitAngle 8; springs 100/8/1.5 cm), butt softer (springs 70/5/2.5 cm), breasts jiggle preset (70/5/3.5 cm).
+  A chain rooted on `breast_l` works with only the root weighted: the swinging `_end` tip re-aims the root.
 - The build refuses a spring bone the skeleton lacks (SPRING_BONE_UNKNOWN) or whose skin weights, with its
   children's, are all zero (SPRING_BONE_UNWEIGHTED): both would compile and move nothing.
 - At `mrforge build`: the vanilla blueprint is exported as FModel JSON and its mesh's skeleton as FBX (game

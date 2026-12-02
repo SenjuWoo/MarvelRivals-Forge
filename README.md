@@ -98,7 +98,8 @@ mrforge build            # one container: edited meshes (Unreal 5.3.2) + physics
 mrforge validate
 ```
 
-Lobby jiggle: `mrforge phys springs --region chest|butt|thighs` (or `--bone <bone>`). New sounds:
+Lobby jiggle: `mrforge phys springs --region chest|butt|thighs` (or `--bone <bone>`); regions follow the skin's own
+skeleton, and `--new-lobby` builds the lobby blueprint for skins that have none. New sounds:
 `mrforge extract --sounds`, `mrforge sound list "*left*"`, `mrforge sound replace <event> <audio file>`.
 
 ## Routes
