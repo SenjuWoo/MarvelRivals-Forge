@@ -74,6 +74,29 @@ class CliContract(ForgeCase):
                            env={k: v for k, v in os.environ.items() if k != "PYTHONPATH"})
         self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
 
+    def _installer(self, script, *args, localappdata):
+        env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+        env["LOCALAPPDATA"] = str(localappdata)
+        return subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ROOT / script),
+                               *args], capture_output=True, text=True, env=env, timeout=120)
+
+    def test_installers_refuse_redirected_appdata(self):
+        """An MSIX app (the Claude desktop app) redirects %LOCALAPPDATA% writes of the shells it starts into
+        Packages/<app>/LocalCache/Local; the launcher then exists only inside that app (2026-12-01)."""
+        if os.name != "nt" or not shutil.which("powershell"):
+            self.skipTest("Windows PowerShell installer")
+        boxed = self.tmp / "Packages" / "Claude_test" / "LocalCache" / "Local"
+        boxed.mkdir(parents=True)
+        for script, args in (("Install.ps1", ("-DryRun",)), ("Uninstall.ps1", ())):
+            p = self._installer(script, *args, localappdata=boxed)
+            self.assertEqual(p.returncode, 3, (script, p.stdout, p.stderr))
+            self.assertIn("run this installer from a terminal the Claude desktop app did not start", p.stdout + p.stderr)
+            self.assertFalse((boxed / "MarvelRivalsForge").exists(), script)
+        plain = self.tmp / "plain-appdata"
+        plain.mkdir()
+        p = self._installer("Install.ps1", "-DryRun", localappdata=plain)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+
     def test_cmd_launcher_keeps_exit_code_with_venv(self):
         # The .venv branch once ran inside a parenthesised block, where %ERRORLEVEL% is expanded before the
         # program runs, so every failure exited 0.

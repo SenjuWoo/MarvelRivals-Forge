@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.3.2 - 2026-12-01
+
+Installer guard for redirected AppData.
+
+- `Install.ps1` and `Uninstall.ps1` stop before writing anything (one line on stderr, exit 3) when
+  `%LOCALAPPDATA%` writes from the current shell would not land in the real folder: the path is inside
+  `Packages\<app>\LocalCache`, the process has an app package identity, or a probe file written to
+  `%LOCALAPPDATA%` shows up in a package's `LocalCache\Local`. Shells started by an MSIX app (the Claude
+  desktop app's agent shells) get that redirection; the launcher then existed only inside that app and
+  `mrforge` was missing in every other terminal. The probe catches shells that report no package identity
+  but are still redirected. Run the installer from a Start-menu terminal or the app's Terminal panel.
+
 ## 1.3.1 - 2026-12-01
 
 Tool setup follow-up.

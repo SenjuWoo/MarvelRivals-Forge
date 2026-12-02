@@ -1,8 +1,8 @@
 # STATE
 
-Version: 1.3.1 (setup --force --from own tools folder no longer deletes the copy; missing --from named; 1.3.0: rebase, regions)
+Version: 1.3.2 (installers refuse redirected AppData; 1.3.1: setup self-copy fix; 1.3.0: rebase, regions)
 Updated: 2026-12-01
-Last known-good release: v1.3.1 (see the v1.3.1 tag; CI green on the tagged commit); previous v1.3.0
+Last known-good release: v1.3.2 (see the v1.3.2 tag; CI green on the tagged commit); previous v1.3.1
 
 ## Goal
 
@@ -53,6 +53,10 @@ pinned tools, facts from the installed game, build -> validate -> package -> dep
   rebuilt, validate all pass, redeployed. Tests 108.
 - v1.3.1 (T50): field report (LOCAL.md tool table named recycled Tools\Github copies) cleared; LOCAL.md points at
   `.mrforge\tools`; setup self-copy data-loss bug fixed; missing `--from` named. Tests 110.
+- v1.3.2 (T51): MSIX redirect repair. The launcher + install.json lived only in the Claude package's LocalCache
+  (agent shells are redirected even with no package identity); reinstalled from an unpackaged terminal into real
+  AppData, doctor passes by name with the redirected copy renamed, redirected copy retired. Install/Uninstall now
+  refuse redirected AppData (exit 3). Run installs from the Terminal panel or a Start-menu terminal. Tests 111.
 
 ## Not done / not verified
 
@@ -95,3 +99,4 @@ None required. Optional: owner look at butt/thigh jiggle and in-match chains; an
   physics routes available again.
 - 2026-12-01 owner: make the forge effortless for mesh/texture/jiggle edits -> v1.3.0 (rebase, regions, plan words).
 - 2026-12-01 field report: tool copies moved to .mrforge\tools only -> v1.3.1 (setup self-copy fix, guidance).
+- 2026-12-01 MSIX redirect repair: real AppData install, redirected copy retired, installer guard -> v1.3.2.
