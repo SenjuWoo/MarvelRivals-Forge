@@ -358,6 +358,8 @@ class Sync(ForgeCase):
         log = (home() / "logs" / "mrforge.log").read_text(encoding="utf-8")
         self.assertNotIn(bare, log)
         self.assertNotIn(bare[-20:], log)
+        r = run([sys.executable, "-c", f"import sys; print('{bare}'); sys.stderr.write('{bare}')"])
+        self.assertNotIn(bare[:20], r["stdout"] + r["stderr"])  # callers slice this text into error messages
 
     def test_key_never_printed(self):
         import mrforge.sync as S

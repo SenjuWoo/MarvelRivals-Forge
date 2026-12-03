@@ -73,7 +73,7 @@ def split_globals(argv: list[str]) -> tuple[list[str], dict]:
                     g[name] = argv[i + 1]
                     i += 1
                 else:
-                    raise UsageError(f"{key} needs a value")
+                    raise UsageError(f"{key} needs a value", f"{key} <value> or {key}=<value>")
             else:
                 g[name] = True
         else:
@@ -124,7 +124,8 @@ def cmd_setup(args, out):
     if args.ue:
         from .ue import build_version
         if build_version(Path(args.ue)) != (5, 3, 2):
-            raise UsageError(f"{args.ue} is not an Unreal Engine 5.3.2 folder (Engine/Build/Build.version)")
+            raise UsageError(f"{args.ue} is not an Unreal Engine 5.3.2 folder (Engine/Build/Build.version)",
+                             "pass the folder that holds Engine/ of a 5.3.2 install: mrforge setup --ue <folder>")
         save_config({"ue_root": args.ue})
     if args.projects_root:
         save_config({"projects_root": args.projects_root})
@@ -246,7 +247,7 @@ def cmd_hero(args, out):
     if args.action == "list":
         return {"heroes": heroes()}
     if not args.text:
-        raise UsageError("hero find needs text")
+        raise UsageError("hero find needs text", "mrforge hero find <part of a hero name>, or: mrforge hero list")
     return {"heroes": find_hero(" ".join(args.text))}
 
 
@@ -259,11 +260,11 @@ def cmd_skin(args, out):
         return {"skins": skins_of(text)}
     if args.action == "find":
         if not text:
-            raise UsageError("skin find needs text")
+            raise UsageError("skin find needs text", "mrforge skin find <hero or skin name>")
         return {"skins": find_skin(text)}
     from .skin import inspect
     if not text:
-        raise UsageError("skin inspect needs a skin id or name")
+        raise UsageError("skin inspect needs a skin id or name", "mrforge skin inspect <7-digit skin id>; find one: mrforge skin find <text>")
     d = inspect(text, args.quick, args.game, args.refresh)
     ov = d.get("overridden_by_mods")
     if isinstance(ov, dict) and ov and "skipped" not in ov:
@@ -378,7 +379,7 @@ def cmd_sound(args, out):
         return d
     if a == "reset":
         return {"reset": SN.reset(root, args.target)}
-    raise UsageError(f"unknown sound action {a}")
+    raise UsageError(f"unknown sound action {a}", "mrforge sound --help")
 
 
 def cmd_tex(args, out):
@@ -404,11 +405,11 @@ def cmd_tex(args, out):
             try:
                 op["at"] = [int(v) for v in args.at.split(",")]
             except ValueError as e:
-                raise UsageError("--at takes X,Y") from e
+                raise UsageError("--at takes X,Y", "two whole pixel numbers, for example: --at 120,340") from e
     elif a == "replace":
         op = {"op": "replace", "keep_size": args.keep_size}
     else:
-        raise UsageError(f"unknown tex action {a}")
+        raise UsageError(f"unknown tex action {a}", "mrforge tex --help")
     d = X.add_op(root, lk, args.texture, op, getattr(args, "force", False), getattr(args, "mask", None),
                  getattr(args, "image", None))
     out.warn(d.pop("warnings"))
@@ -441,7 +442,7 @@ def cmd_mat(args, out):
         from .util import save_json
         save_json(M.ops_path(root), ops)
         return {"reset": keys}
-    raise UsageError("unknown mat action")
+    raise UsageError("unknown mat action", "mrforge mat --help")
 
 
 def _new_lobby(root, lk, out, game_arg=None) -> str:
@@ -457,7 +458,8 @@ def _new_lobby(root, lk, out, game_arg=None) -> str:
     key = PH.lobby_key(m)
     have = lk.get("physics", {}).get(key)
     if have and not have.get("new"):
-        raise UsageError(f"{key} is a vanilla asset of this skin (extracted): drop --new-lobby")
+        raise UsageError(f"{key} is a vanilla asset of this skin (extracted): drop --new-lobby",
+                         "run the same phys springs call without --new-lobby")
     groot, _ = find_game(game_arg)
     cl = version(groot)["changelist"]
     idx = I.load(cl)
@@ -570,13 +572,13 @@ def cmd_phys(args, out):
             try:
                 value = float(value)
             except ValueError as e:
-                raise UsageError(f"{value!r} is not a number") from e
+                raise UsageError(f"{value!r} is not a number", f"{args.param} takes a number, for example 0.5") from e
         op = {"op": "set", "param": args.param, "value": value}
         for k in ("bone", "node", "chain"):
             if getattr(args, k) is not None:
                 op[k] = getattr(args, k)
         return {"set": PH.record(root, lk, args.asset, op), "next": "mrforge build"}
-    raise UsageError(f"unknown phys action {a}")
+    raise UsageError(f"unknown phys action {a}", "mrforge phys --help")
 
 
 def cmd_mesh(args, out):
@@ -613,7 +615,7 @@ def cmd_mesh(args, out):
                 out.errors.append({"code": "MESH_CHECK", "message": f"{c['mesh']}: {prob}",
                                    "fix": "restore bone names/hierarchy and material slot names/order to vanilla"})
     else:
-        raise UsageError(f"unknown mesh action {a}")
+        raise UsageError(f"unknown mesh action {a}", "mrforge mesh --help")
     return d
 
 

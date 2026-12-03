@@ -151,15 +151,16 @@ def run(argv: list, cwd=None, timeout: float | None = 1800, env: dict | None = N
         raise ForgeError("TOOL_TIMEOUT", f"{Path(argv[0]).name} did not finish in {timeout}s"
                          + (f"; last output: {' | '.join(tails)}" if tails else "; it printed nothing"),
                          "retry; if it repeats, run the same step with fewer files") from e
-    out = p.stdout.decode("utf-8", errors="replace")
-    err = p.stderr.decode("utf-8", errors="replace")
+    # Redacted here, once: callers cut this text into messages, and a key cut in half no longer matches.
+    out = redact(p.stdout.decode("utf-8", errors="replace"))
+    err = redact(p.stderr.decode("utf-8", errors="replace"))
     res = {"rc": p.returncode, "stdout": out, "stderr": err, "seconds": round(time.time() - t, 2),
            "argv": [redact(a) for a in argv]}
     try:
         from .home import log_line
         rec = {"argv": res["argv"], "rc": p.returncode, "seconds": res["seconds"]}
         if p.returncode != 0:
-            rec["tail"] = redact(out + err).strip()[-600:]  # redact before cutting: a cut key would not match
+            rec["tail"] = (out + err).strip()[-600:]
         log_line("proc", rec)
     except Exception:  # logging must never break a build
         pass

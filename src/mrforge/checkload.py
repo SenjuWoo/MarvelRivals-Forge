@@ -70,7 +70,7 @@ def run(mod_id: str | None, root: Path | None, game_arg=None, confirm: str | Non
         if not root:
             raise ForgeError("NO_PROJECT", "--confirm records into a project", "run inside the project or pass --project")
         if tier not in ("load", "gameplay"):
-            raise ForgeError("BAD_TIER", "tier must be load or gameplay")
+            raise ForgeError("BAD_TIER", "tier must be load or gameplay", "pass --tier load or --tier gameplay")
         m.setdefault("evidence", []).append({"tier": tier, "note": confirm, "version": m["version"],
                                              "date": time.strftime("%Y-%m-%d"), "observed_by": "owner"})
         P.save_manifest(root, m)

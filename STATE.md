@@ -1,8 +1,8 @@
 # STATE
 
-Version: 1.5.0 (audit release: doctor truth, plain installs, one gate, 24 reviewed defects; 1.4.0: springs --new-lobby)
+Version: 1.5.1 (1.5.0 audit release: doctor truth, plain installs, one gate, 24 reviewed defects; 1.4.0: springs --new-lobby)
 Updated: 2026-12-03
-Last known-good release: v1.5.0 (tag; CI green on the tagged commit); previous v1.4.0
+Last known-good release: v1.5.1 (tag; CI green on the tagged commit); previous v1.5.0
 Game build verified: 1.1.4159728 (mapping + index synced 2026-12-03)
 
 ## Goal
@@ -85,7 +85,8 @@ pinned tools, facts from the installed game, build -> validate -> package -> dep
 
 ## NEXT ACTION
 
-None required. After the next game patch: `mrforge doctor` (fails with DOCTOR_USMAP), `mrforge sync`, `mrforge index`,
+U16 (PLAN.md): old release snapshots in `artifacts/` wait for the owner's yes before they are deleted. Nothing else
+is open. After the next game patch: `mrforge doctor` (fails with DOCTOR_USMAP), `mrforge sync`, `mrforge index`,
 `mrforge rebase` in each project, `python tools/verify.py --live`. Optional: owner look at the rebuilt test mod.
 
 ## Build / run
