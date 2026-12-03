@@ -7,7 +7,7 @@ look (`mrforge check-load --confirm`). "live" = run on the build machine against
 
 | Check | Result | How |
 |---|---|---|
-| Gate | pass: 121 tests in 9 modules, CLI contract (11 calls, 54 commands), wheel (64 files, every tracked package file), release archive built twice with identical bytes | `python tools/verify.py` |
+| Gate | pass: 122 tests in 9 modules, CLI contract (11 calls, 54 commands), wheel (64 files, every tracked package file), release archive built twice with identical bytes | `python tools/verify.py` |
 | doctor without a mapping | before: `ok: true`, exit 0 with `usmap: fail`; after: exit 1, `DOCTOR_USMAP` with `run: mrforge sync` | live on 4159728 before `sync`; test |
 | Game build 4159728 | `sync` exact mapping, `index` 345612 packages / 42 containers in 6.5 s; doctor ok, all routes available | live |
 | Selftests | texture 17.3 s, physics 22.7 s, mesh --lobby 414 s: static/build/package pass (V-MESH pass) | `python tools/verify.py --live`, `mrforge selftest mesh --lobby` |
