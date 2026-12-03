@@ -98,7 +98,8 @@ def parse_mesh_info(text: str) -> dict:
 def extract_vanilla(paks_dir, out_dir, patterns: list[str], mod: str | None = None, timeout=1800) -> dict:
     """extract_iostore_legacy. Patterns go through a file when long (Windows command-line limit)."""
     if not patterns:
-        raise ForgeError("NOTHING_SELECTED", "no packages selected for extraction")
+        raise ForgeError("NOTHING_SELECTED", "no packages selected for extraction",
+                         "check the skin id: mrforge skin inspect <skin id>")
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     args = ["extract_iostore_legacy", fwd(paks_dir), fwd(out_dir)]

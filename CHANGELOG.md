@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.5.1 - 2026-12-03
+
+Two defects an independent check found in 1.5.0.
+
+- Fixed: nineteen errors still had no `fix` (`hero find` without text, `tex overlay --at a,b`, `phys set` with a
+  non-number, `--new-lobby` on a vanilla lobby asset, a wrong `--ue` folder, and others in the catalog, check-load,
+  project, tools and extract code). Every error the forge raises now carries one, and a test fails on a new error
+  without it.
+- Fixed: tool output was redacted when logged but reached error messages unredacted, and messages cut it first, so
+  a key split by the cut would not have matched. Tool output is redacted once, where the process returns.
+
 ## 1.5.0 - 2026-12-03
 
 Whole-project audit: untrue results, install paths, speed, and one gate. Checked live on game build 1.1.4159728.

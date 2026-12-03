@@ -39,12 +39,12 @@ class McpClient:
             try:
                 self._q.put(json.loads(line))
             except ValueError:
-                self._stderr.append("stdout(non-json): " + line[:200])
+                self._stderr.append("stdout(non-json): " + redact(line)[:200])
         self._q.put(None)
 
     def _read_err(self):
         for raw in iter(self.proc.stderr.readline, b""):
-            self._stderr.append(raw.decode("utf-8", errors="replace").rstrip()[:300])
+            self._stderr.append(redact(raw.decode("utf-8", errors="replace").rstrip())[:300])
             del self._stderr[:-50]
 
     def _send(self, obj: dict) -> None:

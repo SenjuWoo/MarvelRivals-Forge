@@ -29,7 +29,8 @@ def entry(name: str, lk: dict | None = None) -> dict:
     for t in lk["tools"]:
         if t["name"] == name:
             return t
-    raise ForgeError("UNKNOWN_TOOL", f"{name} is not in tools.lock.json")
+    raise ForgeError("UNKNOWN_TOOL", f"{name} is not in tools.lock.json",
+                     "known tools: " + ", ".join(t["name"] for t in lk["tools"]))
 
 
 def tool_dir(t: dict) -> Path:
@@ -145,7 +146,8 @@ def _safe_extract(zf: zipfile.ZipFile, dest: Path) -> None:
     for m in zf.infolist():
         target = (dest / m.filename).resolve()
         if dest != target and dest not in target.parents:
-            raise ForgeError("UNSAFE_ARCHIVE", f"archive entry escapes the target folder: {m.filename}")
+            raise ForgeError("UNSAFE_ARCHIVE", f"archive entry escapes the target folder: {m.filename}",
+                             "nothing was extracted; the download does not match the pinned tool: run mrforge setup again and report it if it repeats")
     zf.extractall(dest)
 
 

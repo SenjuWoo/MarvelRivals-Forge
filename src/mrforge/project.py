@@ -64,7 +64,8 @@ def bump(root: Path, part: str = "patch", note: str = "") -> dict:
     m = manifest(root)
     mt = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", m["version"])
     if not mt:
-        raise ForgeError("BAD_VERSION", f"version {m['version']!r} is not X.Y.Z")
+        raise ForgeError("BAD_VERSION", f"version {m['version']!r} is not X.Y.Z",
+                         f"set \"version\" in {MANIFEST} to three numbers, for example 1.0.0")
     a, b, c = (int(x) for x in mt.groups())
     a, b, c = {"major": (a + 1, 0, 0), "minor": (a, b + 1, 0), "patch": (a, b, c + 1)}[part]
     old, m["version"] = m["version"], f"{a}.{b}.{c}"

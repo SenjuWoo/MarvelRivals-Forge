@@ -44,3 +44,19 @@ class Docs(unittest.TestCase):
                 if m and (": " in m.group(2) or m.group(2).rstrip().endswith(":")):
                     bad.append(f"{wf.name}:{n}: {line.strip()}")
         self.assertEqual(bad, [])
+
+    def test_every_error_has_a_fix(self):
+        """An error without a fix leaves the caller guessing: every raise site passes one."""
+        import ast
+        bad = []
+        for f in sorted((ROOT / "src" / "mrforge").glob("*.py")):
+            for n in ast.walk(ast.parse(f.read_text(encoding="utf-8"))):
+                name = getattr(getattr(n, "func", None), "id", "") if isinstance(n, ast.Call) else ""
+                if name not in ("ForgeError", "UsageError", "EnvError"):
+                    continue
+                need = 1 if name == "UsageError" else 2  # positional args before fix
+                if not (len(n.args) > need or any(k.arg in ("fix", None) for k in n.keywords)
+                        or any(isinstance(a, ast.Starred) for a in n.args)):
+                    bad.append(f"{f.name}:{n.lineno}")
+        self.assertEqual(bad, [])
+

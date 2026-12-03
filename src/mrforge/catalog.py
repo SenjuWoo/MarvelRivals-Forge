@@ -88,7 +88,8 @@ def sync(fetch=None) -> dict:
     raw = (fetch or default_fetch)(UPSTREAM)
     conv = convert(json.loads(raw))
     if not conv:
-        raise ForgeError("CATALOG_EMPTY", "upstream table had no usable rows")
+        raise ForgeError("CATALOG_EMPTY", "upstream table had no usable rows",
+                         "nothing was changed and the table shipped with the forge stays in use; retry later")
     save_json(home() / "cache" / "skins_override.json",
               {"source": UPSTREAM, "fetched": time.strftime("%Y-%m-%d"), "skins": conv})
     return {"rows": len(conv), "stored": "override layer in .mrforge/cache/skins_override.json"}

@@ -46,8 +46,11 @@ command output: "Audit findings 2026-12-03" under Decisions.
 | U13 | `uabs-companion.json` (bundle registration, forge standard) | complete | - | file:uabs-companion.json | file:uabs-companion.json @ 9fd7c93; accepted by the bundle companion_registry --verify (verifier) |
 | U14 | Lessons inbox (2 files): radial warp already in knowledge; inflate failure report | complete | U04 | file:lessons/ | file:lessons/ holds README.md only; both closed with lesson.py done |
 | U15 | Docs in step: AGENTS, README, SKILL, STATE, VALIDATION, CHANGELOG 1.5.0; PLAN history moved to `docs/PLAN-HISTORY.md` (PLAN.md was 48 KB) | complete | U01-U14 | cmd:python tools/verify.py | cmd:python tools/verify.py @ 9fd7c93 exit=0 (121 tests, cli-contract, wheel 64 files, release reproducible) |
-| U16 | Workspace: 10 `artifacts/v*.snapshot.zip` + 2 version folders (prune report, apply after the owner agrees) | pending | - | cmd:python <bundle>/TOOLS/prune_backups.py <root> | - |
+| U16 | Workspace: 10 `artifacts/v*.snapshot.zip` + 2 version folders (prune report, apply after the owner agrees) | pending (owner yes needed: deletes files) | - | file:artifacts/ | The bundle `prune_backups.py` report lists 0 items here (it does not match `v*.snapshot.zip`; lesson filed with the bundle). By hand: keep `MarvelRivals-Forge-1.5.0.zip` + `MarvelRivals-Forge-1.4.0.zip` (rollback) and the three receipt files; delete `v0.1.0`..`v1.3.1` snapshot zips and the `v1.3.2`, `v1.4.0` folders (about 7.5 MB) |
 | U17 | Release v1.5.0: gate, push, CI green on the exact commit, tag, release assets, hashes verified, skill copies updated, doctor | complete | U01-U15 | cmd:gh release view v1.5.0 | cmd:gh release view v1.5.0 @ ca2e693 exit=0 (tag v1.5.0 = ca2e693; CI run 47230436283 and CodeQL green on that commit; 0 open Dependabot/code-scanning/secret-scanning alerts; downloaded zip sha256 deb60e53...42d47b4f = SHA256SUMS = local build; skill copies replaced; `mrforge doctor` exit 0 on build 4159728) |
+| U18 | Verifier on v1.5.0: 19 errors without a `fix` (cli handlers, catalog, checkload, project, tools, uat); guard test over every raise site | pending | - | cmd:python tools/verify.py | - |
+| U19 | Verifier on v1.5.0: tool output reached error messages unredacted and was cut first; redacted once in `util.run` (and fmodel-mcp stderr lines) | pending | - | cmd:python tools/verify.py | - |
+| U20 | Release v1.5.1 (same path as U17), live rerun on the released source | pending | U18, U19 | cmd:gh release view v1.5.1 | - |
 
 ## Architecture
 
