@@ -24,6 +24,19 @@ def _img():
         raise ForgeError("PILLOW_MISSING", "Pillow is not installed", "pip install Pillow (or run Install.ps1)") from e
 
 
+def _open(path: Path):
+    """Image.open with a named error: a file Pillow cannot read stops with IMAGE_UNREADABLE, not a crash."""
+    Image = _img()
+    try:
+        im = Image.open(path)
+        im.load()
+        return im
+    except (OSError, ValueError, Image.DecompressionBombError) as e:
+        raise ForgeError("IMAGE_UNREADABLE", f"{Path(path).name} cannot be read as an image: {e}",
+                         "give a PNG, JPG, TGA or BMP Pillow can open (re-save it in an image editor); for a recorded op "
+                         "whose file broke, mrforge tex reset <texture> and add the op again") from e
+
+
 def kind_of(name: str) -> dict:
     data = load_json(KNOWLEDGE_DIR / "texture_kinds.json")
     for k in sorted(data["kinds"], key=lambda k: -len(k["suffix"])):
@@ -91,7 +104,8 @@ def op_tint(img, color: tuple[int, int, int], strength: float):
 
 def op_levels(img, black: int, white: int, gamma: float):
     if not (0 <= black < white <= 255) or gamma <= 0:
-        raise UsageError("levels need 0 <= black < white <= 255 and gamma > 0")
+        raise UsageError("levels need 0 <= black < white <= 255 and gamma > 0",
+                         "e.g. mrforge tex levels <texture> --black 10 --white 240 --gamma 1.0")
     rgba = img.convert("RGBA")
     lut = []
     for x in range(256):
@@ -105,7 +119,7 @@ def op_levels(img, black: int, white: int, gamma: float):
 def op_overlay(img, overlay_path: Path, opacity: float, at: tuple[int, int] | None):
     Image = _img()
     base = img.convert("RGBA")
-    ov = Image.open(overlay_path).convert("RGBA")
+    ov = _open(overlay_path).convert("RGBA")
     if at is None:
         ov = ov.resize(base.size, Image.LANCZOS)
         pos = (0, 0)
@@ -123,26 +137,26 @@ def op_overlay(img, overlay_path: Path, opacity: float, at: tuple[int, int] | No
 
 def op_replace(img, src: Path, keep_size: bool):
     Image = _img()
-    new = Image.open(src).convert("RGBA")
+    new = _open(src).convert("RGBA")
     if not keep_size and new.size != img.size:
         new = new.resize(img.size, Image.LANCZOS)
     return new
 
 
 def apply_mask(original, edited, mask_path: Path):
+    """Edited where the mask is white, original where black. The mask and the original are resized to the edited
+    image (a replace --keep-size can change the size), so the mask always applies."""
     Image = _img()
-    m = Image.open(mask_path).convert("L")
-    if m.size != original.size:
-        m = m.resize(original.size, Image.LANCZOS)
-    if edited.size != original.size:
-        return edited
+    m = _open(mask_path).convert("L")
+    if m.size != edited.size:
+        m = m.resize(edited.size, Image.LANCZOS)
+    if original.size != edited.size:
+        original = original.resize(edited.size, Image.LANCZOS)
     return Image.composite(edited.convert("RGBA"), original.convert("RGBA"), m)
 
 
 def run_ops(vanilla_png: Path, ops: list[dict], sources: Path):
-    Image = _img()
-    img = Image.open(vanilla_png).convert("RGBA")
-    img.load()
+    img = _open(vanilla_png).convert("RGBA")
     for op in ops:
         before = img
         k = op["op"]
@@ -157,7 +171,9 @@ def run_ops(vanilla_png: Path, ops: list[dict], sources: Path):
         elif k == "replace":
             img = op_replace(img, sources / op["file"], op.get("keep_size", False))
         else:
-            raise ForgeError("UNKNOWN_OP", f"unknown texture op {k!r} in ops.json")
+            raise ForgeError("UNKNOWN_OP", f"unknown texture op {k!r} in ops.json",
+                             "work/ops.json was edited by hand or by a newer forge: mrforge tex reset <texture> and redo "
+                             "the edit (ops: hue, tint, levels, overlay, replace)")
         if op.get("mask"):
             img = apply_mask(before, img, sources / op["mask"])
     return img
@@ -182,7 +198,8 @@ def _copy_source(root: Path, src: str | None, prefix: str) -> str | None:
         return None
     p = Path(src)
     if not p.is_file():
-        raise UsageError(f"file not found: {src}")
+        raise UsageError(f"file not found: {src}", "give the path of an existing image file")
+    _open(p)  # unreadable images stop here, before anything is copied or recorded
     dest_dir = Path(root) / "work" / "sources"
     dest_dir.mkdir(parents=True, exist_ok=True)
     name = f"{prefix}_{sha256_file(p)[:12]}{p.suffix.lower()}"
@@ -215,8 +232,10 @@ def add_op(root: Path, lock: dict, pattern: str, op: dict, force: bool = False, 
         if op["op"] == "replace":
             rec["ops"] = []  # a replace makes earlier ops on this texture meaningless
         rec["ops"].append(dict(op))
-    save_ops(root, ops)
-    regenerated = [regenerate(root, lock, n, ops) for n in names]
+    # Render every texture before writing anything: a bad op (levels out of range, unreadable image) then leaves
+    # ops.json and the work PNGs as they were, even when a glob matched several textures.
+    rendered = {n: _render(root, lock, n, ops) for n in names}
+    regenerated = [_write(root, lock, n, ops, rendered[n]) for n in names]
     save_ops(root, ops)
     return {"textures": names, "op": op, "warnings": warnings, "outputs": regenerated}
 
@@ -234,21 +253,31 @@ def _check_hand_edit(root: Path, lock: dict, ops: dict, name: str) -> None:
                              f"capture it first: mrforge tex replace {name} <copy of the painted PNG>")
 
 
-def regenerate(root: Path, lock: dict, name: str, ops: dict) -> str:
-    t = lock["textures"][name]
-    work = Path(root) / t["work_png"]
-    vanilla = Path(root) / t["vanilla_png"]
+def _render(root: Path, lock: dict, name: str, ops: dict):
+    """The texture's ops run on vanilla, in memory; None when it has no ops (the work PNG becomes vanilla)."""
     rec = ops["textures"].get(name)
     if not rec or not rec.get("ops"):
-        shutil.copyfile(vanilla, work)
+        return None
+    return run_ops(Path(root) / lock["textures"][name]["vanilla_png"], rec["ops"], Path(root) / "work" / "sources")
+
+
+def _write(root: Path, lock: dict, name: str, ops: dict, img) -> str:
+    t = lock["textures"][name]
+    work = Path(root) / t["work_png"]
+    rec = ops["textures"].get(name)
+    if img is None:
+        shutil.copyfile(Path(root) / t["vanilla_png"], work)
         if rec is not None:
             rec.pop("generated_sha256", None)
         return t["work_png"]
-    img = run_ops(vanilla, rec["ops"], Path(root) / "work" / "sources")
     work.parent.mkdir(parents=True, exist_ok=True)
     img.save(work, format="PNG", optimize=False)
     rec["generated_sha256"] = sha256_file(work)
     return t["work_png"]
+
+
+def regenerate(root: Path, lock: dict, name: str, ops: dict) -> str:
+    return _write(root, lock, name, ops, _render(root, lock, name, ops))
 
 
 def regenerate_all(root: Path, lock: dict) -> list[str]:
@@ -297,6 +326,8 @@ def listing(root: Path, lock: dict) -> list[dict]:
 def sheet(root: Path, lock: dict, names: list[str] | None = None, thumb: int = 512) -> dict:
     Image = _img()
     from PIL import ImageDraw
+    if names:  # same matcher as the other tex actions: unknown names stop with TEXTURE_NOT_EXTRACTED
+        names = list(dict.fromkeys(n for pat in names for n in match(lock, pat)))
     names = names or changed(root, lock)
     if not names:
         raise ForgeError("NOTHING_CHANGED", "no texture differs from vanilla", "edit one first (mrforge tex hue ...)")

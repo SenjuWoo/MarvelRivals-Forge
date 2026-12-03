@@ -63,17 +63,20 @@ def fnv1(name: str) -> int:
     return h
 
 
+BANK_FIX = "re-extract it (mrforge extract --sounds); if it repeats, report the bank name: its layout is not one the forge reads"
+
+
 def sections(b: bytes) -> list[tuple[bytes, int, int]]:
     """(tag, body start, body end) of every section; the walk must end exactly at the end of the file."""
     out, o = [], 0
     while o + 8 <= len(b):
         tag, size = b[o:o + 4], struct.unpack_from("<I", b, o + 4)[0]
         if o + 8 + size > len(b):
-            raise ForgeError("BANK_UNREADABLE", f"section {tag!r} runs past the end of the bank")
+            raise ForgeError("BANK_UNREADABLE", f"section {tag!r} runs past the end of the bank", BANK_FIX)
         out.append((tag, o + 8, o + 8 + size))
         o += 8 + size
     if o != len(b) or not out or out[0][0] != b"BKHD":
-        raise ForgeError("BANK_UNREADABLE", "not a Wwise sound bank (no BKHD, or bytes after the last section)")
+        raise ForgeError("BANK_UNREADABLE", "not a Wwise sound bank (no BKHD, or bytes after the last section)", BANK_FIX)
     return out
 
 
@@ -86,6 +89,8 @@ def media(b: bytes) -> list[tuple[int, int, int]]:
     d = _sec(b, b"DIDX")
     if not d:
         return []
+    if (d[1] - d[0]) % 12:
+        raise ForgeError("BANK_UNREADABLE", f"DIDX is {d[1] - d[0]} bytes, not a whole number of 12-byte entries", BANK_FIX)
     return [struct.unpack_from("<III", b, i) for i in range(d[0], d[1], 12)]
 
 
@@ -99,14 +104,41 @@ def hirc(b: bytes) -> dict[int, tuple[int, bytes]]:
     h = _sec(b, b"HIRC")
     if not h:
         return {}
-    count, p, out = struct.unpack_from("<I", b, h[0])[0], h[0] + 4, {}
-    for _ in range(count):
-        t, size, oid = b[p], *struct.unpack_from("<II", b, p + 1)
-        out[oid] = (t, b[p + 9:p + 5 + size])
-        p += 5 + size
+    out = {}
+    try:
+        count, p = struct.unpack_from("<I", b, h[0])[0], h[0] + 4
+        for _ in range(count):
+            if p + 9 > h[1]:
+                break  # reported below: the walk did not end on the section end
+            t, size, oid = b[p], *struct.unpack_from("<II", b, p + 1)
+            out[oid] = (t, b[p + 9:p + 5 + size])
+            p += 5 + size
+    except struct.error as e:
+        raise ForgeError("BANK_UNREADABLE", f"HIRC is truncated: {e}", BANK_FIX) from e
     if p != h[1]:
-        raise ForgeError("BANK_UNREADABLE", "the HIRC walk did not end on the section end")
+        raise ForgeError("BANK_UNREADABLE", "the HIRC walk did not end on the section end", BANK_FIX)
     return out
+
+
+def direct_parent(t: int, body: bytes) -> int:
+    """DirectParentID from an object's NodeBaseParams (bank version 145 layout, verified on bnk_sfx_1061303: every
+    parsed parent is an object of the bank whose child list names the object; 7-byte FX entries verified on 100
+    objects with FX in 6 game banks, where a 6-byte stride gave no valid parent). A Sound's NodeBaseParams follow its
+    AkBankSourceData; a container's start its body."""
+    try:
+        o = 0
+        if t == 2:
+            plugin, o = struct.unpack_from("<I", body, 0)[0], 14  # plugin, stream type, source id, size, source bits
+            if plugin & 0x0F == 2:  # source plugin: its parameter block follows
+                o += 4 + struct.unpack_from("<I", body, o)[0]
+        n = body[o + 1]  # FX: override flag, count, [bypass bits, count x (index, fx id, share-set, rendered)]
+        o += 2 + (1 + 7 * n if n else 0)
+        n = body[o + 1]  # metadata FX: override flag, count, count x (index, fx id, share-set flag)
+        o += 2 + 6 * n
+        o += 1 + 4  # override-attachment flag, override bus id
+        return struct.unpack_from("<I", body, o)[0]
+    except (struct.error, IndexError) as e:
+        raise ForgeError("BANK_UNREADABLE", f"a HIRC object of type {t} is too short for its parent field", BANK_FIX) from e
 
 
 def sound_objects(b: bytes) -> dict[int, dict]:
@@ -200,13 +232,13 @@ def wem_info(blob: bytes) -> dict:
 def encode_wem(pcm: bytes, rate: int, channels: int) -> bytes:
     """16-bit interleaved PCM -> Wwise PCM .wem (always stereo; mono is written to both channels)."""
     if channels not in (1, 2):
-        raise UsageError("mono or stereo audio only")
+        raise UsageError("mono or stereo audio only", "downmix first: ffmpeg -i in.wav -ac 2 out.wav")
     if channels == 1:
         frames = struct.unpack(f"<{len(pcm) // 2}h", pcm[:len(pcm) // 2 * 2])
         pcm = struct.pack(f"<{2 * len(frames)}h", *(s for f in frames for s in (f, f)))
     pcm = pcm[:len(pcm) // 4 * 4]
     if not pcm:
-        raise UsageError("the sound is empty")
+        raise UsageError("the sound is empty", "pass an audio file with at least one sample")
     h = bytearray(WEM_HEADER)
     struct.pack_into("<I", h, 4, 80 + len(pcm))
     struct.pack_into("<II", h, 24, rate, rate * 4)
@@ -220,7 +252,8 @@ def silence() -> bytes:
 def read_wav(path: Path) -> tuple[bytes, int, int]:
     with wave.open(str(path), "rb") as w:
         if w.getsampwidth() != 2 or w.getnchannels() not in (1, 2):
-            raise UsageError(f"{path.name}: not a 16-bit mono/stereo WAV")
+            raise UsageError(f"{path.name}: not a 16-bit mono/stereo WAV",
+                             "convert it: ffmpeg -i in.wav -c:a pcm_s16le -ac 2 out.wav (or put ffmpeg on PATH and mrforge converts)")
         return w.readframes(w.getnframes()), w.getframerate(), w.getnchannels()
 
 
@@ -231,11 +264,13 @@ def event_map(b: bytes, names: list[str] | None = None) -> dict[str, dict]:
     most variations) and the other targets that play at the same time (layers)."""
     objs = hirc(b)
     sounds = {oid: v for oid, v in sound_objects(b).items()}
+    # Only each object's own parent field: a container body also lists its children, and treating those as parents
+    # made an event that plays one random container under a switch or layer report its siblings' media too.
     parents: dict[int, list[int]] = {}
     for oid, (t, body) in objs.items():
-        if t in (2, 5, 6, 9):
-            ids = {struct.unpack_from("<I", body, i)[0] for i in range(0, len(body) - 3)}
-            parents[oid] = [x for x in ids if x != oid and x in objs and objs[x][0] in CONTAINERS]
+        if t == 2 or t in CONTAINERS:
+            p = direct_parent(t, body)
+            parents[oid] = [p] if p != oid and p in objs and objs[p][0] in CONTAINERS else []
 
     def under(oid: int, target: int, seen: frozenset = frozenset()) -> bool:
         return oid == target or any(under(p, target, seen | {oid}) for p in parents.get(oid, []) if p not in seen)
@@ -361,7 +396,7 @@ def default_banks(skin_id: str) -> list[str]:
     return [f"bnk_sfx_{skin_id}.bnk", f"bnk_display_{skin_id}.bnk"]
 
 
-def event_names(changelist: int, skin_id: str | None = None) -> list[str]:
+def event_names(changelist: int) -> list[str]:
     from . import index as I
     idx = I.load(changelist, required=False) or {"packages": {}}
     return sorted({Path(p).stem for p in idx["packages"] if "/wwise" in p.lower()})
@@ -438,9 +473,10 @@ def find_event(st: dict, name: str) -> tuple[str, str, dict]:
 
 def convert(src: Path, dest: Path, gain_db: float = 0.0, max_seconds: int = MAX_SECONDS) -> dict:
     """Any audio ffmpeg reads -> 48 kHz 16-bit stereo WAV. A 16-bit PCM WAV within the length cap is taken as it is
-    (no ffmpeg needed)."""
+    (no ffmpeg needed). Longer input is cut to max_seconds and the result carries truncated_to_s (ffmpeg input: an
+    output that reaches the cap counts as cut)."""
     if not Path(src).is_file():
-        raise UsageError(f"no such file: {src}")
+        raise UsageError(f"no such file: {src}", "pass the path of an existing audio file (.wav, .mp3, .ogg, .flac)")
     if Path(src).suffix.lower() == ".wav" and not gain_db:
         try:
             pcm, rate, ch = read_wav(Path(src))
@@ -462,7 +498,10 @@ def convert(src: Path, dest: Path, gain_db: float = 0.0, max_seconds: int = MAX_
     if r["rc"] != 0 or not dest.is_file():
         raise ForgeError("AUDIO_CONVERT_FAILED", (r["stdout"] + r["stderr"]).strip()[-300:], "check the file plays")
     pcm, rate, ch = read_wav(dest)
-    return {"seconds": round(len(pcm) / (rate * ch * 2), 3), "rate": rate, "channels": ch}
+    out = {"seconds": round(len(pcm) / (rate * ch * 2), 3), "rate": rate, "channels": ch}
+    if out["seconds"] >= max_seconds:
+        out["truncated_to_s"] = max_seconds
+    return out
 
 
 def replace(root: Path, target: str, src: Path, media_id: int | None = None, keep_layers: bool = False,
@@ -474,25 +513,33 @@ def replace(root: Path, target: str, src: Path, media_id: int | None = None, kee
         rel = next((r for r, b in st["banks"].items() if str(media_id) in b["media"]), None)
         if not rel:
             raise ForgeError("SOUND_MEDIA_UNKNOWN", f"media {media_id} is not in the extracted banks", "mrforge sound list")
-        primary, layers, label = [media_id], [], str(media_id)
+        primary, layers, label, kind = [media_id], [], str(media_id), "media"
     else:
         rel, label, e = find_event(st, target)
-        primary, layers = e["primary"], ([] if keep_layers else e["layers"])
+        primary, layers, kind = e["primary"], ([] if keep_layers else e["layers"]), "event"
     stem = "".join(c if c.isalnum() or c in "_-" else "_" for c in label)[:80]
     wav = Path(root) / "work" / "sounds" / "audio" / f"{stem}.wav"
     info = convert(Path(src), wav, gain_db)
     ops = load_ops(root)
     bank_ops = ops["replace"].setdefault(rel, {})
-    rec = {"file": f"work/sounds/audio/{stem}.wav", "sha256": sha256_file(wav), "for": label, "source": Path(src).name}
+    rec = {"file": f"work/sounds/audio/{stem}.wav", "sha256": sha256_file(wav), "for": label, "kind": kind,
+           "source": Path(src).name}
     for m in primary:
         bank_ops[str(m)] = dict(rec)
     for m in layers:
         if str(m) not in bank_ops or bank_ops[str(m)].get("silence"):
-            bank_ops[str(m)] = {"silence": True, "for": label}
+            bank_ops[str(m)] = {"silence": True, "for": label, "kind": kind}
     save_json(ops_path(root), ops)
     media = st["banks"][rel]["media"]
     shared = sorted({ev for m in primary + layers for ev in media.get(str(m), {}).get("events", []) if ev != label})
     return {"bank": rel, "event": label, "replaced": primary, "silenced": layers, "audio": info, "shared_with": shared}
+
+
+def record_kind(mid: str, v: dict) -> str:
+    """"media" for a --media replacement, "event" for an event's. Records from before v1.5.0 carry no kind: replace
+    keyed a --media record by its own id and labelled it with that id, while an event's records are keyed by media
+    ids and labelled with the event's name (or, unnamed, its event id), which never equals a media key."""
+    return v.get("kind") or ("media" if v.get("for") == mid else "event")
 
 
 def retarget(root: Path, rel: str) -> dict:
@@ -502,9 +549,9 @@ def retarget(root: Path, rel: str) -> dict:
     st = load_state(root)
     ops = load_ops(root)
     old = ops["replace"].get(rel, {})
-    by_label: dict[str, dict] = {}
+    by_label: dict[tuple[str, str], dict] = {}
     for mid, v in old.items():
-        g = by_label.setdefault(v["for"], {"rec": None, "silence": False, "media": []})
+        g = by_label.setdefault((record_kind(mid, v), v["for"]), {"rec": None, "silence": False, "media": []})
         if v.get("silence"):
             g["silence"] = True
         else:
@@ -512,25 +559,26 @@ def retarget(root: Path, rel: str) -> dict:
             g["media"].append(mid)
     new, kept, lost = {}, [], []
     bank = st["banks"][rel]
-    for label, g in by_label.items():
+    for (kind, label), g in by_label.items():
         if not g["rec"]:
             continue
-        if label.isdigit():
+        if kind == "media":
             if label in bank["media"]:
-                new[label] = dict(g["rec"])
+                new[label] = dict(g["rec"], kind="media")
                 kept.append(label)
             else:
                 lost.append(f"media {label}")
             continue
-        e = next((e for n, e in bank["events"].items() if n.lower() == label.lower()), None)
+        # an unnamed event is keyed by its id; the id also finds it when the patched bank's event got a name
+        e = next((e for n, e in bank["events"].items() if n.lower() == label.lower() or str(e["id"]) == label), None)
         if not e:
             lost.append(f"event {label}")
             continue
         for mm in e["primary"]:
-            new[str(mm)] = dict(g["rec"])
+            new[str(mm)] = dict(g["rec"], kind="event")
         if g["silence"]:
             for mm in e["layers"]:
-                new.setdefault(str(mm), {"silence": True, "for": label})
+                new.setdefault(str(mm), {"silence": True, "for": label, "kind": "event"})
         kept.append(label)
     ops["replace"][rel] = new
     ops["replace"] = {r: b for r, b in ops["replace"].items() if b}
@@ -587,8 +635,10 @@ def stage(root: Path, stage_dir: Path) -> dict:
         if sha256_bytes(game) != b["sha256"]:
             raise ForgeError("SOUND_VANILLA_CHANGED", f"{b['vanilla']} differs from the extracted bank", "mrforge extract --sounds")
         repl = replacements(root, rel)
-        built = rebuild(game, {m: w for m, w in repl.items() if m in media_bytes(game)})
-        probs = readback(game, built, {m: w for m, w in repl.items() if m in media_bytes(game)})
+        in_bank = media_bytes(game)
+        embedded = {m: w for m, w in repl.items() if m in in_bank}
+        built = rebuild(game, embedded)
+        probs = readback(game, built, embedded)
         if probs:
             raise ForgeError("SOUND_READBACK_FAILED", f"{rel}: {'; '.join(probs[:5])}", "report this bank")
         out = Path(stage_dir) / (WWISE + rel)
@@ -625,19 +675,24 @@ def verify_pak(root: Path, pak: Path) -> list[str]:
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
         game = (Path(root) / b["vanilla"]).read_bytes()
-        repl = {m: w for m, w in replacements(root, rel).items() if m in media_bytes(game)}
+        all_repl = replacements(root, rel)
+        in_bank = media_bytes(game)
+        repl = {m: w for m, w in all_repl.items() if m in in_bank}
         probs += [f"{rel}: {p}" for p in readback(game, built, repl)]
-        for mid in replacements(root, rel):
+        for mid in all_repl:
             if b["media"].get(str(mid), {}).get("stream") and (WWISE + media_path(rel, mid)).lower() not in have:
                 probs.append(f"{rel}: streamed media {mid} missing from the pak")
     return probs
 
 
 def mod_banks(pak: Path) -> list[str]:
-    """Sound files (paths under WwiseAudio, lower case) a mod's .pak carries; [] when it cannot be listed."""
+    """Sound files (paths under WwiseAudio, lower case) a mod's .pak carries. A pak that cannot be listed raises
+    MOD_PAK_UNREADABLE naming it (V-CONFLICT then reports skip): it must not look like a mod without banks."""
     try:
         mount, entries = _list(pak)
-    except ForgeError:
-        return []
+    except ForgeError as e:
+        raise ForgeError("MOD_PAK_UNREADABLE", f"{pak.parent.name}/{pak.name} cannot be listed: {e.message}",
+                         "check the AES key (mrforge sync) and that the pak is not damaged; disable that mod to "
+                         "finish the scan") from e
     return sorted(fp[len(WWISE):].lower() for fp in (full_path(mount, e) for e in entries)
                   if fp.lower().startswith(WWISE.lower()) and fp.lower().endswith((".bnk", ".wem")))

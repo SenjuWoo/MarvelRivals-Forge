@@ -86,6 +86,25 @@ class TexOps(ForgeCase):
         ops = X.load_ops(self.root)["textures"]["T_1_Body_01_D"]["ops"]
         self.assertEqual([o["op"] for o in ops], ["replace"])  # replace drops earlier ops
 
+    def test_failed_op_is_not_recorded(self):
+        from mrforge import tex as X
+        from mrforge.util import UsageError
+        X.add_op(self.root, self.lock, "T_1_Body_01_D", {"op": "hue", "shift": 90.0})
+        ops_file = X.ops_path(self.root)
+        works = sorted((self.root / "work" / "textures").glob("*.png"))
+        before = (ops_file.read_bytes(), [_h(p) for p in works])
+        with self.assertRaises(UsageError):
+            X.add_op(self.root, self.lock, "T_1_Body_01_[DO]*", {"op": "levels", "black": 200, "white": 100, "gamma": 1.0})
+        bad = self.tmp / "logo.png"
+        bad.write_text("not an image", encoding="utf-8")
+        with self.assertRaises(ForgeError) as cm:
+            X.add_op(self.root, self.lock, "T_1_Body_01_D", {"op": "overlay", "opacity": 1.0, "at": None}, src=str(bad))
+        self.assertEqual(cm.exception.code, "IMAGE_UNREADABLE")
+        self.assertTrue(cm.exception.fix)
+        self.assertEqual((ops_file.read_bytes(), [_h(p) for p in works]), before, "ops.json and work PNGs untouched")
+        X.add_op(self.root, self.lock, "T_1_Body_01_D", {"op": "hue", "shift": 10.0})
+        X.regenerate_all(self.root, self.lock)
+
     def test_hand_edit_conflict(self):
         from mrforge import tex as X
         X.add_op(self.root, self.lock, "T_1_Body_01_D", {"op": "hue", "shift": 30.0})

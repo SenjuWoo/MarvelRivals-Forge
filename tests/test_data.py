@@ -198,6 +198,10 @@ class Doctor(ForgeCase):
         ids = {c["id"]: c["status"] for s in d["sections"].values() for c in s}
         self.assertEqual(ids["game_found"], "ok")
         self.assertEqual(ids["usmap"], "fail")  # nothing synced yet
+        self.assertFalse(ok)  # a build without its mapping is a failure with a fix, never a clean bill
+        code, res = self.cli("doctor")
+        self.assertEqual(code, 1)
+        self.assertIn("mrforge sync", [e["fix"] for e in res["errors"] if e["code"] == "DOCTOR_USMAP"][0])
         self.assertEqual(ids["index"], "warn")
         routes = {r["route"]: r["status"] for r in d["routes"]}
         self.assertEqual(routes["texture"], "unavailable")  # no usmap

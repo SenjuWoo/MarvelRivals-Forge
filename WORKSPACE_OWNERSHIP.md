@@ -2,7 +2,7 @@
 
 - Project root: `.` (this file's directory; one owner shared by every agent).
 - Project: MarvelRivals-Forge, an agent-facing toolkit (CLI `mrforge`) for making Marvel Rivals skin mods.
-- Active source (once built): `src/mrforge/` (package, knowledge data, templates), `skills/`, `tests/`, `tools.lock.json`.
+- Active source (once built): `src/mrforge/` (package, knowledge data, templates), `skills/`, `tests/` (the tool pins are `src/mrforge/tools.lock.json`).
 - Versioning: Git on `main`, tags `vX.Y.Z`; the version lives in `src/mrforge/__init__.py`.
 - Repository: GitHub `MarvelRivals-Forge` (public, MIT), created by PLAN.md T28.
 - Publication intent: public GitHub repository for the forge itself. Mods made with the forge stay local until the owner publishes them.

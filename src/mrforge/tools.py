@@ -1,6 +1,6 @@
 """Pinned upstream tools: resolve (installed -> --from copy -> download), verify by hash, probe, run.
 
-The lock (tools.lock.json at the repository root) names each tool's release asset and the SHA-256 of
+The lock (tools.lock.json inside the package, so every kind of install carries it) names each tool's release asset and the SHA-256 of
 both the asset and the main executable. Nothing is ever installed system-wide and no installer runs.
 """
 from __future__ import annotations
@@ -13,14 +13,14 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-from .home import forge_root, home
-from .util import EnvError, ForgeError, load_json, run, sha256_file
+from .home import home
+from .util import PKG_DIR, EnvError, ForgeError, load_json, run, sha256_file
 
 USER_AGENT = "mrforge"
 
 
 def lock(path: Path | None = None) -> dict:
-    p = path or forge_root() / "tools.lock.json"
+    p = path or PKG_DIR / "tools.lock.json"
     return load_json(p)
 
 

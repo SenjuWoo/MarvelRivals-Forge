@@ -3,6 +3,21 @@
 Evidence per tier. `static`, `build`, `package` are proven by the forge; `load` and `gameplay` only by an in-game
 look (`mrforge check-load --confirm`). "live" = run on the build machine against the installed game and tools.
 
+## v1.5.0 - 2026-12-03 (audit release, game build 1.1.4159728)
+
+| Check | Result | How |
+|---|---|---|
+| Gate | pass: 121 tests in 9 modules, CLI contract (11 calls, 54 commands), wheel (64 files, every tracked package file), release archive built twice with identical bytes | `python tools/verify.py` |
+| doctor without a mapping | before: `ok: true`, exit 0 with `usmap: fail`; after: exit 1, `DOCTOR_USMAP` with `run: mrforge sync` | live on 4159728 before `sync`; test |
+| Game build 4159728 | `sync` exact mapping, `index` 345612 packages / 42 containers in 6.5 s; doctor ok, all routes available | live |
+| Selftests | texture 17.3 s, physics 22.7 s, mesh --lobby 414 s: static/build/package pass (V-MESH pass) | `python tools/verify.py --live`, `mrforge selftest mesh --lobby` |
+| Test mod (1061303: texture, chains + lobby springs, 2 meshes, sounds) | `rebase` 4117081 -> 4159728 (nothing changed in the patch), `build` 313 s, validate: V-TEX, V-PHYS, V-MESH, V-SND pass | live |
+| Plain install | wheel installed into a clean venv: `doctor` reports `tools_lock: ok`, state under the home folder | live |
+| Sound parent parsing | test mod banks: 0 of 76 events changed; ten more game banks: 8 of 2542 events lose sibling media | builder, real banks |
+| Inflate rewrite | 95,767 vertices x 39 shape keys: 19.62 s -> 1.9 s, max difference 1.19e-7 | Blender 5.3.0 headless |
+| Mods scan | 261 containers uncached: 19.7 s -> 4.6 s, same 16 flagged and 1018 packages | live |
+| Not run | Unreal script failure paths (fatal rename, error JSON); installer from a packaged-app shell; load and gameplay tiers on 4159728 | - |
+
 ## v1.4.0 - 2026-12-02 (second rig: Mantis 1020800)
 
 | Check | Result | How |

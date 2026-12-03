@@ -1,4 +1,4 @@
-# Tools (pinned in tools.lock.json)
+# Tools (pinned in src/mrforge/tools.lock.json)
 
 | Tool | Role | Notes |
 |---|---|---|

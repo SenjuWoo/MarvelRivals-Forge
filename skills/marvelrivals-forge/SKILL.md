@@ -1,16 +1,17 @@
 ---
 name: marvelrivals-forge
 description: Make, check, package and deploy Marvel Rivals skin mods (recolors, retextures, logos, skin tone, material tints and glow, body-shape and outfit mesh edits, jiggle/hair/cloth physics, custom weapon/ability/hero-select sounds) with the mrforge CLI. Use for any Marvel Rivals mod, .pak/.utoc/.ucas, ~mods, skin id, texture, material, mesh, physics or sound edit request.
-version: 1.4.0
+version: 1.5.0
 ---
 
-# MarvelRivals-Forge (mrforge 1.4.0)
+# MarvelRivals-Forge (mrforge 1.5.0)
 
 Every command prints JSON `{ok, data, errors[{code,message,fix}], warnings, gaps}`; exit 0/1/2 (usage)/3
 (environment). Follow `errors[].fix`. If `mrforge` is not on PATH, run `mrforge.cmd` from the forge folder.
 
 ## Cold start (and after every game patch)
-1. `mrforge doctor` - fix every `fail` (a patch shows as `usmap: fail` -> `mrforge sync`, then `mrforge index`).
+1. `mrforge doctor` - exits 1 until every `fail` is fixed; each one is in `errors[]` with its `fix` (a game patch
+   shows as `DOCTOR_USMAP` -> `mrforge sync`, then `mrforge index`).
 2. `mrforge setup` (reuses the hash-matching copies in the forge's `.mrforge/tools`, else downloads the pinned
    releases; `--from <folder>` only for copies kept elsewhere), `mrforge sync`, `mrforge index`.
 3. Existing projects after a patch: `mrforge rebase` in each (re-extracts vanilla for the new build, keeps every

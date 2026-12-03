@@ -32,7 +32,27 @@ class Out:
 
 class Parser(argparse.ArgumentParser):
     def error(self, message):
-        raise UsageError(message, f"mrforge {self.prog.split(' ', 1)[-1] if ' ' in self.prog else ''} --help".strip())
+        """Usage errors carry the call's usage line; a mistyped command, action or option value names the closest."""
+        import difflib
+        import re
+        usage = re.sub(r"\x1b\[[0-9;]*m", "", self.format_usage())  # Python 3.14 colours usage on a terminal
+        usage = " ".join(usage.split()).removeprefix("usage: ").replace("[-h] ", "")
+        fix = f"{usage}  (details: {self.prog} --help)"
+        m = re.search(r"argument ([^:]+): invalid choice: '([^']*)' \(choose from (.*)\)", message)
+        if m:
+            arg, got, choices = m.group(1), m.group(2), re.findall(r"[\w-]+", m.group(3))
+            near = difflib.get_close_matches(got, choices, n=1)
+            if arg in ("cmd", "action"):  # a subcommand: the suggestion is a call
+                message = f"unknown {'command' if arg == 'cmd' else 'action'} {got!r}; valid: {', '.join(choices)}"
+                if near:
+                    fix = f"did you mean: {self.prog} {near[0]}  (then {self.prog} {near[0]} --help)"
+            else:  # a value of an option or positional: keep the option in the suggestion
+                opt = arg.split("/")[0]
+                message = f"{opt}: {got!r} is not one of {', '.join(choices)}"
+                if near:
+                    fix = f"did you mean: {opt} {near[0]}" if opt.startswith("-") else f"did you mean: {near[0]}"
+                    fix += f"  ({usage})"
+        raise UsageError(message, fix)
 
 
 GLOBAL = {"--game": True, "--project": True, "--pretty": False}
@@ -130,11 +150,12 @@ def cmd_sync(args, out):
 
 def cmd_doctor(args, out):
     from .doctor import run_doctor
-    d, ok = run_doctor(args.game)
-    for s in ("payload", "toolchain", "game"):
-        for c in d["sections"][s]:
+    d, _ = run_doctor(args.game)
+    for s, checks in d["sections"].items():
+        for c in checks:
             if c["status"] == "fail":
-                out.errors.append({"code": "DOCTOR_" + c["id"].upper(), "message": c["detail"], "fix": c["fix"]})
+                out.errors.append({"code": "DOCTOR_" + c["id"].upper().replace("-", "_"), "section": s,
+                                   "message": c["detail"], "fix": c["fix"]})
     for r in d["routes"]:
         if r["status"] != "available":
             out.gaps.append(f"route {r['route']}: {r['status']} (needs {r['needs']})")
@@ -349,6 +370,9 @@ def cmd_sound(args, out):
         d = SN.replace(root, args.event, Path(args.file), args.media, args.keep_layers, args.gain)
         if d["shared_with"]:
             out.warn(f"these events play the same media and change too: {d['shared_with'][:8]}")
+        cut = (d.get("audio") or {}).get("truncated_to_s")
+        if cut:
+            out.warn(f"the audio is longer than {cut} s and was cut there")
         out.gaps.append("sound is proven only by hearing it in game (mrforge deploy, then check-load --confirm)")
         d["next"] = "mrforge build, then mrforge validate"
         return d
@@ -913,10 +937,13 @@ def parser() -> argparse.ArgumentParser:
     return p
 
 
-def _log(argv, code, secs):
+def _log(argv, code, secs, errors=()):
     try:
         from .home import log_line
-        log_line("cli", {"argv": [redact(a) for a in argv], "exit": code, "seconds": secs})
+        rec = {"argv": [redact(a) for a in argv], "exit": code, "seconds": secs}
+        if errors:
+            rec["errors"] = [{k: redact(str(e[k]))[:400] for k in ("code", "message", "trace") if e.get(k)} for e in errors]
+        log_line("cli", rec)
     except Exception:
         pass
 
@@ -953,11 +980,11 @@ def main(argv: list[str] | None = None) -> int:
     except Exception as e:  # bugs are reported as JSON too
         out.errors.append({"code": "INTERNAL_ERROR", "message": f"{type(e).__name__}: {e}",
                            "fix": "report this with the command you ran",
-                           "trace": traceback.format_exc().splitlines()[-6:]})
+                           "trace": traceback.format_exc().splitlines()[-12:]})
         code = 1
     res = {"ok": code == 0, "command": command, "version": __version__, "data": data,
            "errors": out.errors, "warnings": out.warnings, "gaps": out.gaps}
     text = json.dumps(res, indent=2 if pretty else None, ensure_ascii=False, default=str)
     sys.stdout.write(redact(text) + "\n")
-    _log(argv, code, round(time.time() - t, 2))
+    _log(argv, code, round(time.time() - t, 2), out.errors)
     return code

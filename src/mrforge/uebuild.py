@@ -6,17 +6,13 @@ Project: .mrforge/ue/Marvel (named exactly Marvel so cooked paths are Marvel/Con
 from __future__ import annotations
 
 import json
-import os
 import re
 import shutil
-import time
 from pathlib import Path
 
-from . import project as P
 from . import tools as T
-from .game import find_game, layout, version
+from .game import layout
 from .home import home
-from .sync import require_usmap
 from .ue import detect
 from .uat import extract_vanilla, parse_mesh_info, pattern_for
 from .util import EnvError, ForgeError, PKG_DIR, fwd, run, save_json
@@ -79,14 +75,48 @@ def run_ue(args: list[str], timeout: float = 3600, env: dict | None = None) -> d
                 "-FullStdOutLogOutput", "-nullrhi"], timeout=timeout, env=env)
 
 
+def logs_dir() -> Path:
+    return project_dir() / "Saved" / "Logs"
+
+
+def ue_report(stdout: str) -> dict | None:
+    """The MRFORGE_JSON line an Unreal script printed (the scripts print exactly one, also when they fail)."""
+    return next((json.loads(ln.split("MRFORGE_JSON:", 1)[1]) for ln in stdout.splitlines() if "MRFORGE_JSON:" in ln), None)
+
+
+def ue_failure(rep: dict | None, stdout: str) -> str:
+    """The script's own error (with its innermost frames) when it reported one, else the end of Unreal's output."""
+    if rep and rep.get("error"):
+        trace = rep.get("trace") or []
+        return rep["error"] + (f" (at {' <- '.join(reversed(trace[-3:]))})" if trace else "")
+    return stdout[-800:]
+
+
+def require_cooked(uasset: Path, uexp: Path, stdout: str) -> None:
+    """A cooked asset is the .uasset and its .uexp; either missing means the cook failed for it."""
+    if not uasset.is_file():
+        errs = [ln for ln in stdout.splitlines() if "Error" in ln][-15:]
+        raise ForgeError("UE_COOK_FAILED", " | ".join(errs) or stdout[-800:], f"see {logs_dir()}")
+    if not uexp.is_file():
+        raise ForgeError("UE_COOK_INCOMPLETE", f"the cook wrote {uasset.name} but not {uexp.name}",
+                         f"see {logs_dir()}; then run mrforge build again")
+
+
 def vanilla_refs(raw_mesh: Path, usmap: Path) -> dict:
     """Slot -> material package, skeleton, physics asset, post-process AnimBP, from the vanilla cooked mesh.
 
     skeletal_mesh_info prints `[i] MaterialInterface: -18` per slot; -18 is the 0-based import 17 in `dump`.
     """
-    text = T.run_tool("uassettool", ["skeletal_mesh_info", fwd(raw_mesh), fwd(usmap)], timeout=600)["stdout"]
-    dump = T.run_tool("uassettool", ["dump", fwd(raw_mesh), fwd(usmap)], timeout=600)["stdout"]
-    return parse_refs(text, dump)
+    out = []
+    for cmd in ("skeletal_mesh_info", "dump"):
+        r = T.run_tool("uassettool", [cmd, fwd(raw_mesh), fwd(usmap)], timeout=600)
+        if r["rc"] != 0:
+            raise ForgeError("MESH_REFS_TOOL_FAILED", f"uassettool {cmd} {raw_mesh.name} exited {r['rc']}: "
+                             f"{(r['stdout'] + r['stderr']).strip()[-400:]}",
+                             "mrforge sync (the mapping must match the game build), then mrforge doctor; if it repeats, "
+                             "report this mesh")
+        out.append(r["stdout"])
+    return parse_refs(*out)
 
 
 def parse_refs(text: str, dump: str) -> dict:
@@ -162,9 +192,9 @@ def _cook_one(root: Path, groot: Path, pkg: str, usmap: Path, stage: Path, postp
     jp = root / "build" / f"{stem}.ue_job.json"
     save_json(jp, job)
     r = run_ue(["-run=pythonscript", f"-script={PKG_DIR / 'unreal' / 'import_mesh.py'}"], env={"MRFORGE_UE_JOB": str(jp)})
-    rep = next((json.loads(ln.split("MRFORGE_JSON:", 1)[1]) for ln in r["stdout"].splitlines() if "MRFORGE_JSON:" in ln), None)
+    rep = ue_report(r["stdout"])
     if not rep or rep.get("error"):
-        raise ForgeError("UE_IMPORT_FAILED", (rep or {}).get("error") or r["stdout"][-800:], "see .mrforge/ue/Marvel/Saved/Logs")
+        raise ForgeError("UE_IMPORT_FAILED", ue_failure(rep, r["stdout"]), f"see {logs_dir()} and {jp}")
     if not rep.get("slot_order_matches"):
         raise ForgeError("UE_SLOT_ORDER", f"imported slots {rep.get('slots')} != vanilla {rep.get('vanilla_slots')}",
                          "keep material slots in vanilla order in Blender (mrforge mesh check)")
@@ -175,9 +205,7 @@ def _cook_one(root: Path, groot: Path, pkg: str, usmap: Path, stage: Path, postp
     cooked_root = d / "Saved" / "Cooked" / "Windows" / "Marvel" / "Content"
     rel = pkg[len("Marvel/Content/"):-len(".uasset")]
     cooked = [cooked_root / (rel + ext) for ext in (".uasset", ".uexp", ".ubulk")]
-    if not cooked[0].is_file():
-        errs = [ln for ln in c["stdout"].splitlines() if "Error" in ln][-15:]
-        raise ForgeError("UE_COOK_FAILED", " | ".join(errs) or c["stdout"][-800:], "see .mrforge/ue/Marvel/Saved/Logs")
+    require_cooked(cooked[0], cooked[1], c["stdout"])
     for f in cooked:
         if f.is_file():
             dst = stage / "Marvel" / "Content" / Path(rel + f.suffix)
@@ -212,6 +240,8 @@ def verify_against_vanilla(root: Path, groot: Path, utoc: Path, pkg: str, vanill
                     "slots": [(x["slot"], x["tags"]) for x in parse_mesh_info(text)["materials"]]}
         v, b = info(vanilla_raw), info(tmp / pkg)
         problems = []
+        if v["bones"] is None and b["bones"] is None:
+            problems.append("skeletal_mesh_info read no bone count from either mesh (tool crash or new output format)")
         if not b["parsed"]:
             problems.append("built mesh does not parse with the game's mappings")
         if b["bones"] != v["bones"]:
