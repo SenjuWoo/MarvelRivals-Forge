@@ -34,3 +34,13 @@ class Docs(unittest.TestCase):
                 if drive.search(line) or personal.search(line):
                     bad.append(f"{f}:{n}: {line.strip()[:100]}")
         self.assertEqual(bad, [])
+
+    def test_workflow_plain_scalars(self):
+        """An unquoted `key: value` whose value holds ': ' is invalid YAML: GitHub then rejects the whole workflow."""
+        bad = []
+        for wf in (ROOT / ".github" / "workflows").glob("*.yml"):
+            for n, line in enumerate(wf.read_text(encoding="utf-8").splitlines(), 1):
+                m = re.match(r"\s*(?:- )?(name|run|shell|group): (?![|>'\"])(.*)$", line)
+                if m and (": " in m.group(2) or m.group(2).rstrip().endswith(":")):
+                    bad.append(f"{wf.name}:{n}: {line.strip()}")
+        self.assertEqual(bad, [])
