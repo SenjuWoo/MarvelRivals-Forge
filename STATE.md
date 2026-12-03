@@ -122,3 +122,4 @@ None required. After the next game patch: `mrforge doctor` (fails with DOCTOR_US
 - 2026-12-01 MSIX redirect repair: real AppData install, redirected copy retired, installer guard -> v1.3.2.
 - 2026-12-02 Mantis mod handoff (5 field reports) -> v1.4.0 (new lobby blueprint, rig regions, slot fixes).
 - 2026-12-03 game patched to 1.1.4159728; whole-project audit and upgrade -> v1.5.0.
+- 2026-12-03 v1.5.0 released (tag on ca2e693, CI + CodeQL green, asset hashes verified). Open: U16 prune of `artifacts/` waits for the owner.

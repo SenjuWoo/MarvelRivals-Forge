@@ -47,7 +47,7 @@ command output: "Audit findings 2026-12-03" under Decisions.
 | U14 | Lessons inbox (2 files): radial warp already in knowledge; inflate failure report | complete | U04 | file:lessons/ | file:lessons/ holds README.md only; both closed with lesson.py done |
 | U15 | Docs in step: AGENTS, README, SKILL, STATE, VALIDATION, CHANGELOG 1.5.0; PLAN history moved to `docs/PLAN-HISTORY.md` (PLAN.md was 48 KB) | complete | U01-U14 | cmd:python tools/verify.py | cmd:python tools/verify.py @ 9fd7c93 exit=0 (121 tests, cli-contract, wheel 64 files, release reproducible) |
 | U16 | Workspace: 10 `artifacts/v*.snapshot.zip` + 2 version folders (prune report, apply after the owner agrees) | pending | - | cmd:python <bundle>/TOOLS/prune_backups.py <root> | - |
-| U17 | Release v1.5.0: gate, push, CI green on the exact commit, tag, release assets, hashes verified, skill copies updated, doctor | pending | U01-U15 | cmd:gh release view v1.5.0 | - |
+| U17 | Release v1.5.0: gate, push, CI green on the exact commit, tag, release assets, hashes verified, skill copies updated, doctor | complete | U01-U15 | cmd:gh release view v1.5.0 | cmd:gh release view v1.5.0 @ ca2e693 exit=0 (tag v1.5.0 = ca2e693; CI run 47230436283 and CodeQL green on that commit; 0 open Dependabot/code-scanning/secret-scanning alerts; downloaded zip sha256 deb60e53...42d47b4f = SHA256SUMS = local build; skill copies replaced; `mrforge doctor` exit 0 on build 4159728) |
 
 ## Architecture
 
