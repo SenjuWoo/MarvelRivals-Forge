@@ -4,7 +4,7 @@ Commands
   import <addon_parent> <file.uemodel> <out.blend>   import with ueformat-blender (never installed), save
   fbx <in.blend> <out.fbx>                           export FBX without leaf bones
   summary <in.blend>                                 print bones, material slots, vertex groups, counts
-  inflate <in.blend> <spec.json>                     scale the skin around bones by their weights, save in place
+  inflate <in.blend> <spec.json> [out.blend]         scale the skin around bones by their weights, save (in place)
   render <in.blend> <out_prefix> [focus_bone]        front + side workbench renders (<prefix>_front.png, _side.png)
   bones <addon_parent> <file.uemodel>                raw reference-skeleton transforms (position, rotation, scale)
   normals <addon_parent> <a.uemodel> <b.uemodel>     per-corner normal deviation of b from a (degrees)
@@ -40,44 +40,62 @@ def inflate(spec: dict) -> dict:
     """Push vertices away from (factor > 1) or toward (< 1) each listed bone's head, scaled by how much the vertex
     follows that bone or its children. Bones, weights and material slots stay as they are; shape keys get the same
     offset so their deltas are kept."""
-    from mathutils import Vector
+    import numpy as np
     arms = [o for o in bpy.data.objects if o.type == "ARMATURE"]
     if len(arms) != 1:
         raise SystemExit(f"expected one armature, found {len(arms)}")
     arm = arms[0]
+    missing = [item["bone"] for item in spec["bones"] if arm.data.bones.get(item["bone"]) is None]
+    if missing:
+        raise SystemExit(f"bones not in the armature: {missing}")
     report = []
     for ob in [o for o in bpy.data.objects if o.type == "MESH"]:
         me = ob.data
+        n = len(me.vertices)
         to_obj = ob.matrix_world.inverted() @ arm.matrix_world
-        moved, max_off = 0, 0.0
-        offsets = [Vector((0.0, 0.0, 0.0)) for _ in me.vertices]
+        sets = []
         for item in spec["bones"]:
-            bone = arm.data.bones.get(item["bone"])
-            if bone is None:
-                raise SystemExit(f"bone {item['bone']} not in the armature")
+            bone = arm.data.bones[item["bone"]]
             names = {bone.name} | ({c.name for c in bone.children_recursive} if spec.get("children", True) else set())
             groups = {g.index for g in ob.vertex_groups if g.name in names}
-            if not groups:
-                continue
-            center = to_obj @ bone.head_local
-            f = float(item.get("factor", spec.get("factor", 1.2))) - 1.0
+            if groups:
+                c = to_obj @ bone.head_local
+                sets.append((groups, np.array((c.x, c.y, c.z)), float(item.get("factor", spec.get("factor", 1.2))) - 1.0))
+        co = np.empty(n * 3, dtype=np.float32)
+        me.vertices.foreach_get("co", co)
+        co = co.reshape(n, 3).astype(np.float64)
+        offsets = np.zeros((n, 3))
+        if sets:
+            # Vertex group weights have no bulk accessor: one pass collects the (vertex, group, weight) entries of
+            # the groups that matter, the per-bone sums are then vectorised.
+            wanted = set().union(*(g for g, _, _ in sets))
+            vi, gi, wi = [], [], []
             for v in me.vertices:
-                w = min(1.0, sum(e.weight for e in v.groups if e.group in groups))
-                if w <= 0.0:
-                    continue
-                offsets[v.index] += (v.co - center) * (f * w)
-        keys = me.shape_keys.key_blocks if me.shape_keys else None
-        for v, off in zip(me.vertices, offsets):
-            if off.length == 0.0:
-                continue
-            moved += 1
-            max_off = max(max_off, off.length)
-            v.co += off
-            if keys:
-                for kb in keys:
-                    kb.data[v.index].co += off
+                for e in v.groups:
+                    if e.group in wanted:
+                        vi.append(v.index)
+                        gi.append(e.group)
+                        wi.append(e.weight)
+            vi, gi, wi = np.array(vi, dtype=np.int64), np.array(gi, dtype=np.int64), np.array(wi, dtype=np.float64)
+            for groups, center, f in sets:
+                sel = np.isin(gi, list(groups))
+                w = np.zeros(n)
+                np.add.at(w, vi[sel], wi[sel])
+                w = np.minimum(w, 1.0)
+                w[w <= 0.0] = 0.0
+                offsets += (co - center) * (f * w)[:, None]
+        length = np.sqrt((offsets * offsets).sum(axis=1))
+        moved = int(np.count_nonzero(length))
+        if moved:
+            new = (co + offsets).astype(np.float32).ravel()
+            me.vertices.foreach_set("co", new)
+            off32 = offsets.astype(np.float32).ravel()
+            for kb in (me.shape_keys.key_blocks if me.shape_keys else []):
+                kco = np.empty(n * 3, dtype=np.float32)
+                kb.data.foreach_get("co", kco)
+                kb.data.foreach_set("co", kco + off32)
         me.update()
-        report.append({"mesh": ob.name, "moved_vertices": moved, "max_offset": round(max_off, 4)})
+        report.append({"mesh": ob.name, "moved_vertices": moved, "max_offset": round(float(length.max()) if n else 0.0, 4)})
     return {"inflate": report}
 
 
@@ -214,6 +232,9 @@ def main(argv):
         bpy.context.scene.uf_settings.import_sockets = False
         bpy.context.scene.uf_settings.import_virtual_bones = False
         r = bpy.ops.uf.import_uemodel(files=[{"name": src.name}], directory=str(src.parent))
+        if "FINISHED" not in r or not any(o.type == "MESH" for o in bpy.data.objects):
+            raise SystemExit(f"UEFormat import of {src.name} returned {sorted(r)} and created no mesh object; "
+                             "nothing was saved")
         bpy.ops.wm.save_as_mainfile(filepath=out)
         res = {"result": list(r), **summary()}
     elif cmd == "fbx":
@@ -256,7 +277,7 @@ def main(argv):
     elif cmd == "inflate":
         bpy.ops.wm.open_mainfile(filepath=argv[1])
         res = inflate(json.load(open(argv[2], encoding="utf-8")))
-        bpy.ops.wm.save_as_mainfile(filepath=argv[1])
+        bpy.ops.wm.save_as_mainfile(filepath=argv[3] if len(argv) > 3 else argv[1])
         res.update(summary())
     elif cmd == "render":
         bpy.ops.wm.open_mainfile(filepath=argv[1])
@@ -294,7 +315,8 @@ def main(argv):
         tree.balance()
         angles = []
         for co, n in a[::7]:  # a sample is enough to see recomputed normals (they differ over whole regions)
-            near = [b[j][1].angle(n) for _, j, d in tree.find_n(co, 6) if d < 0.0005]
+            # angle() raises on a zero-length normal; such a corner (degenerate, zero-area face) shades nothing: 0 deg
+            near = [b[j][1].angle(n, 0.0) for _, j, d in tree.find_n(co, 6) if d < 0.0005]
             if near:
                 angles.append(math.degrees(min(near)))
         angles.sort()

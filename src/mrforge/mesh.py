@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import time
 from contextlib import contextmanager
@@ -147,25 +148,33 @@ def export(root: Path, lobby: bool = False, game_arg=None) -> dict:
                     job = c.call("fmodel_start_export", {"sessionId": sid, "request": {
                         "paths": [t], "mode": "converted", "meshFormat": "UEFormat", "textureFormat": "Png"}})
                     st = fmcp.wait_job(c, sid, job["jobId"])
-                    if st["state"] != "completed":
-                        raise ForgeError("MESH_EXPORT_FAILED", f"{t}: {st['state']} {st.get('error')}", "mrforge doctor")
-                    r = c.call("fmodel_job_results", {"sessionId": sid, "jobId": job["jobId"]})
-                    outdir = Path(st["outputDirectory"]) / "converted"
                     files = []
-                    for item in r.get("results", {}).get("items", []):
-                        for f in item.get("files", []):
-                            fp = Path(f)
-                            try:
-                                rel = fp.relative_to(outdir)
-                            except ValueError:
-                                continue
-                            target = dest / rel
-                            target.parent.mkdir(parents=True, exist_ok=True)
-                            shutil.copyfile(fp, target)
-                            files.append(rel.as_posix())
-                    shutil.rmtree(Path(st["outputDirectory"]), ignore_errors=True)
-                    results.append({"package": t, "archive": arch[0], "files": len(files),
-                                    "uemodel": next((f for f in files if f.endswith(".uemodel")), None)})
+                    try:
+                        if st["state"] != "completed":
+                            raise ForgeError("MESH_EXPORT_FAILED", f"{t}: {st['state']} {st.get('error')}",
+                                             "mrforge doctor (fmodel-mcp, mapping, AES key); then mrforge mesh export again")
+                        r = c.call("fmodel_job_results", {"sessionId": sid, "jobId": job["jobId"]})
+                        outdir = Path(st["outputDirectory"]) / "converted"
+                        for item in r.get("results", {}).get("items", []):
+                            for f in item.get("files", []):
+                                fp = Path(f)
+                                try:
+                                    rel = fp.relative_to(outdir)
+                                except ValueError:
+                                    continue
+                                target = dest / rel
+                                target.parent.mkdir(parents=True, exist_ok=True)
+                                shutil.copyfile(fp, target)
+                                files.append(rel.as_posix())
+                    finally:
+                        if st.get("outputDirectory"):
+                            shutil.rmtree(Path(st["outputDirectory"]), ignore_errors=True)
+                    uemodel = next((f for f in files if f.endswith(".uemodel")), None)
+                    if not uemodel:
+                        raise ForgeError("MESH_EXPORT_EMPTY", f"{t}: the export finished but wrote no .uemodel "
+                                         f"({len(files)} other files)", "mrforge doctor (fmodel-mcp version, mapping); "
+                                         "then mrforge mesh export again")
+                    results.append({"package": t, "archive": arch[0], "files": len(files), "uemodel": uemodel})
             finally:
                 try:
                     c.call("fmodel_close_game", {"sessionId": sid}, timeout=60)
@@ -186,6 +195,23 @@ def blender_exe() -> str:
     return exe
 
 
+_EXC_LINE = re.compile(r"^[A-Za-z_][\w.]*(Error|Exception|Exit|Interrupt)\b")
+_BLENDER_NOISE = ("Blender quit", "Error: script failed")
+
+
+def blender_error(stdout: str, stderr: str) -> str:
+    """The line that says why mesh_tool.py failed: the last Python exception line, else the last stderr line (a
+    SystemExit message is printed bare), else the last stdout line."""
+    err = [ln.strip() for ln in stderr.splitlines() if ln.strip() and not ln.strip().startswith(_BLENDER_NOISE)]
+    exc = [ln for ln in err if _EXC_LINE.match(ln)]
+    if exc:
+        return exc[-1]
+    if err:
+        return err[-1]
+    out = [ln.strip() for ln in stdout.splitlines() if ln.strip() and not ln.strip().startswith(_BLENDER_NOISE)]
+    return out[-1] if out else "no output"
+
+
 def run_blender(args: list[str], timeout: float = 900) -> dict:
     script = PKG_DIR / "blender" / "mesh_tool.py"
     r = run([blender_exe(), "-b", "--factory-startup", "--python-exit-code", "1", "--python", str(script), "--", *args],
@@ -193,7 +219,11 @@ def run_blender(args: list[str], timeout: float = 900) -> dict:
     for line in r["stdout"].splitlines():
         if line.startswith("MRFORGE_JSON:"):
             return json.loads(line[len("MRFORGE_JSON:"):])
-    raise ForgeError("BLENDER_FAILED", (r["stdout"] + r["stderr"]).strip()[-600:], "run the same command with Blender's GUI to see the error")
+    tail = f"stderr: {r['stderr'].strip()[-300:]} | stdout: {r['stdout'].strip()[-300:]}"
+    raise ForgeError("BLENDER_FAILED", f"{blender_error(r['stdout'], r['stderr'])} (rc {r['rc']}); {tail}",
+                     f"mesh_tool.py {' '.join(str(a) for a in args)} failed in Blender; the tool output is logged in "
+                     f"{home() / 'logs' / 'mrforge.log'}. Re-run it by hand to see everything: blender -b --factory-startup "
+                     f"--python {script} -- {' '.join(str(a) for a in args)}")
 
 
 def _uemodels(root: Path) -> list[Path]:
@@ -216,10 +246,29 @@ def blend(root: Path, force: bool = False) -> dict:
         # blend_sha256 marks the unedited import: mrforge build cooks only meshes whose .blend differs from it.
         save_json(root / "work" / "mesh" / (um.stem + ".vanilla.json"),
                   {**{k: res[k] for k in ("meshes", "armatures")}, "blend_sha256": sha256_file(b)})
+        _forget_edits(root, um.stem.endswith("_Lobby"))
         out.append({"blend": str(b), "meshes": [{"name": x["name"], "vertices": x["vertices"],
                                                  "material_slots": len(x["material_slots"])} for x in res["meshes"]],
                     "bones": [a["bone_count"] for a in res["armatures"]]})
     return {"blends": out, "next": "edit the .blend in Blender (keep bone names and material slots), then mrforge mesh check"}
+
+
+def _forget_edits(root: Path, lobby: bool) -> None:
+    """A fresh import discards that mesh's scripted edits: drop them from edits.json so a rebase does not replay
+    them. An edit logged for both meshes keeps applying to the other one."""
+    path = root / "work" / "mesh" / "edits.json"
+    log = load_json(path, {"edits": []})
+    mine, other = ("lobby", "game") if lobby else ("game", "lobby")
+    kept = []
+    for e in log["edits"]:
+        if e.get("mesh") == mine:
+            continue
+        if e.get("mesh") == "all":
+            e = dict(e, mesh=other)
+        kept.append(e)
+    if kept != log["edits"]:
+        log["edits"] = kept
+        save_json(path, log)
 
 
 def fbx(root: Path) -> dict:
@@ -245,20 +294,48 @@ def inflate(root: Path, bones: list[str], factor: float, which: str = "all", chi
         raise UsageError("name at least one bone", "--bone L_Breast_01_Jnt --bone R_Breast_01_Jnt")
     if not 0.2 <= factor <= 3.0:
         raise UsageError(f"factor {factor} is outside 0.2..3.0", "1.2 = 20% bigger, 0.9 = 10% smaller")
-    out = []
+    targets = []
     for um in _uemodels(root):
         lobby = um.stem.endswith("_Lobby")
         if which == "game" and lobby or which == "lobby" and not lobby:
             continue
-        b = root / "work" / "mesh" / (um.stem + ".blend")
+        targets.append(root / "work" / "mesh" / (um.stem + ".blend"))
+    if not targets:
+        raise ForgeError("NO_BLEND", f"no .blend matches --mesh {which}", "mrforge mesh blend")
+    # Everything is checked before any .blend changes: every file exists and has every bone (the armature recorded
+    # by mesh blend; mesh check keeps it equal to the .blend's).
+    for b in targets:
         if not b.is_file():
             raise ForgeError("NO_BLEND", f"{b.name} missing", "mrforge mesh blend")
-        spec = root / "build" / "inflate.json"
-        save_json(spec, {"bones": [{"bone": x, "factor": factor} for x in bones], "children": children})
-        res = run_blender(["inflate", str(b), str(spec)])
-        out.append({"blend": b.name, "result": res["inflate"]})
-    if not out:
-        raise ForgeError("NO_BLEND", f"no .blend matches --mesh {which}", "mrforge mesh blend")
+        van = load_json(b.with_name(b.stem + ".vanilla.json"), {})
+        have = {x["name"] for a in van.get("armatures", []) for x in a.get("bones", [])}
+        missing = [x for x in bones if have and x not in have]
+        if missing:
+            raise ForgeError("INFLATE_BONE_UNKNOWN", f"{b.name} has no bone {missing}",
+                             "check the names in Blender (mrforge mesh blend) or use --region chest|butt|thighs")
+    spec = root / "build" / "inflate.json"
+    save_json(spec, {"bones": [{"bone": x, "factor": factor} for x in bones], "children": children})
+    # Blender saves each result as a temporary file beside its .blend (same folder, so relative paths stay valid);
+    # the .blend files are replaced only when every one succeeded.
+    out, staged = [], []
+    try:
+        for b in targets:
+            tmp = b.with_name(f"{b.stem}.inflate-tmp.blend")
+            staged.append((tmp, b))
+            res = run_blender(["inflate", str(b), str(spec), str(tmp)])
+            moved = sum(x["moved_vertices"] for x in res["inflate"])
+            if factor != 1.0 and moved == 0:
+                raise ForgeError("INFLATE_NO_WEIGHTS", f"no vertex of {b.name} follows {bones} (the bones and their "
+                                 "children carry no skin weights in this mesh); no .blend was changed",
+                                 "pick a bone that carries weights (mrforge mesh preview --focus <bone>, or the vertex groups in "
+                                 "Blender), or --region chest|butt|thighs")
+            out.append({"blend": b.name, "result": res["inflate"]})
+        for tmp, b in staged:
+            os.replace(tmp, b)
+    finally:
+        for tmp, _ in staged:
+            tmp.unlink(missing_ok=True)
+            Path(str(tmp) + "1").unlink(missing_ok=True)  # Blender's save backup (.blend1)
     log = load_json(root / "work" / "mesh" / "edits.json", {"edits": []})
     log["edits"].append({"op": "inflate", "bones": bones, "factor": factor, "mesh": which, "children": children,
                          "date": time.strftime("%Y-%m-%dT%H:%M:%S"), "result": out})
@@ -361,21 +438,28 @@ def export_from_mod(utoc: Path | None, packages: list[str], dest: Path, game_arg
                     hits = c.call("fmodel_search_assets", {"sessionId": sid, "query": Path(pkg).stem, "packagesOnly": True})
                     arch = [h.get("archive", "") for h in hits.get("items", []) if h["path"].lower() == pkg.lower()]
                     if utoc and not any(a.lower() == utoc.name.lower() for a in arch):
-                        raise ForgeError("MESH_NOT_IN_MOD", f"{pkg} not found in {utoc.name} (archives {arch})")
+                        raise ForgeError("MESH_NOT_IN_MOD", f"{pkg} not found in {utoc.name} (archives {arch})",
+                                         "rebuild the mod (mrforge build) and check dist/ holds this mesh; mrforge validate")
                     if not utoc and not arch:
-                        raise ForgeError("PACKAGE_NOT_IN_BUILD", f"{pkg} not found in the game containers")
+                        raise ForgeError("PACKAGE_NOT_IN_BUILD", f"{pkg} not found in the game containers",
+                                         "mrforge index (after a game patch: mrforge sync, index, rebase); "
+                                         "mrforge skin inspect <id> lists the packages")
                     req = {"paths": [pkg], "mode": mode}
                     if mode == "converted":
                         req.update(meshFormat="UEFormat", textureFormat="Png")
                     job = c.call("fmodel_start_export", {"sessionId": sid, "request": req})
                     st = fmcp.wait_job(c, sid, job["jobId"])
-                    if st["state"] != "completed":
-                        raise ForgeError("MESH_READBACK_FAILED", f"{pkg}: {st['state']} {st.get('error')}")
-                    um = next(Path(st["outputDirectory"]).rglob(Path(pkg).stem + ext), None)
-                    if um:
-                        found[pkg] = dest / um.name
-                        shutil.copyfile(um, found[pkg])
-                    shutil.rmtree(Path(st["outputDirectory"]), ignore_errors=True)
+                    try:
+                        if st["state"] != "completed":
+                            raise ForgeError("MESH_READBACK_FAILED", f"{pkg}: {st['state']} {st.get('error')}",
+                                             "mrforge doctor (fmodel-mcp, mapping, AES key); then run the step again")
+                        um = next(Path(st["outputDirectory"]).rglob(Path(pkg).stem + ext), None)
+                        if um:
+                            found[pkg] = dest / um.name
+                            shutil.copyfile(um, found[pkg])
+                    finally:
+                        if st.get("outputDirectory"):
+                            shutil.rmtree(Path(st["outputDirectory"]), ignore_errors=True)
             finally:
                 try:
                     c.call("fmodel_close_game", {"sessionId": sid}, timeout=60)

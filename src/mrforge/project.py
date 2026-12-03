@@ -1,7 +1,6 @@
 """Mod projects: scaffold, find, version bump. Manifest = mrforge.json at the project root."""
 from __future__ import annotations
 
-import os
 import re
 import time
 from pathlib import Path
@@ -83,7 +82,3 @@ def rel_project(root: Path, p: Path) -> str:
         return Path(p).resolve().relative_to(Path(root).resolve()).as_posix()
     except ValueError:
         return str(p)
-
-
-def env_project() -> str | None:
-    return os.environ.get("MRFORGE_PROJECT")

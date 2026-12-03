@@ -7,14 +7,16 @@ one JSON object `{ok, command, version, data, errors[], warnings[], gaps[]}` and
 ## Cold start (once per machine, again after a game patch)
 
 ```
-mrforge doctor                 # what is missing, each check with a fix
+mrforge doctor                 # what is missing, each check with a fix; exit 1 until every `fail` is fixed
 mrforge setup                  # pinned tools into .mrforge/tools (add --from <folder> to adopt existing copies)
 mrforge sync                   # mapping (.usmap) for the installed build + AES key
 mrforge index                  # vanilla package index for this build (~5 s)
 mrforge rebase                 # in each existing project: vanilla for the new build, edits kept
 ```
 
-Not installed? `mrforge.cmd <command>` runs from the checkout, or run `Install.ps1` once for a PATH launcher. Run it
+Not installed? `mrforge.cmd <command>` runs from the checkout, or run `Install.ps1` once for a PATH launcher. A plain
+`pip install .` / `uv tool install <repo>` also works; it keeps tools, caches and projects in `~/MarvelRivalsForge`
+(a checkout keeps them in its own `.mrforge/` and `projects/`; `MRFORGE_ROOT` overrides both). Run `Install.ps1`
 from a normal terminal: a shell started by an MSIX app (the Claude desktop app's agent shells) has its
 `%LOCALAPPDATA%` writes redirected into the app's package folder, so `Install.ps1`/`Uninstall.ps1` stop with exit 3
 there (the app's Terminal panel and Start-menu terminals are fine).
@@ -47,7 +49,7 @@ mrforge check-load           # after the user looked in game; --confirm "<what t
 | Skin names | `src/mrforge/knowledge/skins.json` (snapshot; newer skins show id only) |
 | Verified facts with tier and source | `mrforge facts [--grep x]` |
 | How a route works | `mrforge knowledge <topic>` |
-| Tool versions and hashes | `tools.lock.json` |
+| Tool versions and hashes | `src/mrforge/tools.lock.json` |
 | A project's state | `<project>/mrforge.json`, `vanilla.lock.json`, `work/ops.json`, `work/mat_ops.json`, `work/phys_ops.json`, `work/mesh/edits.json`, `work/sounds/sounds.json`, `work/sounds/ops.json`, `dist/receipt.json` |
 
 ## Module map (`src/mrforge/`)
@@ -71,7 +73,13 @@ cook) - fmcp (fmodel-mcp client) - blender/mesh_tool.py, unreal/import_mesh.py (
 
 ## Developing the forge
 
-- `python tests/run_tests.py` (offline, shims for both tools) stays green; every fix starts with a failing test.
+- Gate: `python tools/verify.py --quick` while iterating (tests in parallel + CLI contract, ~15 s); `python
+  tools/verify.py` before a release (adds wheel contents and the reproducible release archive); `--live` adds
+  doctor and the selftests against the installed game. It prints one JSON report ending in `failures[]`
+  (check, file, cause). `python tests/run_tests.py` runs the suite alone. A bug fix starts with a failing test.
 - Read real tool output before coding against it; record what you verified in `knowledge/facts.json` with a tier.
 - Version lives in `src/mrforge/__init__.py`; mirrors: `CHANGELOG.md` top entry, `STATE.md`, the skill file.
-- Releases: `python tools/build_release.py`, CI green on the exact SHA, then tag and release.
+- Releases: `python tools/verify.py`, push, CI green on the exact SHA, tag, `python tools/build_release.py`, release
+  with `artifacts/` (zip, SHA256SUMS, manifest.json, build-receipt.json), verify the published asset hashes.
+- Log: `.mrforge/logs/mrforge.log`, one JSON line per CLI call (with its error codes and messages) and per tool run
+  (a failed run keeps the tool's last output).

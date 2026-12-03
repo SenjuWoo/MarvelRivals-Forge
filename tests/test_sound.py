@@ -28,12 +28,13 @@ def bank(stream_media: int | None = None, display: bool = False) -> bytes:
     objs = []
 
     def sound(sid, src, parent, stream=0):
-        body = struct.pack("<IBII", 0x40001, stream, src, 100) + b"\0" * 6 + struct.pack("<I", parent) + b"\0" * 4
+        # bank v145 layout: source data (14 bytes), FX and metadata FX headers, attachment flag, bus id, parent id
+        body = struct.pack("<IBII", 0x40001, stream, src, 100) + b"\0" * 10 + struct.pack("<I", parent) + b"\0" * 4
         objs.append((2, sid, body))
 
-    objs.append((7, 700, b"\0" * 12))  # actor-mixer
+    objs.append((7, 700, b"\0" * 16))  # actor-mixer (no parent)
     if not display:
-        objs.append((5, 900, b"\0" * 5 + struct.pack("<I", 700) + b"\0" * 7))  # random container under the mixer
+        objs.append((5, 900, b"\0" * 9 + struct.pack("<I", 700) + b"\0" * 7))  # random container under the mixer
         sound(10, 1001, 900)
         sound(11, 1002, 900)
         sound(12, 1003, 700)
@@ -107,6 +108,22 @@ class BankFormat(unittest.TestCase):
         self.assertEqual(ev[f"sfx_{SKIN}_q_release_play"]["primary"], [1003])
         unnamed = SN.event_map(bank(), [])
         self.assertIn(str(SN.fnv1(EVENT)), unnamed)
+
+    def test_event_map_ignores_sibling_containers(self):
+        # layer container 950 lists its children 901 and 902 in its body; an event playing 901 must not get 902's media
+        def node(t, oid, parent, tail=b""):
+            return (t, oid, b"\0" * 9 + struct.pack("<I", parent) + b"\0" * 7 + tail)
+
+        def snd_(sid, src, parent):
+            return (2, sid, struct.pack("<IBII", 0x40001, 0, src, 100) + b"\0" * 10 + struct.pack("<I", parent) + b"\0" * 4)
+        name = f"sfx_{SKIN}_e_play"
+        objs = [(7, 700, b"\0" * 16), node(9, 950, 700, struct.pack("<III", 2, 901, 902)), node(5, 901, 950),
+                node(5, 902, 950), snd_(20, 2001, 901), snd_(21, 2002, 902),
+                (3, 4001, struct.pack("<HI", SN.PLAY, 901) + b"\0" * 6), (4, SN.fnv1(name), b"\x01" + struct.pack("<I", 4001))]
+        hirc = struct.pack("<I", len(objs)) + b"".join(bytes([t]) + struct.pack("<II", len(b) + 4, oid) + b
+                                                       for t, oid, b in objs)
+        b = b"BKHD" + struct.pack("<I", 16) + b"\x91" + b"\0" * 15 + b"HIRC" + struct.pack("<I", len(hirc)) + hirc
+        self.assertEqual(SN.event_map(b, [name])[name]["primary"], [2001])
 
     def test_pcm_wem(self):
         w = SN.encode_wem(struct.pack("<3h", 1, -2, 3), 44100, 1)
@@ -235,6 +252,28 @@ class SoundPipeline(ForgeCase):
         new = SN.load_ops(self.root)["replace"][rel]
         self.assertEqual(sorted(new), ["2001", "2002", "2003"])
         self.assertEqual(new["2001"]["for"], EVENT)
+
+    def test_retarget_keeps_unnamed_event_and_media_records(self):
+        self.cli("extract", "--sounds", cwd=self.root)
+        rel = f"bnk_sfx_{SKIN}.bnk"
+        st = SN.load_state(self.root)
+        eid = str(SN.fnv1(EVENT))
+        st["banks"][rel]["events"][eid] = st["banks"][rel]["events"].pop(EVENT)  # no name in the index: keyed by id
+        from mrforge.util import save_json
+        save_json(SN.state_path(self.root), st)
+        SN.replace(self.root, eid, wav(self.tmp / "claw.wav"))
+        SN.replace(self.root, None, wav(self.tmp / "q.wav"), media_id=1003)
+        self.assertEqual(SN.load_ops(self.root)["replace"][rel]["1001"]["kind"], "event")
+        self.assertEqual(SN.retarget(self.root, rel), {"kept": sorted([eid, "1003"]), "lost": []})
+        ops = SN.load_ops(self.root)
+        self.assertEqual(sorted(ops["replace"][rel]), ["1001", "1002", "1003"])
+        self.assertEqual(ops["replace"][rel]["1001"]["for"], eid)
+        for v in ops["replace"][rel].values():  # records written before the kind field existed
+            v.pop("kind")
+        save_json(SN.ops_path(self.root), ops)
+        self.assertEqual(SN.retarget(self.root, rel), {"kept": sorted([eid, "1003"]), "lost": []})
+        new = SN.load_ops(self.root)["replace"][rel]
+        self.assertEqual((new["1001"]["for"], new["1001"]["kind"], new["1003"]["kind"]), (eid, "event", "media"))
 
     def test_tampered_pak_and_bank_conflict(self):
         self.cli("extract", "--sounds", cwd=self.root)

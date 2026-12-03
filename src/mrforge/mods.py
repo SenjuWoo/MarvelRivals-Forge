@@ -78,44 +78,47 @@ def _inspect(path: Path) -> dict:
     return rec
 
 
-def scan(mods_dir, use_cache: bool = True, exclude_prefix: str | None = None) -> list[dict]:
+def scan(mods_dir, use_cache: bool = True) -> list[dict]:
     mods_dir = Path(mods_dir)
     if not mods_dir.is_dir():
         return []
     cache = load_json(_cache_path(), {}) if use_cache else {}
-    out, fresh = [], {}
+    found = []  # (path, folder, size, mtime) in listing order
     for dirpath, dirnames, filenames in os.walk(mods_dir):
         dirnames.sort()
         names = set(filenames)
         for fn in sorted(filenames):
-            p = Path(dirpath) / fn
             low = fn.lower()
-            if low.endswith(".utoc"):
-                target = p
-            elif low.endswith(".pak") and fn[:-4] + ".utoc" not in names:
-                target = p  # legacy pak without IoStore companion
-            else:
+            # IoStore containers by their .utoc; a .pak counts only without an IoStore companion (legacy pak)
+            if not (low.endswith(".utoc") or (low.endswith(".pak") and fn[:-4] + ".utoc" not in names)):
                 continue
+            p = Path(dirpath) / fn
             st = p.stat()
-            key = str(p)
-            c = cache.get(key)
-            if c and c.get("size") == st.st_size and c.get("mtime") == int(st.st_mtime):
-                rec = c
-            else:
-                rec = {"size": st.st_size, "mtime": int(st.st_mtime), **_inspect(p)}
-            fresh[key] = rec
             folder = Path(dirpath).relative_to(mods_dir).as_posix() if Path(dirpath) != mods_dir else "."
-            item = {"name": Path(fn).stem, "folder": folder, "path": key, "kind": "iostore" if target.suffix.lower() == ".utoc" else "legacy-pak",
-                    "flags": rec.get("flags", []), "packages": rec.get("packages", []),
-                    "package_count": rec.get("package_count", len(rec.get("packages", [])))}
-            if rec.get("error"):
-                item["error"] = rec["error"]
-            fb = bad_flags(rec)
-            if fb:
-                item["flags_bad"] = fb
-            out.append(item)
-    if exclude_prefix:
-        out = [m for m in out if not m["folder"].startswith(exclude_prefix)]
+            found.append((p, folder, st.st_size, int(st.st_mtime)))
+    todo = [p for p, _, size, mtime in found
+            if not ((c := cache.get(str(p))) and c.get("size") == size and c.get("mtime") == mtime)]
+    inspected: dict[str, dict] = {}
+    if todo:
+        # One retoc process per changed container; they only read, so a fresh scan of a few hundred mods runs in parallel.
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=min(8, len(todo))) as ex:
+            inspected = {str(p): rec for p, rec in zip(todo, ex.map(_inspect, todo))}
+    out, fresh = [], {}
+    for p, folder, size, mtime in found:
+        key = str(p)
+        rec = {"size": size, "mtime": mtime, **inspected[key]} if key in inspected else cache[key]
+        fresh[key] = rec
+        item = {"name": p.stem, "folder": folder, "path": key,
+                "kind": "iostore" if p.suffix.lower() == ".utoc" else "legacy-pak",
+                "flags": rec.get("flags", []), "packages": rec.get("packages", []),
+                "package_count": rec.get("package_count", len(rec.get("packages", [])))}
+        if rec.get("error"):
+            item["error"] = rec["error"]
+        fb = bad_flags(rec)
+        if fb:
+            item["flags_bad"] = fb
+        out.append(item)
     save_json(_cache_path(), fresh)
     return out
 

@@ -14,7 +14,6 @@ exposed-input function the importer does not rebuild, so it stays on branch 0 (t
 from __future__ import annotations
 
 import hashlib
-import json
 import os
 import shutil
 import subprocess
@@ -24,7 +23,7 @@ from pathlib import Path
 from . import tools as T
 from .home import home
 from .ue import detect
-from .util import EnvError, ForgeError, PKG_DIR, iter_files, load_json, run, save_json
+from .util import EnvError, ForgeError, PKG_DIR, iter_files, run, save_json
 
 PLUGIN = "MrforgeAnimTools"
 # UBT 5.3.2's tested MSVC ranges in its own order of preference, then 14.38 (what the KawaiiPhysicsRivals README
@@ -102,7 +101,9 @@ def ensure_anim_tools() -> dict:
              f"-CompilerVersion={compiler}"], timeout=3600)
     if r["rc"] != 0 or not dll.is_file():
         errs = [ln for ln in r["stdout"].splitlines() if "error" in ln.lower()][-12:]
-        raise ForgeError("ANIM_TOOLS_BUILD_FAILED", " | ".join(errs) or r["stdout"][-800:],
+        err = r["stderr"].strip()[-400:]
+        raise ForgeError("ANIM_TOOLS_BUILD_FAILED", f"Build.bat exited {r['rc']}: " + (" | ".join(errs) or r["stdout"][-800:])
+                         + (f" | stderr: {err}" if err else ""),
                          "see the Build.bat output; the plugin source is src/mrforge/unreal/MrforgeAnimTools")
     stamp_file.write_text(stamp, encoding="utf-8")
     return {"built": True, "compiler": compiler, "seconds": round(time.time() - t0, 1)}
@@ -133,7 +134,7 @@ def build_postprocess(root: Path, groot: Path, key: str, rec: dict, ops: list[di
     from .uat import extract_vanilla, pattern_for
     from .game import layout
     from .project import manifest
-    from .uebuild import init_project, project_dir, run_ue, vanilla_refs
+    from .uebuild import init_project, logs_dir, project_dir, require_cooked, run_ue, ue_failure, ue_report, vanilla_refs
     m = manifest(root)
     tools_info = ensure_anim_tools()
     work = root / "build" / "postprocess" / key
@@ -154,12 +155,15 @@ def build_postprocess(root: Path, groot: Path, key: str, rec: dict, ops: list[di
                          "springs only take effect in the post-process blueprint the mesh actually uses; a skin "
                          "without one: mrforge phys springs --new-lobby")
     if not refs.get("skeleton"):
-        raise ForgeError("MESH_REFS_UNRESOLVED", f"no skeleton reference in {Path(mesh_pkg).stem}")
+        raise ForgeError("MESH_REFS_UNRESOLVED", f"no skeleton reference in {Path(mesh_pkg).stem}",
+                         "mrforge sync (the mapping must match the game build) and build again; if it repeats, report "
+                         "this mesh")
     # Vanilla graph (FModel JSON) and the mesh (for its skeleton), both from the game containers only.
     js = {} if new else export_from_mod(None, [rec["package"]], work, game_arg, mode="properties", ext=".json")
     um = export_from_mod(None, [mesh_pkg], work, game_arg)
     if (not new and rec["package"] not in js) or mesh_pkg not in um:
-        raise ForgeError("POSTPROCESS_EXPORT_FAILED", f"vanilla export incomplete: json={list(js)} mesh={list(um)}")
+        raise ForgeError("POSTPROCESS_EXPORT_FAILED", f"vanilla export incomplete: json={list(js)} mesh={list(um)}",
+                         "mrforge doctor (fmodel-mcp, mapping, AES key), then mrforge build again")
     addon = T.tool_dir(T.require("ueformat-blender"))
     blend, fbx = work / "skeleton_source.blend", work / "skeleton_source.fbx"
     run_blender(["import", str(addon), str(um[mesh_pkg]), str(blend)])
@@ -190,18 +194,16 @@ def build_postprocess(root: Path, groot: Path, key: str, rec: dict, ops: list[di
     init_project(anim=True)
     r = run_ue(["-run=pythonscript", f"-script={PKG_DIR / 'unreal' / 'build_postprocess.py'}"],
                env={"MRFORGE_UE_JOB": str(jp.resolve())})
-    rep = next((json.loads(ln.split("MRFORGE_JSON:", 1)[1]) for ln in r["stdout"].splitlines() if "MRFORGE_JSON:" in ln), None)
+    rep = ue_report(r["stdout"])
     save_json(work / "ue_report.json", rep or {"stdout_tail": r["stdout"][-4000:]})
     if not rep or not rep.get("ok"):
-        raise ForgeError("POSTPROCESS_BUILD_FAILED", (rep or {}).get("error") or r["stdout"][-800:],
-                         f"see {work / 'ue_report.json'} and .mrforge/ue/Marvel/Saved/Logs")
+        raise ForgeError("POSTPROCESS_BUILD_FAILED", ue_failure(rep, r["stdout"]),
+                         f"see {work / 'ue_report.json'} and {logs_dir()}")
     c = run_ue(["-run=cook", "-targetplatform=Windows", "-iterate=false"], timeout=7200)
     rel = rec["package"][len("Marvel/Content/"):-len(".uasset")]
     cooked_root = d / "Saved" / "Cooked" / "Windows" / "Marvel" / "Content"
     files = [cooked_root / (rel + ext) for ext in (".uasset", ".uexp")]
-    if not files[0].is_file():
-        errs = [ln for ln in c["stdout"].splitlines() if "Error" in ln][-15:]
-        raise ForgeError("UE_COOK_FAILED", " | ".join(errs) or c["stdout"][-800:], "see .mrforge/ue/Marvel/Saved/Logs")
+    require_cooked(files[0], files[1], c["stdout"])
     for f in files:
         if f.is_file():
             dst = stage / "Marvel" / "Content" / Path(rel + f.suffix)

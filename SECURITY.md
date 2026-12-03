@@ -9,7 +9,7 @@
 
 ## Supply chain
 
-- Tools are pinned by tag, release-asset SHA-256 and executable SHA-256 in `tools.lock.json`. A mismatch stops
+- Tools are pinned by tag, release-asset SHA-256 and executable SHA-256 in `src/mrforge/tools.lock.json`. A mismatch stops
   setup. Archives are checked for path traversal before extraction. No installer is ever run.
 - Subprocesses are started from argument lists, never through a shell.
 - The AES key is stored in `.mrforge/keys.json` (git-ignored) and is redacted from all output and logs.

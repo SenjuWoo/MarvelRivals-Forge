@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import copy
 import fnmatch
+import math
 from pathlib import Path
 
 from .util import ForgeError, UsageError, load_json, save_json
@@ -140,8 +141,8 @@ def spring_params(preset: str | None, stiffness=None, damping=None, max_displace
     p = dict(SPRING_PRESETS[preset or "reference"])
     for k, v in (("stiffness", stiffness), ("damping", damping), ("max_displacement", max_displacement)):
         if v is not None:
-            if v <= 0:
-                raise UsageError(f"{k} must be > 0")
+            if not math.isfinite(float(v)) or v <= 0:
+                raise UsageError(f"{k} must be a finite number > 0", f"e.g. --{k.replace('_', '-')} 0.5, or a --preset")
             p[k] = float(v)
     p.update(limit=True, translate=[True, True, True], rotate=[bool(rotate)] * 3)
     return p
@@ -217,14 +218,17 @@ def cdo(d: dict) -> list:
                 raise ForgeError("PHYS_UNPARSED", f"{e.get('ObjectName')} did not parse with the mappings (raw export)",
                                  "check the usmap matches the game build (mrforge sync)")
             return data
-    raise ForgeError("NOT_AN_ANIM_BLUEPRINT", "no class default object in this JSON")
+    raise ForgeError("NOT_AN_ANIM_BLUEPRINT", "no class default object in this JSON",
+                     "only Post_<skin>_Physics / Post_<skin>_Lobby_Physics are physics assets: mrforge extract --physics")
 
 
 def child(node: dict, name: str) -> dict:
     for q in node.get("Value") or []:
         if isinstance(q, dict) and q.get("Name") == name:
             return q
-    raise ForgeError("PHYS_FIELD_MISSING", f"{node.get('Name')} has no field {name!r}")
+    raise ForgeError("PHYS_FIELD_MISSING", f"{node.get('Name')} has no field {name!r}",
+                     "the extracted JSON does not have the layout the forge expects: mrforge sync, then mrforge extract "
+                     "--physics again; if it repeats, report the asset name")
 
 
 def _walk(v, fn):
@@ -409,7 +413,15 @@ def parse_params(pairs: list[str] | None, preset: str | None) -> dict:
         k = k.strip()
         if k not in PARAMS:
             raise UsageError(f"unknown physics parameter {k!r}", f"one of: {', '.join(sorted(PARAMS))}")
-        out[k] = v.strip().lower() in ("1", "true", "yes", "on") if k in BOOL_PARAMS else float(v)
+        if k in BOOL_PARAMS:
+            out[k] = v.strip().lower() in ("1", "true", "yes", "on")
+            continue
+        try:
+            out[k] = float(v)
+        except ValueError:
+            out[k] = math.nan
+        if not math.isfinite(out[k]):
+            raise UsageError(f"{pr!r}: {k} needs a finite number", f"e.g. --param {k}=0.2")
     return out
 
 
@@ -436,7 +448,9 @@ def apply_ops(d: dict, ops: list[dict]) -> list[dict]:
                 set_param(ch, op["param"], op["value"])
             done.append({"set": op["param"], "value": op["value"], "chains": [f"{n}[{c}]" for n, c, _ in hits]})
         else:
-            raise ForgeError("PHYS_BAD_OP", f"unknown op {op.get('op')}")
+            raise ForgeError("PHYS_BAD_OP", f"unknown op {op.get('op')}",
+                             "work/phys_ops.json was edited by hand or by a newer forge: mrforge phys reset <asset> and "
+                             "redo the edit (ops: add_chain, set, springs)")
     return done
 
 

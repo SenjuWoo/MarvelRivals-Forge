@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68", "wheel"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,9 +8,14 @@ dynamic = ["version"]
 description = "Agent-facing toolkit for making Marvel Rivals skin mods: extract, edit, build, validate, package, deploy"
 readme = "README.md"
 requires-python = ">=3.10"
-license = {text = "MIT"}
+license = "MIT"
+license-files = ["LICENSE", "THIRD-PARTY.md"]
 authors = [{name = "MarvelRivals-Forge contributors"}]
 dependencies = ["Pillow>=10"]
+
+[project.urls]
+Repository = "https://github.com/SenjuWoo/MarvelRivals-Forge"
+Changelog = "https://github.com/SenjuWoo/MarvelRivals-Forge/blob/main/CHANGELOG.md"
 
 [project.scripts]
 mrforge = "mrforge.cli:main"
@@ -22,4 +27,4 @@ version = {attr = "mrforge.__version__"}
 where = ["src"]
 
 [tool.setuptools.package-data]
-mrforge = ["knowledge/*", "blender/*"]
+mrforge = ["tools.lock.json", "knowledge/*", "blender/*", "unreal/**/*"]

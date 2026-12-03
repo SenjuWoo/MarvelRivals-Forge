@@ -116,8 +116,13 @@ _REDACT: list[str] = []
 
 def add_redaction(secret: str) -> None:
     """Register a secret that must never reach output or logs."""
-    if secret and secret not in _REDACT:
-        _REDACT.append(secret)
+    # Both spellings: tools take the key without its 0x prefix, the depot stores it with one.
+    if not secret:
+        return
+    bare = secret.removeprefix("0x").removeprefix("0X")
+    for s in (secret, bare if len(bare) >= 16 else ""):  # a short bare form would blank ordinary words
+        if s and s not in _REDACT:
+            _REDACT.append(s)
 
 
 def redact(text: str) -> str:
@@ -140,7 +145,11 @@ def run(argv: list, cwd=None, timeout: float | None = 1800, env: dict | None = N
     except FileNotFoundError as e:
         raise EnvError("TOOL_NOT_RUNNABLE", f"cannot start {argv[0]}: {e}", "run: mrforge setup") from e
     except subprocess.TimeoutExpired as e:
-        raise ForgeError("TOOL_TIMEOUT", f"{Path(argv[0]).name} did not finish in {timeout}s",
+        # The partial output says where the tool hung (stdout/stderr are bytes here, or None when it printed nothing).
+        tails = [f"{name}: {redact(s.decode('utf-8', errors='replace')).strip()[-300:]}"
+                 for name, s in (("stderr", e.stderr), ("stdout", e.stdout)) if s and s.strip()]
+        raise ForgeError("TOOL_TIMEOUT", f"{Path(argv[0]).name} did not finish in {timeout}s"
+                         + (f"; last output: {' | '.join(tails)}" if tails else "; it printed nothing"),
                          "retry; if it repeats, run the same step with fewer files") from e
     out = p.stdout.decode("utf-8", errors="replace")
     err = p.stderr.decode("utf-8", errors="replace")
@@ -148,7 +157,10 @@ def run(argv: list, cwd=None, timeout: float | None = 1800, env: dict | None = N
            "argv": [redact(a) for a in argv]}
     try:
         from .home import log_line
-        log_line("proc", {"argv": res["argv"], "rc": p.returncode, "seconds": res["seconds"]})
+        rec = {"argv": res["argv"], "rc": p.returncode, "seconds": res["seconds"]}
+        if p.returncode != 0:
+            rec["tail"] = redact(out + err).strip()[-600:]  # redact before cutting: a cut key would not match
+        log_line("proc", rec)
     except Exception:  # logging must never break a build
         pass
     return res

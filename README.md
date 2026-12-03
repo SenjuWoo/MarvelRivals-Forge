@@ -21,7 +21,7 @@ Wwise; mesh edits and lobby jiggle run Blender and Unreal Engine 5.3.2 headless.
 ## What you get
 
 - **One CLI, JSON everywhere.** `mrforge <command>` prints one JSON object with `ok`, `data`, `errors` (each with a fix), `warnings` and `gaps`, and exits 0 ok, 1 failure, 2 usage, 3 environment. Add `--pretty` for indented output.
-- **Pinned tools.** retoc-rivals-cli, UAssetTool, fmodel-mcp, the UEFormat Blender importer and the other helpers are fetched by `mrforge setup` from their GitHub releases and checked against SHA-256 hashes in `tools.lock.json`.
+- **Pinned tools.** retoc-rivals-cli, UAssetTool, fmodel-mcp, the UEFormat Blender importer and the other helpers are fetched by `mrforge setup` from their GitHub releases and checked against SHA-256 hashes in `src/mrforge/tools.lock.json`.
 - **Facts from your install.** Game build, loader, installed mods and every vanilla package path are read from the game itself; the mapping file must match your exact game build.
 - **Edits as recorded ops.** Hue, tint, levels, overlay, replace (with masks), material parameters and physics chains are replayed from vanilla on every build, so edits never stack or drift.
 - **Physics without the editor.** Add KawaiiPhysics chains (chest/butt jiggle) or tune hair and cloth in the skin's own post-process AnimBlueprint; the vanilla anim graph stays untouched. Lobby (hero select) jiggle is built headless in Unreal 5.3.2.
@@ -164,9 +164,12 @@ containers. See [SECURITY.md](SECURITY.md).
 
 ## Tested
 
-`python tests/run_tests.py` runs the offline suite with shims for both packing tools and synthetic game fixtures;
-CI runs it on Windows and Linux for Python 3.10 and 3.13, fetches the pinned tools from their releases and checks
-their versions, installs twice (the second run must converge) and uninstalls, and builds the release archive twice to prove it is deterministic.
+`python tools/verify.py` is the gate: the offline suite (shims for both packing tools, synthetic game fixtures), the
+CLI contract (one JSON object, empty stderr, documented exit codes), the wheel contents and the release archive built
+twice with identical bytes. It ends with a `failures` list; `--quick` runs the first two in about 15 seconds. CI runs
+the gate on Windows and Linux for Python 3.10 and 3.14, installs the package plainly and fetches the pinned tools
+from their releases, checks their versions, and runs the installer twice (the second run must converge) and the
+uninstaller.
 The live smoke runs (`mrforge selftest ...`) need the game and run locally.
 
 ## License

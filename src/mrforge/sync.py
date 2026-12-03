@@ -108,9 +108,13 @@ def sync(changelist: int, fetch=None, offline: bool = False, allow_nearest: bool
     idx = cache_index()
     if not path.is_file() or idx.get(chosen["name"], {}).get("sha256") != sha256_file(path):
         data = fetch(chosen["download_url"])
-        if len(data) < 1024:
-            raise ForgeError("USMAP_DOWNLOAD_BAD", f"{chosen['name']} downloaded as {len(data)} bytes", "retry later")
-        path.write_bytes(data)
+        want = chosen.get("size")
+        if len(data) < 1024 or (want and len(data) != want):
+            raise ForgeError("USMAP_DOWNLOAD_BAD", f"{chosen['name']} downloaded as {len(data)} bytes"
+                             + (f", the depot lists {want}" if want else ""), "retry: mrforge sync")
+        tmp = path.with_name(path.name + ".tmp")
+        tmp.write_bytes(data)
+        tmp.replace(path)
         idx[chosen["name"]] = {"build": chosen["build"], "season": chosen["season"], "sha256": sha256_bytes(data)}
         save_json(d / "index.json", idx)
     key_state = "unchanged"

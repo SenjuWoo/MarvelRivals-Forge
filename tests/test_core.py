@@ -303,9 +303,9 @@ class Tools(ForgeCase):
 class Sync(ForgeCase):
     with_game = False
 
-    def _fetch(self, builds, key="0xSECRETKEY0123456789"):
+    def _fetch(self, builds, key="0xSECRETKEY0123456789", size=2048):
         listing = json.dumps([{"name": f"5.3.2-{b}+++depot_marvel+S11.0_release-Marvel.usmap",
-                               "download_url": f"https://x/{b}", "size": 2000} for b in builds]).encode()
+                               "download_url": f"https://x/{b}", "size": size} for b in builds]).encode()
 
         def fetch(url):
             if url.endswith("/usmap"):
@@ -331,6 +331,13 @@ class Sync(ForgeCase):
         r = sync(CL, fetch=self._fetch([CL - 5]), allow_nearest=True)
         self.assertFalse(r["exact"])
 
+    def test_truncated_download_refused(self):
+        from mrforge.sync import sync, usmap_for
+        with self.assertRaises(ForgeError) as cm:
+            sync(CL, fetch=self._fetch([CL], size=4096))
+        self.assertEqual(cm.exception.code, "USMAP_DOWNLOAD_BAD")
+        self.assertIsNone(usmap_for(CL))
+
     def test_offline_uses_cache(self):
         from mrforge.sync import sync
         sync(CL, fetch=self._fetch([CL]))
@@ -338,6 +345,19 @@ class Sync(ForgeCase):
         self.assertEqual(r["source"], "cache")
         with self.assertRaises(ForgeError):
             sync(CL + 1, offline=True)
+
+    def test_bare_key_redacted_in_log_and_tails(self):
+        """Tools take the key without 0x: that spelling must not reach the log, even when a tail cut splits it."""
+        import sys
+        from mrforge.home import home
+        from mrforge.util import add_redaction, redact, run
+        bare = "c0ffee" * 10 + "abcd"
+        add_redaction("0x" + bare)
+        self.assertNotIn(bare, redact(f"--aes {bare}"))
+        run([sys.executable, "-c", f"import sys; print('x' * 590 + '{bare}'); sys.exit(3)", "--aes", bare])
+        log = (home() / "logs" / "mrforge.log").read_text(encoding="utf-8")
+        self.assertNotIn(bare, log)
+        self.assertNotIn(bare[-20:], log)
 
     def test_key_never_printed(self):
         import mrforge.sync as S

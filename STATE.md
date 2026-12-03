@@ -1,8 +1,9 @@
 # STATE
 
-Version: 1.4.0 (springs --new-lobby, per-rig regions, LOD-only and null slots, plan body words; 1.3.2: installer guard)
-Updated: 2026-12-02
-Last known-good release: v1.4.0 (see the v1.4.0 tag; CI green on the tagged commit); previous v1.3.2
+Version: 1.5.0 (audit release: doctor truth, plain installs, one gate, 24 reviewed defects; 1.4.0: springs --new-lobby)
+Updated: 2026-12-03
+Last known-good release: v1.5.0 (tag; CI green on the tagged commit); previous v1.4.0
+Game build verified: 1.1.4159728 (mapping + index synced 2026-12-03)
 
 ## Goal
 
@@ -62,26 +63,40 @@ pinned tools, facts from the installed game, build -> validate -> package -> dep
   body-shape words; knowledge gains the field sculpt/jiggle techniques. Live: a copy of that project builds with plain
   `mrforge build` (no wrapper; 4 packages, lobby mesh -> new lobby blueprint) and validate passes. Tests 116.
 
+- v1.5.0 (U01-U17, PLAN.md): whole-project audit on game build 4159728. doctor fails on any failed check; plain
+  `pip`/`uv` installs carry the tool pins (`src/mrforge/tools.lock.json`) and the Unreal plugin; gate
+  `tools/verify.py` (failures list, `--quick`, `--live`); log carries error causes; 24 reviewed defects fixed in tex,
+  sound, mesh, physics and the Blender/Unreal scripts; mods scan and inflate faster. Test mod rebased to 4159728,
+  rebuilt, validate all pass. Evidence: PLAN.md v1.5.0 table, VALIDATION.md.
+
 ## Not done / not verified
 
-- In game: butt/thigh springs and the in-match chains not yet looked at; the 4117081 rebuild of the test mod not
-  looked at yet.
+- In game: nothing built on 4159728 has been looked at (test mod rebuilt, not redeployed); butt/thigh springs and
+  the in-match chains were never looked at.
+- The Unreal-side script changes of 1.5.0 (fatal skeleton rename, MRFORGE_JSON on exceptions) are exercised by
+  `mrforge selftest mesh --lobby` only on the success path; their failure paths were not provoked.
+- Wwise metadata-FX stride (6 bytes) in the bank parent parser is unverified: no sample bank had metadata FX.
+- Skin names: the upstream table stops at 447 of the 833 skin folders in the build; newer skins show their id only.
 - Cooked meshes have LOD0 only (vanilla 4); LOD import/generation not built.
 - Animation route (per-skin lobby/MVP animations through UE 5.3.2 import + cook) not built.
-- T29 bundle part (companion registry + ai-tooling-stack row) lives in the bundle repository.
+- `Install.ps1` refuses to run from a shell started by a packaged desktop app (decision D33); it does not yet
+  create the real AppData folder through an outside process as the forge standard describes.
+- `artifacts/` holds old snapshot zips (v0.1.0-v1.3.1, 8.7 MB); pruning waits for the owner.
 
 ## NEXT ACTION
 
-None required. Optional: owner look at butt/thigh jiggle and in-match chains; an animation route if wanted.
+None required. After the next game patch: `mrforge doctor` (fails with DOCTOR_USMAP), `mrforge sync`, `mrforge index`,
+`mrforge rebase` in each project, `python tools/verify.py --live`. Optional: owner look at the rebuilt test mod.
 
 ## Build / run
 
-- Tests: `python tests/run_tests.py`
+- Gate: `python tools/verify.py --quick` (iterating), `python tools/verify.py` (release), `--live` (installed game)
+- Tests alone: `python tests/run_tests.py`
 - From the checkout: `mrforge.cmd <command>`; installed: `mrforge <command>` (Install.ps1)
 - Release archive: `python tools/build_release.py` -> `artifacts/`
 - Live smoke: `mrforge selftest texture`, `mrforge selftest physics`, `mrforge selftest mesh --lobby`
 - Remove the test mod from the game: `mrforge undeploy forge-v1-test`
-- Log: `.mrforge/logs/` (one JSON line per CLI call)
+- Log: `.mrforge/logs/mrforge.log` (one JSON line per CLI call with its errors, and per tool run)
 
 ## How to resume
 
@@ -106,3 +121,4 @@ None required. Optional: owner look at butt/thigh jiggle and in-match chains; an
 - 2026-12-01 field report: tool copies moved to .mrforge\tools only -> v1.3.1 (setup self-copy fix, guidance).
 - 2026-12-01 MSIX redirect repair: real AppData install, redirected copy retired, installer guard -> v1.3.2.
 - 2026-12-02 Mantis mod handoff (5 field reports) -> v1.4.0 (new lobby blueprint, rig regions, slot fixes).
+- 2026-12-03 game patched to 1.1.4159728; whole-project audit and upgrade -> v1.5.0.

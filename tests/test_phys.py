@@ -86,6 +86,11 @@ class PhysJson(ForgeCase):
         for bad in (["Wobble=1"], ["Damping"]):
             with self.assertRaises(UsageError):
                 PH.parse_params(bad, None)
+        for bad in (["Damping=abc"], ["Damping=nan"], ["Stiffness=inf"]):
+            with self.assertRaises(UsageError) as cm:
+                PH.parse_params(bad, None)
+            self.assertIn("--param", cm.exception.fix)
+        self.assertEqual(PH.parse_params(["Damping=-0.5"], None)["Damping"], -0.5, "sign is not range-checked here")
         with self.assertRaises(UsageError):
             PH.parse_params(None, "squishy")
 
@@ -246,6 +251,9 @@ class Springs(ForgeCase):
             PH.spring_params("wobbly")
         with self.assertRaises(UsageError):
             PH.spring_params(None, stiffness=0)
+        for bad in (float("nan"), float("inf")):
+            with self.assertRaises(UsageError):
+                PH.spring_params(None, damping=bad)
 
     def test_compiler_pick_prefers_ue53_tested_toolsets(self):
         from mrforge.uepost import pick_compiler

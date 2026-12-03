@@ -1,5 +1,51 @@
 # Changelog
 
+## 1.5.0 - 2026-12-03
+
+Whole-project audit: untrue results, install paths, speed, and one gate. Checked live on game build 1.1.4159728.
+
+- Fixed: `mrforge doctor` answered `ok: true`, exit 0 while the installed game build had no mapping and the texture,
+  material and physics routes were unavailable. Every failed check, in any section, now fails doctor and is listed
+  in `errors[]` with its section and fix (`DOCTOR_USMAP` -> `mrforge sync`).
+- Fixed: a plain install (`pip install .`, `uv tool install`) had no tool pins and no Unreal plugin, so `setup`, the
+  mesh route and lobby springs could not work. The pins moved to `src/mrforge/tools.lock.json`, the package carries
+  everything under `unreal/`, and outside a checkout the forge keeps its tools, caches and projects in
+  `~/MarvelRivalsForge` (a checkout still uses its own `.mrforge/` and `projects/`; `MRFORGE_ROOT` overrides).
+- Fixed: `mrforge sync` kept a truncated mapping download. The size is checked against the depot listing and the
+  file is written atomically.
+- Fixed (textures): a texture op that fails (`tex levels --black 200 --white 100`, an unreadable `--image`) is no
+  longer saved first, which broke every later `tex` call and `build` until `tex reset`. `tex sheet <unknown name>`
+  and an unreadable image are named errors; a mask applies when a `replace --keep-size` edit changes the size.
+- Fixed (sounds): `rebase` dropped the replacement of an event that has no name in the bank; an event that plays
+  one container of a group no longer lists its siblings' media (8 of 2542 events in ten sampled game banks, none in
+  the forge's test mod); audio cut at 30 s says so; a malformed bank is BANK_UNREADABLE; a mod pak that cannot be
+  listed makes the bank conflict check `skip` and names the pak instead of passing.
+- Fixed (meshes): `mesh inflate` checks every bone and file first and replaces the .blend files only when all of them
+  succeeded; an inflate that moves no vertex fails with INFLATE_NO_WEIGHTS instead of being logged for replay;
+  `mesh blend --force` forgets that mesh's logged edits; `mesh export` fails when no model came out and always
+  removes its temporary folder; a failed Blender run reports the Python error line, the exit code and stderr; a
+  tool that times out reports its last output.
+- Fixed (cook): tool failures while reading the vanilla mesh surface as MESH_REFS_TOOL_FAILED with the tool's output;
+  a crash on both meshes no longer passes the vanilla comparison; a cook without its `.uexp` fails
+  (UE_COOK_INCOMPLETE); a failed skeleton rename is fatal; a Python error inside Unreal is reported as itself.
+- Fixed (physics): `--param Damping=abc`, NaN and infinity are usage errors with an example.
+- Every error in the mesh, physics, sound, texture and material modules carries a `fix`.
+- Fixed: the game's AES key reached the forge log in tool command lines (tools take it without the `0x` prefix, only
+  the prefixed spelling was redacted). Both spellings are redacted, before any output is cut for a message.
+- The log explains failures: each CLI line carries its error codes and messages (and the trace of an internal
+  error), and a tool run that failed keeps the tool's last output.
+- Usage errors show the call's usage line, and a mistyped command, action or option value names the closest one
+  (`mrforge phyz` -> `did you mean: mrforge phys`; `--mesh gam` -> `did you mean: --mesh game`).
+- New gate `python tools/verify.py`: test modules in parallel, the CLI contract (one JSON object, empty stderr, exit
+  codes, every error with a fix), wheel contents, the release archive built twice with identical bytes; `--quick`
+  for iterating, `--live` for doctor and the selftests against the installed game. One JSON report ending in
+  `failures[]` (check, file, cause). CI runs it on Python 3.10 and 3.14 and installs the package plainly.
+- Faster: a fresh `mods list` / doctor scan inspects containers in parallel (261 containers: 19.7 s -> 4.6 s);
+  `mesh inflate` on a 96k-vertex mesh with 39 shape keys 19.6 s -> 1.9 s (same result within 1e-6); the forge home
+  is created once per process (offline suite 37 s -> 25 s, about 12 s through the gate).
+- Removed dead code (`mods.scan(exclude_prefix)`, `project.env_project`); `pyproject.toml` uses the SPDX license
+  field; `uabs-companion.json` registers the forge with the starter bundle.
+
 ## 1.4.0 - 2026-12-02
 
 Field results from a mesh + physics mod on a second rig (Mantis 1020800), folded into the forge.

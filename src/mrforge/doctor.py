@@ -29,7 +29,7 @@ def payload_checks() -> list[dict]:
         lk = T.lock()
         out.append(_c("tools_lock", "ok", f"{len(lk['tools'])} pinned tools"))
     except (OSError, ValueError) as e:
-        out.append(_c("tools_lock", "fail", str(e), "restore tools.lock.json from the repository"))
+        out.append(_c("tools_lock", "fail", str(e), "reinstall the forge (src/mrforge/tools.lock.json is missing or unreadable)"))
     return out
 
 
@@ -185,7 +185,7 @@ def run_doctor(game_arg=None) -> tuple[dict, bool]:
     sections["game"], info = game_checks(game_arg, flagged_scan=bool(tool_state.get("retoc-rivals-cli")))
     sections["data"], data_state = data_checks(info) if info else ([], {})
     routes = route_checks(tool_state, data_state)
-    hard_fail = any(c["status"] == "fail" for s in ("payload", "toolchain", "game") for c in sections[s])
+    hard_fail = any(c["status"] == "fail" for s in sections.values() for c in s)
     summary = {s: {k: sum(1 for c in v if c["status"] == k) for k in ("ok", "warn", "fail", "skip")}
                for s, v in sections.items()}
     return {"summary": summary, "sections": sections, "routes": routes,

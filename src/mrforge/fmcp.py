@@ -76,7 +76,8 @@ class McpClient:
             if msg.get("id") != rid:
                 continue  # notifications / logs
             if "error" in msg:
-                raise ForgeError("MCP_ERROR", f"{method}: {redact(json.dumps(msg['error'])[:400])}")
+                raise ForgeError("MCP_ERROR", f"{method}: {redact(json.dumps(msg['error'])[:400])}",
+                                 "mrforge doctor (fmodel-mcp must be the pinned version: mrforge setup); then retry")
             return msg.get("result", {})
 
     def notify(self, method: str, params: dict | None = None) -> None:
@@ -92,7 +93,8 @@ class McpClient:
         r = self.request("tools/call", {"name": tool, "arguments": args}, timeout)
         if r.get("isError"):
             text = " ".join(c.get("text", "") for c in r.get("content", []) if isinstance(c, dict))
-            raise ForgeError("MCP_TOOL_ERROR", f"{tool}: {redact(text)[:500]}")
+            raise ForgeError("MCP_TOOL_ERROR", f"{tool}: {redact(text)[:500]}",
+                             "mrforge sync (mapping and AES key for this game build), then mrforge doctor; retry")
         sc = r.get("structuredContent")
         if sc is None:
             text = "".join(c.get("text", "") for c in r.get("content", []) if isinstance(c, dict))
@@ -127,7 +129,8 @@ def wait_job(c: McpClient, session: str, job: str, limit: float = 900) -> dict:
         if st.get("state") in TERMINAL:
             return st
         time.sleep(1.0)
-    raise ForgeError("EXPORT_TIMEOUT", f"export job {job} still running after {limit}s")
+    raise ForgeError("EXPORT_TIMEOUT", f"export job {job} still running after {limit}s",
+                     "retry; if it repeats, close other programs reading the game files and run mrforge doctor")
 
 
 def write_config(path: Path, input_roots: list[Path], output_root: Path, oodle: Path | None) -> Path:

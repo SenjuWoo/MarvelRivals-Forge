@@ -28,7 +28,9 @@ def _export(d: dict) -> dict:
     for e in d.get("Exports", []):
         if any(p.get("Name") in ARRAYS for p in e.get("Data", []) or []):
             return e
-    raise ForgeError("NOT_A_MATERIAL_INSTANCE", "no parameter arrays in this JSON")
+    raise ForgeError("NOT_A_MATERIAL_INSTANCE", "no parameter arrays in this JSON",
+                     "name a material instance (MI_*): mrforge mat list; if it is one, mrforge sync and mrforge extract "
+                     "--materials again")
 
 
 def _import_path(d: dict, idx) -> str | None:
@@ -137,7 +139,8 @@ def set_param(d: dict, name: str, value) -> dict:
                 for k, v in zip(("R", "G", "B", "A"), value):
                     c[k] = float(v)
             else:
-                raise UsageError("texture parameters cannot be set in v0.1")
+                raise UsageError("texture parameters cannot be set with mat set",
+                                 "edit the texture itself: mrforge tex replace <texture> <png>; scalar and vector parameters: mrforge mat list")
             return {"name": name, "type": kind, "value": value}
     raise ForgeError("PARAM_NOT_FOUND", f"parameter {name!r} is not set on this material instance",
                      "mrforge mat list <material> shows the parameters it overrides; parameters only on the parent cannot be added in v0.1")

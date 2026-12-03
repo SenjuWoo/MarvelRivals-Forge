@@ -9,23 +9,31 @@ from pathlib import Path
 from .util import load_json, save_json
 
 SUBDIRS = ("tools", "cache/usmap", "cache/index", "cache/vanilla", "logs", "receipts")
+_MADE: set[str] = set()
 DEFAULT_CONFIG = {"game": None, "projects_root": None, "deploy_prefix": "ZZZ"}
 
 
 def forge_root() -> Path:
-    """Repository root (src/mrforge -> src -> root). MRFORGE_ROOT overrides for unusual installs."""
+    """Where the forge keeps its state: `.mrforge/` (tools, caches, receipts, logs) and `projects/`.
+
+    MRFORGE_ROOT wins. A checkout (or editable install) uses the repository root. A plain `pip install` / `uv tool
+    install` has no repository around the package, so state goes to ~/MarvelRivalsForge: the user's home folder is
+    not redirected for shells started by packaged desktop apps, unlike %LOCALAPPDATA%.
+    """
     env = os.environ.get("MRFORGE_ROOT")
     if env:
         return Path(env)
-    return Path(__file__).resolve().parents[2]
+    repo = Path(__file__).resolve().parents[2]
+    return repo if (repo / "pyproject.toml").is_file() else Path.home() / "MarvelRivalsForge"
 
 
 def home(create: bool = True) -> Path:
     env = os.environ.get("MRFORGE_HOME")
     h = Path(env) if env else forge_root() / ".mrforge"
-    if create:
+    if create and str(h) not in _MADE:
         for s in SUBDIRS:
             (h / s).mkdir(parents=True, exist_ok=True)
+        _MADE.add(str(h))
     return h
 
 
