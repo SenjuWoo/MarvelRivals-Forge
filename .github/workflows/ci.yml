@@ -41,7 +41,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.14'
-      - name: Install (plain, not editable: the package alone must carry the tool pins)
+      - name: Plain install (not editable, so the package alone must carry the tool pins)
         run: python -m pip install .
       - name: Fetch pinned tools from their releases (hash-checked)
         shell: bash
