@@ -1,7 +1,7 @@
 # STATE
 
 Version: 1.6.0 (field lessons from a body mod: quality knowledge, seam test, posed previews, donor export, phys limits, mat --add; 1.5.0 audit release: doctor truth, plain installs, one gate, 24 reviewed defects; 1.4.0: springs --new-lobby)
-Updated: 2026-12-03
+Updated: 2026-12-04
 Last known-good release: v1.6.0 (tag; CI green on the tagged commit); previous v1.5.1
 Game build verified: 1.1.4159728 (mapping + index synced 2026-12-03)
 
@@ -125,3 +125,4 @@ None required. After the next game patch: `mrforge doctor` (fails with DOCTOR_US
 - 2026-12-03 v1.5.0 released (tag on ca2e693, CI + CodeQL green, asset hashes verified).
 - 2026-12-03 independent check of v1.5.0 failed on two points (errors without a fix, late redaction) -> v1.5.1 released (tag on ff2c1b1, CI + CodeQL green, asset hashes verified, live rerun pass).
 - 2026-12-03 U16: old release snapshots pruned (kept 1.5.1 + 1.5.0).
+- 2026-12-04 nine field lessons from a body/outfit/jiggle mod on 1032304 (two rejected versions, third accepted) folded in -> v1.6.0; knowledge doc `quality`.
