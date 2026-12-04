@@ -1,10 +1,10 @@
 ---
 name: marvelrivals-forge
 description: Make, check, package and deploy Marvel Rivals skin mods (recolors, retextures, logos, skin tone, material tints and glow, body-shape and outfit mesh edits, jiggle/hair/cloth physics, custom weapon/ability/hero-select sounds) with the mrforge CLI. Use for any Marvel Rivals mod, .pak/.utoc/.ucas, ~mods, skin id, texture, material, mesh, physics or sound edit request.
-version: 1.5.1
+version: 1.6.0
 ---
 
-# MarvelRivals-Forge (mrforge 1.5.1)
+# MarvelRivals-Forge (mrforge 1.6.0)
 
 Every command prints JSON `{ok, data, errors[{code,message,fix}], warnings, gaps}`; exit 0/1/2 (usage)/3
 (environment). Follow `errors[].fix`. If `mrforge` is not on PATH, run `mrforge.cmd` from the forge folder.
@@ -27,12 +27,14 @@ Every command prints JSON `{ok, data, errors[{code,message,fix}], warnings, gaps
    meshes: `mrforge mesh export --lobby` then `mrforge mesh blend`.
 5. Edit:
    - textures: `mrforge tex hue|tint|levels|overlay|replace <texture> ... [--mask m.png]` (never colour-edit `_N`)
-   - materials: `mrforge mat set <MI> <Param> <value>`
+   - materials: `mrforge mat set <MI> <Param> <value>` (`--add` for a parameter the instance does not override yet;
+     `mrforge mat list` shows what can be added)
    - physics: `mrforge phys list`, `mrforge phys add-chain --region chest|butt|thighs` (or `--root <bone>`, repeatable) `--preset jiggle|bouncy|firm`,
      `mrforge phys set <Param> <value> --bone "<glob>"`
    - meshes: edit `work/mesh/*.blend` in Blender, or `mrforge mesh inflate --region chest|butt|thighs --factor 1.2` (or `--bone <bone>`; 0.9 = smaller)
 6. Look before building: `mrforge tex sheet` -> `build/preview/sheet.png`; `mrforge mesh preview` ->
-   `build/preview/<mesh>.png`; `mrforge mesh check` must pass.
+   `build/preview/<mesh>.png`; `mrforge mesh check` must pass (bones, slots, and seams that tear under jiggle;
+   `mrforge build` runs it before the cook).
 7. `mrforge build` (one container for every edit; cooks only edited meshes), `mrforge validate` (all
    static/build/package rules pass: V-TEX, V-MAT, V-PHYS, V-MESH as applicable), `mrforge package`.
 8. Only if the user wants it in game: `mrforge deploy`; after they look: `mrforge check-load --confirm "<note>"`.
@@ -55,6 +57,21 @@ Every command prints JSON `{ok, data, errors[{code,message,fix}], warnings, gaps
   `mesh export --lobby` + `mesh blend`; adds/allow are written for you).
 - No belly bone on these rigs; butt/groin jiggle on a rig without such bones needs added soft weights on a helper
   bone (`mrforge knowledge physics-route`). The build refuses spring bones the skeleton lacks or that move no skin.
+
+## Quality bar for body / outfit mods (read `mrforge knowledge quality` before the first sculpt)
+A mod that passes `validate` can still be rejected in game. What the accepted ones do:
+- Anatomy (nipples, areolae, vulva, anus) is geometry, never paint: transplant a modeled body with
+  `mrforge mesh export --from-mod <installed mod folder>` (-> `work/example/<container>/*.blend` + textures) and join
+  its skin slot; do not sculpt skin out of cloth faces.
+- New tops and necklines are generated tubes over the body, not cut-up vanilla cloth; tight cloth copies the weights
+  of the skin under it. `mrforge mesh check` fails on coincident vertices with different jiggle-bone weights.
+- Thicker body: one warp over every slot, clearance growing toward the hem, and in matches
+  `mrforge phys limits --region thighs --scale 1.3` (cloth colliders). `mrforge phys list` shows which asset has
+  chains: a hero-select asset with 0 chains animates its skirt, only the mesh helps there.
+- Jiggle on chest and butt, chains (match) and springs (hero select); `--region butt` resolves on both rig types.
+- Look posed, not at rest: `mrforge mesh preview --pose 35 --jiggle 15 --focus chest --res 800` (also `crotch`,
+  `hem`, `face`), read the contact sheet, compare with the reference per item of the brief.
+- Keep pristine blends and rebuild by script, so an owner correction is a number changed and a rerun.
 
 ## Sounds (no Wwise)
 `mrforge extract --sounds`, `mrforge sound list "*left*"` (left/right = primary/secondary fire, e/q/shift/f =

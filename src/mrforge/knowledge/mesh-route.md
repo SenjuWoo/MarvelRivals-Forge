@@ -11,8 +11,10 @@ mrforge mesh export --lobby            # vanilla .uemodel + materials + PNG (lob
 mrforge mesh blend                     # work/mesh/SK_<hero>_<skin>.blend (+ _Lobby.blend)
 # edit the .blend files in Blender: sculpt/move vertices, keep bones, weights and material slots
 mrforge mesh inflate --region chest --factor 1.2   # optional scripted edit (chest|butt|thighs, or --bone <b>)
-mrforge mesh preview                   # build/preview/<mesh>.png: vanilla | edited, front and side: look at it
-mrforge mesh check                     # bones, hierarchy, slot names/order, vertex groups vs vanilla
+mrforge mesh export --from-mod <mod folder>        # optional donor: another mod's meshes/textures into work/example
+mrforge mesh preview                   # build/preview/<mesh>.png: vanilla | edited, front and side, textured: look at it
+mrforge mesh preview --pose 35 --jiggle 15 --focus chest --res 800  # posed, jiggled close-up
+mrforge mesh check                     # bones, hierarchy, slot names/order, vertex groups vs vanilla; seam test
 mrforge build                          # cooks edited meshes (Unreal 5.3.2) + any texture/material/physics edits
 mrforge validate && mrforge package
 ```
@@ -78,5 +80,28 @@ Sculpting beyond `mesh inflate` (field-proven on 1020800 "Perky Mantis", 2026-12
 - Shape keys: give the basis and every key layer the same offset (morph deltas unchanged).
 - Rebuild from pristine blends by script every run (no compounding across reruns and rebases), and look at textured
   renders of close-ups and a posed test (thighs +/-30-40 deg): the A-pose `mesh preview` misses such defects.
+
+Donor meshes (`mesh export --from-mod <folder or .utoc/.pak>`): each container of the mod is mounted alone over
+the vanilla view, its packages for the project's hero (any skin; other heroes are skipped) are exported into
+`work/example/<container>/`: meshes as `.uemodel` + `.blend`, textures as PNG, material instances as parameter JSON,
+`Post_*_Physics` as FModel JSON. Encrypted containers, legacy `.pak` files (no package list) and packages that export
+nothing are listed under `unreadable`. Nothing there is vanilla: `work/mesh` and `export.json` are not touched.
+
+Seam test (`mesh check`, edited blends only): vertices within 0.05 mm are one point; a point whose vertices differ in
+weight by more than 0.02 on a soft-tissue/jiggle bone fails (MESH_SEAM), more than 0.1 on another bone warns. Soft
+bones: the physics region table resolved on the rig (chest, butt, thighs), `L/R_Leg_Fix_05_Jnt` for butt on the
+breast-joint rig, every bone the project's `add-chain`/`springs` ops drive, and their children. Lone open edges of
+skin slots (`Body`/`Skin` in the name) beyond vanilla's count warn. Each finding is compared with the vanilla import
+(recorded by `mesh blend` in `<mesh>.vanilla-seams.json`) by slot pair and weight sets, so vanilla's own seams and
+moved vertices do not count. Measured on 1032304: vanilla 0 jiggle-bone seams, a torn chest edit 12, its accepted
+rebuild 0.
+
+Preview options: `--pose <deg>` swings `thigh_l`/`thigh_r` opposite ways about their local Z, `--jiggle <deg>` rotates
+the soft-tissue roots (as above), both through the armature (corrective shape keys are not driven). `--focus
+chest|crotch|hem|face|<bone>` or `--center x,y,z --size m`, `--views front,back,side,below,q34,backlow,...`, `--res`,
+`--only`/`--hide <slot>`, `--tex Slot=png`. Diffuse textures come from the slot material's diffuse parameter: the
+project's `work/textures` copy on the edited side, the exported vanilla PNG otherwise (`--flat` for flat colours).
+Non-default calls write `build/preview/<mesh>.<label>.png`; single views stay in `build/preview/views/`. No .blend is
+saved.
 
 Physics (jiggle/cloth): see `mrforge knowledge physics-route`.

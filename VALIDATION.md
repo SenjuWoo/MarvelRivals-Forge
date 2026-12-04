@@ -3,6 +3,11 @@
 Evidence per tier. `static`, `build`, `package` are proven by the forge; `load` and `gameplay` only by an in-game
 look (`mrforge check-load --confirm`). "live" = run on the build machine against the installed game and tools.
 
+## v1.6.0 - 2026-12-04 (game build 1.1.4159728)
+
+See the PLAN.md v1.6.0 table (W01-W10) for the evidence per task: gate, live selftests, and the lesson scratch
+projects (seam test on vanilla / accepted / torn meshes, posed preview, donor export, material read-back, limits).
+
 ## v1.5.0 / v1.5.1 - 2026-12-03 (audit release, game build 1.1.4159728)
 
 | Check | Result | How |

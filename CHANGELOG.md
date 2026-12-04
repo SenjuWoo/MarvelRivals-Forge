@@ -1,5 +1,33 @@
 # Changelog
 
+## 1.6.0 - 2026-12-04
+
+Nine field lessons from a body + outfit + jiggle mod on 1032304 whose first two versions validated and were rejected
+in game, and whose third was accepted. New knowledge doc: `mrforge knowledge quality`.
+
+- `mrforge mesh check` has a seam test: coincident vertices whose weights on a jiggle bone differ (and vanilla does
+  not have the same pair) fail with MESH_SEAM, because they tear when the bone swings. Other weight seams and new
+  open skin edges warn. `mrforge build` runs the check before the Unreal cook (`--no-mesh-check` overrides).
+- `mrforge mesh preview` is textured and takes `--pose`, `--jiggle`, `--focus chest|crotch|hem|face`,
+  `--center/--size`, `--views`, `--res`, `--only/--hide`, `--tex Slot=png`, `--flat`; it writes one contact sheet
+  plus single views. An unknown `--focus` is a usage error.
+- `mrforge mesh export --from-mod <folder|.utoc|.pak>`: another mod's meshes (.blend), textures, material
+  parameters and physics for this hero (any skin) into `work/example/<container>/` as a donor or reference.
+- New `mrforge phys limits`: lists the collision limits that keep cloth chains off the body, and with
+  `--bone`/`--region thighs|butt|chest --scale` resizes them for a thicker body. Replayed on every build, kept by
+  `rebase`, undone by `phys reset`, checked by V-PHYS.
+- `mrforge phys list` shows chains, springs and node types per asset and says when an asset has no chains (a
+  hero-select skirt that is animated, not simulated); chain and collider edits warn there.
+- `--region butt` resolves on breast-joint rigs without ButtScale bones (`L/R_Leg_Fix_05_Jnt`).
+- `mrforge mat set --add` adds a scalar or colour parameter the instance does not override yet; `mat list` shows
+  what can be added; PARAM_NOT_FOUND names `--add`.
+- Fixed: setting a scalar whose current value is zero (RoughnessPower on a skin material) wrote a material the
+  game tools could not read back, and `validate` crashed on it. The write is correct now, the build reads every
+  changed material back (MAT_READBACK_FAILED), and V-MAT names an unreadable material.
+- Fixed: `tex replace` resized to the extracted PNG, which is smaller than the declared size for packages that
+  store a reduced top mip (2048 declared, 1024 stored). Texture edits ship the declared size; `tex list` marks
+  those textures; `--keep-size` keeps the image's own size.
+
 ## 1.5.1 - 2026-12-03
 
 Two defects an independent check found in 1.5.0.

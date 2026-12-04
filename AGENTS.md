@@ -30,9 +30,11 @@ mrforge new "<Mod Name>" --skin <skinId> --kind texture[,material,physics,mesh,s
 cd <project>
 mrforge extract --textures "<glob>" | --materials | --physics | --sounds | --all
 mrforge mesh export --lobby && mrforge mesh blend          # mesh kind
-mrforge tex ... / mrforge mat set ... / mrforge phys add-chain|set ... / mrforge mesh inflate ... (or Blender)
+mrforge mesh export --from-mod <mod folder>               # donor body/reference from an installed mod -> work/example
+mrforge tex ... / mrforge mat set ... / mrforge phys add-chain|set|limits ... / mrforge mesh inflate ... (or Blender)
 mrforge sound list "*left*" / mrforge sound replace <event> <audio file>   # sound kind
 mrforge tex sheet / mrforge mesh preview   # LOOK at build/preview/*.png before building
+mrforge mesh preview --pose 35 --jiggle 15 --focus chest --res 800   # body/outfit mods: posed close-ups (knowledge quality)
 mrforge mesh check                         # mesh kind
 mrforge build                              # one container for every edit
 mrforge validate             # static/build/package tiers; fix every fail

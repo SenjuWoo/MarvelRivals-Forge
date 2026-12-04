@@ -93,7 +93,9 @@ CHAIN_REGIONS = {
 REGION_RIGS = {
     "chest": [{"spring": SPRING_REGIONS["chest"], "chain": CHAIN_REGIONS["chest"]},
               {"spring": ["breast_l", "breast_r"], "chain": ["breast_l", "breast_r"]}],
-    "butt": [{"spring": SPRING_REGIONS["butt"], "chain": CHAIN_REGIONS["butt"]}],
+    # Breast-joint rigs without ButtScale bones (1032304): the cheeks ride L/R_Leg_Fix_05_Jnt (field mod 2026-12-04).
+    "butt": [{"spring": SPRING_REGIONS["butt"], "chain": CHAIN_REGIONS["butt"]},
+             {"spring": ["L_Leg_Fix_05_Jnt", "R_Leg_Fix_05_Jnt"], "chain": ["L_Leg_Fix_05_Jnt", "R_Leg_Fix_05_Jnt"]}],
     "thighs": [{"spring": SPRING_REGIONS["thighs"], "chain": CHAIN_REGIONS["thighs"]},
                {"spring": [f"thigh_vol_{p}_end_{s}" for p in ("ft", "bk", "up") for s in "lr"],
                 "chain": [f"thigh_vol_{p}_{s}" for p in ("ft", "bk", "up") for s in "lr"]}],

@@ -52,6 +52,21 @@ command output: "Audit findings 2026-12-03" under Decisions.
 | U19 | Verifier on v1.5.0: tool output reached error messages unredacted and was cut first; redacted once in `util.run` (and fmodel-mcp stderr lines) | complete | - | cmd:python tools/verify.py | cmd:python tools/verify.py --live @ aae2089 exit=0 (123 tests, cli-contract, wheel 64 files, release reproducible, doctor build 4159728, selftest texture 17.2 s, physics 18.5 s); mrforge selftest mesh --lobby @ aae2089 exit=0 (320 s) |
 | U20 | Release v1.5.1 (same path as U17), live rerun on the released source | complete | U18, U19 | cmd:gh release view v1.5.1 | cmd:gh release view v1.5.1 @ ff2c1b1 exit=0 (tag v1.5.1 = ff2c1b1; CI run 47232925226 and CodeQL green on that commit; 0 open alerts; downloaded zip sha256 638e6bfc...7cab8e66 = SHA256SUMS; skill copies updated; `mrforge doctor` exit 0) |
 
+## v1.6.0 (field lessons, 2026-12-04)
+
+| ID | Task | Status | Depends on | Verify | Evidence |
+|---|---|---|---|---|---|
+| W01 | `tex replace` shipped the extracted top-mip size (1024) instead of the declared 2048 | pending | - | cmd:python tools/verify.py --live | - |
+| W02 | Zero-valued scalar edit wrote an unreadable material; validate crashed; build reads materials back | pending | - | cmd:python tools/verify.py --live | - |
+| W03 | `mat set --add` for parameters the instance does not override; `mat list` shows addable ones | pending | W02 | cmd:python tools/verify.py --live | - |
+| W04 | `phys limits` (list / scale cloth collision capsules; replayed, rebased, reset, V-PHYS) | pending | - | cmd:python tools/verify.py --live | - |
+| W05 | `phys list` counts chains/springs/nodes per asset; warns on edits to an asset without chains; butt region on Leg_Fix_05 rigs | pending | - | cmd:python tools/verify.py --live | - |
+| W06 | `mesh export --from-mod` (donor/reference meshes, textures, materials, physics) | pending | - | cmd:python tools/verify.py --live | - |
+| W07 | `mesh check` seam test (jiggle-bone weight seams fail, others warn); `build` runs it before the cook | pending | - | cmd:python tools/verify.py --live | - |
+| W08 | `mesh preview` textured, posed, jiggled, close-ups, contact sheet | pending | - | cmd:python tools/verify.py --live | - |
+| W09 | Knowledge `quality` + SKILL quality bar; docs in step; lessons closed | pending | W01-W08 | cmd:python tools/verify.py --live | - |
+| W10 | Release v1.6.0: gate, live, push, CI green on the commit, tag, assets verified, install, doctor | pending | W01-W09 | cmd:python tools/verify.py --live | - |
+
 ## Architecture
 
 ```

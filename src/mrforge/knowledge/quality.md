@@ -18,7 +18,8 @@ the files load. It does not prove the mod looks right in motion. The rules below
    Paint alone reads flat from any angle but straight on. If the vanilla body has nothing under the outfit, bring a
    body in (rule 2) instead of sculpting skin out of cloth faces.
 2. **Donor body over stitching.** `mrforge mesh export --from-mod <folder>` turns an installed body mod of the same
-   hero into a .blend with its textures. Join only its skin slot into the project mesh as the skin slot. Before a
+   hero (any skin) into .blend files in `work/example/<container>/` with its textures (PNG), material parameters and
+   physics (JSON). Join only its skin slot into the project mesh as the skin slot. Before a
    join, give every slot that shares one material its own temporary material copy: Blender merges slots by material
    and shifts every later slot. Scale parts about their joint (breasts about the breast joint), not about the origin.
 3. **New necklines and tops are generated, not cut.** Bisecting a vanilla jacket leaves ragged slivers, open edges
@@ -33,10 +34,12 @@ the files load. It does not prove the mod looks right in motion. The rules below
    for small changes. Push normals through the warp's Jacobian and add the same offsets to every shape key.
 6. **Clearance grows toward the hem.** A skirt over a thicker body needs more room at the hem than at the waist,
    because that is where the legs swing. In matches also scale the cloth chains' capsule limits on `thigh_l/r` and
-   `pelvis` (`mrforge phys limits --region thighs --scale 1.3`). Hero select: see rule 8.
+   `pelvis` (`mrforge phys limits --region thighs --scale 1.3`, `--region butt` for the pelvis; list first with
+   `mrforge phys limits`). Hero select: see rule 8.
 7. **Jiggle on every soft part the rig can drive.** Breast-joint rig: chest on `L/R_Breast_01_Jnt`, butt on
    `L/R_Leg_Fix_05_Jnt` (field values: Stiffness 0.04, Damping 0.08, Radius 5, LimitAngle 30). Chains for matches,
-   springs for hero select, on the same bones. A region the rig cannot drive needs soft weights on a helper bone.
+   springs for hero select, on the same bones (`--region chest --region butt` resolves to them). A region the rig
+   cannot drive needs soft weights on a helper bone.
 8. **Know which cloth is simulated.** `mrforge phys list` shows per asset how many chains it has. A hero-select
    asset with 0 chains animates its skirt by keyframes: collider edits do nothing there, only mesh clearance helps.
 9. **Never edit in place.** Keep the imported blends untouched (`work/mesh/pristine`) and rebuild the edited ones
@@ -44,19 +47,24 @@ the files load. It does not prove the mod looks right in motion. The rules below
    rerun, not a repair of a damaged mesh.
 10. **Texture size may exceed vanilla.** A 4096 body set over 2048/1024 vanilla textures cooks and loads
     (`tex replace --keep-size`; V-TEX warns, which is intended here). Without `--keep-size` a replacement is resized
-    to the game's size.
+    to the size the game package declares (some packages declare 2048 and store a 1024 top mip: give a 2048 source
+    for real detail).
 
 ## Look before the owner does
 
 The rest-pose preview hides exactly the faults that get a mod rejected. Before `package`:
 
-- `mrforge mesh check`: seam test (coincident vertices whose weights differ, lone open edges in the skin) must be 0
-  on the chest and anywhere that jiggles.
-- `mrforge mesh preview` with `--pose` (thighs raised), `--jiggle` (soft-tissue bones rotated as physics would),
-  close-ups (`--center`, `--size`) of chest, crotch, hem and every new cut line, and `--tex` for edited textures.
-  Read the contact sheet at full size: ragged cloth showed at 800 px close-ups and not in the full-body view.
+- `mrforge mesh check`: seam test. Coincident vertices whose weights on a jiggle bone differ by more than 0.02 (and
+  vanilla does not have the same pair) fail the check: they tear when the bone swings. Other weight seams over 0.1
+  and lone open skin edges beyond vanilla's count are warnings (deleting hidden skin under tight cloth adds some).
+- `mrforge mesh preview` (textured with the project's `work/textures` by default) with `--pose 35` (thighs swung
+  opposite ways), `--jiggle 15` (soft-tissue bones rotated as physics would), close-ups (`--focus chest|crotch|hem|face`,
+  or `--center x,y,z --size m`) of every new cut line, `--views`, `--hide`/`--only` slots, and `--tex Slot=png` for a
+  texture not yet registered. Read the contact sheet at full size (`--res 800`): ragged cloth showed at 800 px
+  close-ups and not in the full-body view.
 - Compare with the reference picture per item of the brief (shape, each garment, each uncovered part).
-- Then `build`, `validate`, `deploy`, and ask for the in-game look; record it with `check-load --confirm`.
+- Then `build` (runs `mesh check` before the cook; `--no-mesh-check` overrides), `validate`, `deploy`, and ask for
+  the in-game look; record it with `check-load --confirm`.
 
 ## Not possible / known limits
 
