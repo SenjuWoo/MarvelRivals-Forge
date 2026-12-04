@@ -126,3 +126,4 @@ None required. After the next game patch: `mrforge doctor` (fails with DOCTOR_US
 - 2026-12-03 independent check of v1.5.0 failed on two points (errors without a fix, late redaction) -> v1.5.1 released (tag on ff2c1b1, CI + CodeQL green, asset hashes verified, live rerun pass).
 - 2026-12-03 U16: old release snapshots pruned (kept 1.5.1 + 1.5.0).
 - 2026-12-04 nine field lessons from a body/outfit/jiggle mod on 1032304 (two rejected versions, third accepted) folded in -> v1.6.0; knowledge doc `quality`.
+- 2026-12-04 v1.6.0 released (tag on 15e4c02, CI + CodeQL green, asset hashes verified, verifier PASS, lessons folder empty).
