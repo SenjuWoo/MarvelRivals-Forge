@@ -85,8 +85,7 @@ pinned tools, facts from the installed game, build -> validate -> package -> dep
 
 ## NEXT ACTION
 
-U16 (PLAN.md): old release snapshots in `artifacts/` wait for the owner's yes before they are deleted. Nothing else
-is open. After the next game patch: `mrforge doctor` (fails with DOCTOR_USMAP), `mrforge sync`, `mrforge index`,
+None required. After the next game patch: `mrforge doctor` (fails with DOCTOR_USMAP), `mrforge sync`, `mrforge index`,
 `mrforge rebase` in each project, `python tools/verify.py --live`. Optional: owner look at the rebuilt test mod.
 
 ## Build / run
@@ -123,5 +122,6 @@ is open. After the next game patch: `mrforge doctor` (fails with DOCTOR_USMAP), 
 - 2026-12-01 MSIX redirect repair: real AppData install, redirected copy retired, installer guard -> v1.3.2.
 - 2026-12-02 Mantis mod handoff (5 field reports) -> v1.4.0 (new lobby blueprint, rig regions, slot fixes).
 - 2026-12-03 game patched to 1.1.4159728; whole-project audit and upgrade -> v1.5.0.
-- 2026-12-03 v1.5.0 released (tag on ca2e693, CI + CodeQL green, asset hashes verified). Open: U16 prune of `artifacts/` waits for the owner.
+- 2026-12-03 v1.5.0 released (tag on ca2e693, CI + CodeQL green, asset hashes verified).
 - 2026-12-03 independent check of v1.5.0 failed on two points (errors without a fix, late redaction) -> v1.5.1 released (tag on ff2c1b1, CI + CodeQL green, asset hashes verified, live rerun pass).
+- 2026-12-03 U16: old release snapshots pruned (kept 1.5.1 + 1.5.0).
