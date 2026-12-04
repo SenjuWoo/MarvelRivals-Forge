@@ -52,7 +52,9 @@ def material_json(skin=SKIN):
         "Exports": [{"ObjectName": f"MI_{skin}_Body_01", "Data": [
             {"Name": "Parent", "Value": -2},
             {"Name": "ScalarParameterValues", "Value": [
-                _entry("ScalarParameterValue", "AOIntensity", {"Name": "ParameterValue", "Value": "+0"}),
+                # a zero scalar as UAssetTool writes it: "+0", IsZero, and an entry header whose zero mask omits it
+                _entry("ScalarParameterValue", "AOIntensity", {"Name": "ParameterValue", "Value": "+0", "IsZero": True},
+                       zero_header=True),
                 _entry("ScalarParameterValue", "Roughness", {"Name": "ParameterValue", "Value": 0.5})]},
             {"Name": "VectorParameterValues", "Value": [
                 _entry("VectorParameterValue", "BaseTint", {"StructType": "LinearColor", "Name": "ParameterValue",
@@ -104,12 +106,29 @@ def _node(name, struct, link_field, link, extra=None):
     return _struct(name, struct, [pose] + (extra or []))
 
 
+def limit(kind, idx, bone, radius, length=20.0):
+    """A CapsuleLimit / SphericalLimit element shaped like Post_1032304_Physics (Radius, Length, DrivingBone, ...)."""
+    vals = [_f("Radius", radius), _bone("DrivingBone", bone), {"Name": "bEnable", "Value": True}]
+    if kind == "CapsuleLimit":
+        vals.insert(1, _f("Length", length))
+    return _struct(str(idx), kind, vals)
+
+
 def physics_json(with_kawaii=True):
-    """CDO in LinkID order: input(2) -> rivet(4) -> Kawaii(3) -> Kawaii_1(0) -> Root(1)."""
+    """CDO in LinkID order: input(2) -> rivet(4) -> Kawaii(3) -> Kawaii_1(0) -> Root(1). Collision limits sit on the
+    nodes: the hair node has thigh_l and pelvis capsules (one with radius zero) and a thigh_l sphere; the collar node a
+    pelvis capsule."""
+    empty = [{"Name": n, "Value": []} for n in ("BoxLimits", "PlanarLimits")]
     k1 = _node("AnimGraphNode_KawaiiPhysics_1", "AnimNode_KawaiiPhysics", "ComponentPose", 3,
-               [{"Name": "Chains", "Value": [kawaii_chain("Collar_A1")]}])
+               [{"Name": "Chains", "Value": [kawaii_chain("Collar_A1")]},
+                {"Name": "SphericalLimits", "Value": []},
+                {"Name": "CapsuleLimits", "Value": [limit("CapsuleLimit", 0, "pelvis", 14.0)]}] + empty)
     k0 = _node("AnimGraphNode_KawaiiPhysics", "AnimNode_KawaiiPhysics", "ComponentPose", 4,
-               [{"Name": "Chains", "Value": [kawaii_chain("hair_A1"), kawaii_chain("hair_B1", 1)]}])
+               [{"Name": "Chains", "Value": [kawaii_chain("hair_A1"), kawaii_chain("hair_B1", 1)]},
+                {"Name": "SphericalLimits", "Value": [limit("SphericalLimit", 0, "thigh_l", 4.0)]},
+                {"Name": "CapsuleLimits", "Value": [limit("CapsuleLimit", 0, "thigh_l", 10.0),
+                                                    limit("CapsuleLimit", 1, "pelvis", 12.0),
+                                                    limit("CapsuleLimit", 2, "thigh_l", "+0")]}] + empty)
     if not with_kawaii:
         k1 = _node("AnimGraphNode_Constraint_1", "AnimNode_Constraint", "ComponentPose", 3)
         k0 = _node("AnimGraphNode_Constraint_2", "AnimNode_Constraint", "ComponentPose", 4)

@@ -72,6 +72,31 @@ class PhysJson(ForgeCase):
         with self.assertRaises(ForgeError):
             PH.apply_ops(self.d, [{"op": "set", "bone": "nothing*", "param": "Damping", "value": 1}])
 
+    def test_limits_scale_and_verify(self):
+        lim = PH.limits_listing(self.d)
+        self.assertEqual(lim["driving_bones"]["thigh_l"], {"capsule": 2, "sphere": 1, "radius_min": 0.0, "radius_max": 10.0})
+        self.assertEqual(lim["driving_bones"]["pelvis"]["capsule"], 2)
+        vanilla = copy.deepcopy(self.d)
+        ops = [{"op": "limits", "bone": "thigh_l", "scale": 1.5}, {"op": "limits", "bone": "pelvis", "scale": 2.0,
+                                                                     "chain": "Collar*"}]
+        done = PH.apply_ops(self.d, ops)
+        self.assertEqual([x["scaled"] for x in done], [2, 1])  # the zero-radius capsule stays zero
+        radii = {(n["node"], x["type"], x["index"]): x["radius"] for n in PH.limits_listing(self.d)["nodes"] for x in n["limits"]}
+        self.assertEqual(radii[("AnimGraphNode_KawaiiPhysics", "capsule", 0)], 15.0)
+        self.assertEqual(radii[("AnimGraphNode_KawaiiPhysics", "sphere", 0)], 6.0)
+        self.assertEqual(radii[("AnimGraphNode_KawaiiPhysics", "capsule", 2)], 0.0)
+        self.assertEqual(radii[("AnimGraphNode_KawaiiPhysics", "capsule", 1)], 12.0, "pelvis on the hair node: filtered out")
+        self.assertEqual(radii[("AnimGraphNode_KawaiiPhysics_1", "capsule", 0)], 28.0)
+        self.assertEqual(PH.verify(self.d, ops, self.d), [])
+        probs = PH.verify(vanilla, ops, self.d)  # a mod that lost the scale
+        self.assertEqual(len(probs), 3)
+        self.assertIn("radius 10.0, expected 15.0", probs[0])
+        self.assertEqual(PH.verify(vanilla, ops), [], "without the expected JSON relative scales are not checked")
+        with self.assertRaises(ForgeError) as e:
+            PH.apply_ops(self.d, [{"op": "limits", "bone": "calf_r", "scale": 1.2}])
+        self.assertEqual(e.exception.code, "PHYS_NO_LIMITS")
+        self.assertIn("thigh_l", e.exception.fix)
+
     def test_unparsed_export_named(self):
         self.d["Exports"][1]["Data"] = "AAEC=="
         with self.assertRaises(ForgeError) as e:
@@ -143,6 +168,8 @@ class PhysPipeline(ForgeCase):
     def test_rebase_after_game_patch(self):
         self.run_cli("extract", "--physics")
         self.run_cli("phys", "add-chain", "--region", "chest")
+        code, d = self.run_cli("phys", "limits", "--bone", "thigh_l", "--scale", "1.5")
+        self.assertEqual(code, 0, d)
         code, d = self.run_cli("rebase")
         self.assertEqual((code, d["data"]["up_to_date"]), (0, True))
         new = self.patch_game()
@@ -159,9 +186,52 @@ class PhysPipeline(ForgeCase):
         self.assertEqual(code, 0, d)
         code, d = self.run_cli("validate")
         self.assertEqual(code, 0, d)
-        self.assertEqual({r["rule"]: r["status"] for r in d["data"]["rules"]}["V-STALE"], "pass")
+        st = {r["rule"]: r["status"] for r in d["data"]["rules"]}
+        self.assertEqual((st["V-STALE"], st["V-PHYS"]), ("pass", "pass"))
+        ops = json.loads((self.root / "work" / "phys_ops.json").read_text(encoding="utf-8"))["assets"][f"Post_{SKIN}_Physics"]
+        self.assertIn({"op": "limits", "bone": "thigh_l", "scale": 1.5}, ops)  # the limits op survives the rebase
         m = json.loads((self.root / "mrforge.json").read_text(encoding="utf-8"))
         self.assertEqual((m["game_changelist"], m["rebased"][-1]["to"]), (new, new))
+
+    def test_limits_op_replay_replace_reset(self):
+        self.run_cli("extract", "--physics")
+        code, d = self.run_cli("phys", "list")
+        lobby = {a["asset"]: a for a in d["data"]["assets"]}[f"Post_{SKIN}_Lobby_Physics"]
+        self.assertEqual(lobby["summary"]["chains"], 0)
+        self.assertIn("no KawaiiPhysics chains", lobby["simulation"])
+        for bad in (["--bone", "thigh_l", "--scale", "0"], ["--bone", "thigh_l", "--scale", "nan"], ["--scale", "1.2"]):
+            code, d = self.run_cli("phys", "limits", *bad)
+            self.assertEqual(code, 2, d)
+            self.assertIn("mrforge phys limits --bone thigh_l --scale", d["errors"][0]["fix"])
+        code, d = self.run_cli("phys", "limits", "--bone", "thigh_l", "--scale", "1.5", "--asset", f"Post_{SKIN}_Lobby_Physics")
+        self.assertEqual((code, d["data"]["scaled"]), (0, []))
+        self.assertTrue(any("no KawaiiPhysics chains" in w for w in d["warnings"]))
+        code, d = self.run_cli("phys", "limits", "--bone", "thigh_l", "--scale", "1.5")
+        self.assertEqual(code, 0, d)
+        code, d = self.run_cli("phys", "limits", "--region", "thighs", "--scale", "1.25")  # same bone: replaces
+        self.assertEqual(code, 0, d)
+        ops_file = self.root / "work" / "phys_ops.json"
+        ops = json.loads(ops_file.read_text(encoding="utf-8"))["assets"][f"Post_{SKIN}_Physics"]
+        self.assertEqual(ops, [{"op": "limits", "bone": "thigh_l", "scale": 1.25}])
+        for _ in range(2):  # every build replays the op on vanilla: never scaled twice
+            code, d = self.run_cli("build")
+            self.assertEqual(code, 0, d)
+            code, d = self.run_cli("validate")
+            self.assertEqual({r["rule"]: r["status"] for r in d["data"]["rules"]}["V-PHYS"], "pass", d)
+        code, d = self.run_cli("phys", "limits", "--bone", "thigh_l")
+        main = {a["asset"]: a for a in d["data"]["assets"]}[f"Post_{SKIN}_Physics"]
+        self.assertEqual(main["driving_bones"]["thigh_l"]["radius_max"], 12.5)
+        all_ops = json.loads(ops_file.read_text(encoding="utf-8"))
+        all_ops["assets"][f"Post_{SKIN}_Physics"][0]["scale"] = 2.0  # what the mod should have
+        ops_file.write_text(json.dumps(all_ops), encoding="utf-8")
+        code, d = self.run_cli("validate")
+        v = {r["rule"]: r for r in d["data"]["rules"]}["V-PHYS"]
+        self.assertEqual(v["status"], "fail")
+        self.assertIn("radius 12.5, expected 20.0", v["detail"])
+        self.run_cli("phys", "reset")
+        code, d = self.run_cli("phys", "limits", "--region", "thighs")
+        main = {a["asset"]: a for a in d["data"]["assets"]}[f"Post_{SKIN}_Physics"]
+        self.assertEqual((main["driving_bones"]["thigh_l"]["radius_max"], main["edits"]), (10.0, []))
 
     def test_v_phys_fails_when_edit_missing_from_mod(self):
         self.run_cli("extract", "--physics")

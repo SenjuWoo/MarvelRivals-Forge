@@ -1,0 +1,66 @@
+# Quality: what separates a mod the owner accepts from one that only validates
+
+Field record: a nude/thicc body + new top + jiggle mod on 1032304 (breast-joint rig), 2026-12-04. Versions 0.1.0 and
+0.2.0 passed `mesh check`, `build` and `validate` and were rejected in game; 0.3.0 was accepted. `validate` proves
+the files load. It does not prove the mod looks right in motion. The rules below are what changed between them.
+
+## The three failures, and what fixed each
+
+| Seen in game | Cause | Fix that held |
+|---|---|---|
+| Areola, nipple, vulva "look painted on" | Anatomy was texture paint plus shallow relief on the vanilla skin | Real geometry: a modeled nude body (donor mesh on the same hero skeleton) replaces the skin slot, with its own skin textures |
+| Breast mesh tears when it jiggles | Cut vanilla cloth and skin shared positions but carried different breast-bone weights; open edges in the skin | One closed skin; cloth over it takes its weights from the skin under it; seam test must report 0 (`mrforge mesh check`) |
+| Thighs through the skirt | Body got thicker, skirt and its colliders did not | Mesh clearance that grows toward the hem, and larger thigh/pelvis collision capsules (`mrforge phys limits`) |
+
+## Rules
+
+1. **Model anatomy, never paint it.** Nipples, areolae, labia, anus, navel are geometry with their own normal map.
+   Paint alone reads flat from any angle but straight on. If the vanilla body has nothing under the outfit, bring a
+   body in (rule 2) instead of sculpting skin out of cloth faces.
+2. **Donor body over stitching.** `mrforge mesh export --from-mod <folder>` turns an installed body mod of the same
+   hero into a .blend with its textures. Join only its skin slot into the project mesh as the skin slot. Before a
+   join, give every slot that shares one material its own temporary material copy: Blender merges slots by material
+   and shifts every later slot. Scale parts about their joint (breasts about the breast joint), not about the origin.
+3. **New necklines and tops are generated, not cut.** Bisecting a vanilla jacket leaves ragged slivers, open edges
+   and piping remnants. Build a fresh tube instead: a radius field over the body's outer surface on a
+   (height, angle) grid, pulled taut across the cleavage, a folded edge at the cut line, UVs tiled from a clean
+   panel of the vanilla fabric, weights copied from the skin under it. Remove what the new top replaces.
+4. **Tight cloth moves with the skin.** Corsets, stocking tops, chokers: copy the weights of the nearest skin
+   vertex, so cloth and skin share jiggle. Then delete the skin nobody can see (inside stockings, gloves, tight
+   cloth) so it cannot poke through.
+5. **One spatial warp for body shape.** Thicker thighs, hips and butt are one smooth field applied to every slot
+   (dress, fur, bows follow the body). `mesh inflate` moves only weighted skin and leaves loose cloth behind; use it
+   for small changes. Push normals through the warp's Jacobian and add the same offsets to every shape key.
+6. **Clearance grows toward the hem.** A skirt over a thicker body needs more room at the hem than at the waist,
+   because that is where the legs swing. In matches also scale the cloth chains' capsule limits on `thigh_l/r` and
+   `pelvis` (`mrforge phys limits --region thighs --scale 1.3`). Hero select: see rule 8.
+7. **Jiggle on every soft part the rig can drive.** Breast-joint rig: chest on `L/R_Breast_01_Jnt`, butt on
+   `L/R_Leg_Fix_05_Jnt` (field values: Stiffness 0.04, Damping 0.08, Radius 5, LimitAngle 30). Chains for matches,
+   springs for hero select, on the same bones. A region the rig cannot drive needs soft weights on a helper bone.
+8. **Know which cloth is simulated.** `mrforge phys list` shows per asset how many chains it has. A hero-select
+   asset with 0 chains animates its skirt by keyframes: collider edits do nothing there, only mesh clearance helps.
+9. **Never edit in place.** Keep the imported blends untouched (`work/mesh/pristine`) and rebuild the edited ones
+   by script from them, parameters at the top of the script. Every owner correction is then a number changed and a
+   rerun, not a repair of a damaged mesh.
+10. **Texture size may exceed vanilla.** A 4096 body set over 2048/1024 vanilla textures cooks and loads
+    (`tex replace --keep-size`; V-TEX warns, which is intended here). Without `--keep-size` a replacement is resized
+    to the game's size.
+
+## Look before the owner does
+
+The rest-pose preview hides exactly the faults that get a mod rejected. Before `package`:
+
+- `mrforge mesh check`: seam test (coincident vertices whose weights differ, lone open edges in the skin) must be 0
+  on the chest and anywhere that jiggles.
+- `mrforge mesh preview` with `--pose` (thighs raised), `--jiggle` (soft-tissue bones rotated as physics would),
+  close-ups (`--center`, `--size`) of chest, crotch, hem and every new cut line, and `--tex` for edited textures.
+  Read the contact sheet at full size: ragged cloth showed at 800 px close-ups and not in the full-body view.
+- Compare with the reference picture per item of the brief (shape, each garment, each uncovered part).
+- Then `build`, `validate`, `deploy`, and ask for the in-game look; record it with `check-load --confirm`.
+
+## Not possible / known limits
+
+- A material parameter the instance does not override needs `mat set --add`; some parents may not accept it.
+- Vanilla leg-raise shape keys are deltas for the vanilla thigh: extreme poses can pinch on a much thicker one.
+- Another installed mod that ships the same physics asset conflicts (V-CONFLICT names it); the later folder name wins
+  by sort order, unconfirmed in game.

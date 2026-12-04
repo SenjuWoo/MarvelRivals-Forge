@@ -7,11 +7,26 @@ motion in game: deploy, move the hero in the practice range, then `mrforge check
 mrforge new "Jiggle" --skin 1061303 --kind physics
 cd projects/jiggle
 mrforge extract --physics                  # Post_<skin>_Physics (+ _Lobby_Physics) -> JSON
-mrforge phys list                          # nodes in evaluation order, chains, root bones, parameters
+mrforge phys list                          # per asset: chains/springs/other nodes, then chains, roots, parameters
 mrforge phys add-chain --region chest --region butt --preset jiggle   # or --root <bone>
 mrforge phys set Damping 0.25 --bone "*hair*"          # tune existing chains
+mrforge phys limits --region thighs --scale 1.38       # bigger collision capsules for a thicker body
 mrforge build && mrforge validate && mrforge package
 ```
+
+Collision limits (`phys limits`)
+- Capsule/sphere/box/planar limits sit on the KawaiiPhysics node (shared by its chains), each on a driving bone.
+  1032304 in-match: 8 skirt chains with capsules on thigh_l, thigh_r and pelvis (130 capsules over 70 nodes).
+- `phys limits` lists them per node (type, driving bone, radius, length) and per driving bone. `--bone <b>` /
+  `--region thighs|butt|chest` (thigh_l+thigh_r / pelvis / spine_04+spine_05, the bones the asset uses) with
+  `--scale f` multiplies the capsule and sphere radii (box and planar are not scaled); `--chain <glob>` limits it to
+  nodes with such a chain. The op replays on vanilla at every build (never scaled twice), the same selector again
+  replaces its factor (different selectors on one limit, e.g. `thigh_l` and `thigh_*`, multiply), `rebase` keeps
+  it, `phys reset` drops it; build and V-PHYS read the radii back. A hand-edited work JSON is scaled on top (warned).
+- An asset without chains (`phys list`: `simulation`) ignores chain and collider edits: 1032304's lobby asset has 7
+  anim nodes (3 Constraint, the rest plumbing) and no KawaiiPhysics, so hero-select skirts follow the animation.
+  Fix clipping there in the mesh. Named with `--asset`, `phys limits` warns and records nothing; `phys set` and
+  `add-chain` warn and stop.
 
 What the asset is
 - Each skin has a post-process AnimBlueprint `Post_<skin>_Physics` (in-match) and usually
