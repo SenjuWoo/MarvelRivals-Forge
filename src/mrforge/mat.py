@@ -351,7 +351,7 @@ def record(root: Path, lock: dict, name: str, param: str, text: str, add: bool =
                 import difflib
                 near = difflib.get_close_matches(param, sorted(set(cur) | set(can)), n=3)  # a typo, not a missing override
                 hint = f"; it can be added: mrforge mat set {name} {param} {text} --add" if param in can else \
-                    f"; did you mean: {', '.join(near)}" if near else \
+                    (f"; did you mean: {', '.join(near)}" if near else "") + \
                     f"; add it with --add if the parent material has it (mrforge mat set {name} {param} {text} --add)"
                 raise ForgeError("PARAM_NOT_FOUND", f"{key} does not override {param!r}",
                                  f"overridden: {', '.join(sorted(cur))}"
