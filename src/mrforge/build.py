@@ -111,7 +111,7 @@ def _readback_from_mod(root: Path, groot, utoc: Path, pkg: str, usmap: Path, che
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-def run(root: Path, game_arg=None, force_meshes: bool = False) -> dict:
+def run(root: Path, game_arg=None, force_meshes: bool = False, mesh_check: bool = True) -> dict:
     root = Path(root).resolve()  # UnrealEditor runs with its own working directory
     m = P.manifest(root)
     lk = load_lock(root, required=False)
@@ -226,6 +226,15 @@ def run(root: Path, game_arg=None, force_meshes: bool = False) -> dict:
     mesh_done = []
     if meshes:
         from .uebuild import _cook_one
+        if mesh_check and not force_meshes:
+            # Seconds in Blender against minutes in Unreal: a mesh that would tear under jiggle stops here.
+            from .mesh import check as _mesh_check
+            rep, good = _mesh_check(root)
+            if not good:
+                probs = [f"{c['mesh']}: {p}" for c in rep["checks"] for p in c["problems"] + c.get("seam_problems", [])]
+                raise ForgeError("MESH_CHECK_FAILED", "; ".join(probs[:6]) + (f" (+{len(probs) - 6} more)" if len(probs) > 6 else ""),
+                                 "mrforge mesh check lists every problem with its position and fix; "
+                                 "to cook anyway: mrforge build --no-mesh-check")
         mesh_done = [_cook_one(root, groot, pkg, usmap, stage, new_post.get(pkg)) for pkg in meshes]
         for x in mesh_done:
             if x.get("lod_only_slots"):

@@ -8,6 +8,7 @@ exclusion option. The forge therefore opens a temporary folder of hardlinks to t
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import shutil
@@ -22,6 +23,7 @@ from . import tools as T
 from .game import find_game, layout, version
 from .home import home
 from .sync import aes_key, require_usmap
+from .blender import seam as SEAM
 from .util import EnvError, ForgeError, PKG_DIR, UsageError, load_json, run, save_json, sha256_file
 
 VIEW_PREFIX = "mrforge-vanilla-view-"
@@ -110,6 +112,76 @@ def mesh_paths(m: dict, lobby: bool) -> list[str]:
     return [base + ".uasset"] + ([base + "_Lobby.uasset"] if lobby else [])
 
 
+def _fmodel_prereqs(groot: Path) -> tuple[Path, str]:
+    usmap = require_usmap(version(groot)["changelist"])
+    key = aes_key()
+    if not key:
+        raise EnvError("AES_KEY_MISSING", "no AES key stored", "run: mrforge sync")
+    T.require("fmodel-mcp")
+    return usmap, key
+
+
+@contextmanager
+def fmodel_session(groot: Path, usmap: Path, key: str, mods: list[Path] | None = None, config: str = "config.json"):
+    """(client, session id) of fmodel-mcp over the vanilla view; mods: containers (.utoc/.pak) mounted as ~mods on top
+    of it, so their packages resolve the way the game loads them (each with its .ucas/.pak/.sig companions)."""
+    oodle = T.tool_dir(T.entry("uassettool")) / "oo2core_9_win64.dll"
+    out_root = home() / "cache" / "fmcp" / "out"
+    with vanilla_view(groot) as view:
+        if mods:
+            md = view / "~mods"
+            md.mkdir()
+            for m in mods:
+                m = Path(m)
+                for f in m.parent.iterdir():
+                    if f.is_file() and f.stem == m.stem and f.suffix.lower() in (".utoc", ".ucas", ".pak", ".sig"):
+                        shutil.copyfile(f, md / f.name)
+        cfg = fmcp.write_config(home() / "cache" / "fmcp" / config, [view, usmap.parent], out_root,
+                                oodle if oodle.is_file() else None)
+        argv = T.argv_for("fmodel-mcp")
+        with fmcp.McpClient(argv + ["--config", str(cfg)], cwd=str(Path(argv[-1]).parent)) as c:
+            c.initialize()
+            sid = c.call("fmodel_open_game", {"options": {"directory": str(view), "game": GAME_PROFILE,
+                                                          "mappingsPath": str(usmap), "aesKeys": {"0" * 32: key}}},
+                         timeout=600)["sessionId"]
+            try:
+                yield c, sid
+            finally:
+                try:
+                    c.call("fmodel_close_game", {"sessionId": sid}, timeout=60)
+                except ForgeError:
+                    pass
+
+
+def archives_of(c, sid: str, pkg: str) -> list[str]:
+    """The containers a package path resolves to in the open session."""
+    hits = c.call("fmodel_search_assets", {"sessionId": sid, "query": Path(pkg).stem, "packagesOnly": True})
+    return [h.get("archive", "") for h in hits.get("items", []) if h["path"].lower() == pkg.lower()]
+
+
+def run_export(c, sid: str, paths: list[str], mode: str, code: str, fix: str, take) -> list[dict]:
+    """One fmodel export job. take(item, file, output_dir) copies what the caller keeps; the job's output folder is
+    deleted afterwards. mode "converted": meshes .uemodel, textures PNG, materials JSON; "properties": FModel JSON."""
+    req = {"paths": list(paths), "mode": mode}
+    if mode == "converted":
+        req.update(meshFormat="UEFormat", textureFormat="Png")
+    job = c.call("fmodel_start_export", {"sessionId": sid, "request": req})
+    st = fmcp.wait_job(c, sid, job["jobId"])
+    try:
+        if st["state"] != "completed":
+            raise ForgeError(code, f"{', '.join(Path(p).stem for p in paths)}: {st['state']} {st.get('error')}", fix)
+        r = c.call("fmodel_job_results", {"sessionId": sid, "jobId": job["jobId"]})
+        items = r.get("results", {}).get("items", [])
+        outdir = Path(st["outputDirectory"])
+        for item in items:
+            for f in item.get("files", []):
+                take(item, Path(f), outdir)
+        return items
+    finally:
+        if st.get("outputDirectory"):
+            shutil.rmtree(Path(st["outputDirectory"]), ignore_errors=True)
+
+
 def export(root: Path, lobby: bool = False, game_arg=None) -> dict:
     root = Path(root)
     m = P.manifest(root)
@@ -120,66 +192,34 @@ def export(root: Path, lobby: bool = False, game_arg=None) -> dict:
     missing = [t for t in targets if not I.exists(idx, t)]
     if missing:
         raise ForgeError("MESH_NOT_IN_BUILD", f"not in build {cl}: {missing}", "mrforge skin inspect <id> lists the meshes")
-    usmap = require_usmap(cl)
-    key = aes_key()
-    if not key:
-        raise EnvError("AES_KEY_MISSING", "no AES key stored", "run: mrforge sync")
-    T.require("fmodel-mcp")
-    oodle = T.tool_dir(T.entry("uassettool")) / "oo2core_9_win64.dll"
-    out_root = home() / "cache" / "fmcp" / "out"
+    usmap, key = _fmodel_prereqs(groot)
     dest = root / "work" / "mesh" / "vanilla"
     t0 = time.time()
     results = []
-    with vanilla_view(groot) as view:
-        cfg = fmcp.write_config(home() / "cache" / "fmcp" / "config.json", [view, usmap.parent], out_root,
-                                oodle if oodle.is_file() else None)
-        argv = T.argv_for("fmodel-mcp")
-        with fmcp.McpClient(argv + ["--config", str(cfg)], cwd=str(Path(argv[-1]).parent)) as c:
-            c.initialize()
-            sid = c.call("fmodel_open_game", {"options": {"directory": str(view), "game": GAME_PROFILE,
-                                                          "mappingsPath": str(usmap), "aesKeys": {"0" * 32: key}}},
-                         timeout=600)["sessionId"]
-            try:
-                for t in targets:
-                    hits = c.call("fmodel_search_assets", {"sessionId": sid, "query": Path(t).stem, "packagesOnly": True})
-                    arch = [h.get("archive", "") for h in hits.get("items", []) if h["path"].lower() == t.lower()]
-                    if not arch or not all(a.lower().startswith(("pakchunk", "global")) for a in arch):
-                        raise ForgeError("VANILLA_VIEW_LEAK", f"{t} resolved to {arch}", "report this; the view should hold vanilla only")
-                    job = c.call("fmodel_start_export", {"sessionId": sid, "request": {
-                        "paths": [t], "mode": "converted", "meshFormat": "UEFormat", "textureFormat": "Png"}})
-                    st = fmcp.wait_job(c, sid, job["jobId"])
-                    files = []
-                    try:
-                        if st["state"] != "completed":
-                            raise ForgeError("MESH_EXPORT_FAILED", f"{t}: {st['state']} {st.get('error')}",
-                                             "mrforge doctor (fmodel-mcp, mapping, AES key); then mrforge mesh export again")
-                        r = c.call("fmodel_job_results", {"sessionId": sid, "jobId": job["jobId"]})
-                        outdir = Path(st["outputDirectory"]) / "converted"
-                        for item in r.get("results", {}).get("items", []):
-                            for f in item.get("files", []):
-                                fp = Path(f)
-                                try:
-                                    rel = fp.relative_to(outdir)
-                                except ValueError:
-                                    continue
-                                target = dest / rel
-                                target.parent.mkdir(parents=True, exist_ok=True)
-                                shutil.copyfile(fp, target)
-                                files.append(rel.as_posix())
-                    finally:
-                        if st.get("outputDirectory"):
-                            shutil.rmtree(Path(st["outputDirectory"]), ignore_errors=True)
-                    uemodel = next((f for f in files if f.endswith(".uemodel")), None)
-                    if not uemodel:
-                        raise ForgeError("MESH_EXPORT_EMPTY", f"{t}: the export finished but wrote no .uemodel "
-                                         f"({len(files)} other files)", "mrforge doctor (fmodel-mcp version, mapping); "
-                                         "then mrforge mesh export again")
-                    results.append({"package": t, "archive": arch[0], "files": len(files), "uemodel": uemodel})
-            finally:
+    with fmodel_session(groot, usmap, key) as (c, sid):
+        for t in targets:
+            arch = archives_of(c, sid, t)
+            if not arch or not all(a.lower().startswith(("pakchunk", "global")) for a in arch):
+                raise ForgeError("VANILLA_VIEW_LEAK", f"{t} resolved to {arch}", "report this; the view should hold vanilla only")
+            files = []
+
+            def take(item, fp, outdir):
                 try:
-                    c.call("fmodel_close_game", {"sessionId": sid}, timeout=60)
-                except ForgeError:
-                    pass
+                    rel = fp.relative_to(outdir / "converted")
+                except ValueError:
+                    return
+                target = dest / rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(fp, target)
+                files.append(rel.as_posix())
+            run_export(c, sid, [t], "converted", "MESH_EXPORT_FAILED",
+                       "mrforge doctor (fmodel-mcp, mapping, AES key); then mrforge mesh export again", take)
+            uemodel = next((f for f in files if f.endswith(".uemodel")), None)
+            if not uemodel:
+                raise ForgeError("MESH_EXPORT_EMPTY", f"{t}: the export finished but wrote no .uemodel "
+                                 f"({len(files)} other files)", "mrforge doctor (fmodel-mcp version, mapping); "
+                                 "then mrforge mesh export again")
+            results.append({"package": t, "archive": arch[0], "files": len(files), "uemodel": uemodel})
     rec = {"changelist": cl, "exported": time.strftime("%Y-%m-%dT%H:%M:%S"), "meshes": results,
            "seconds": round(time.time() - t0, 1)}
     save_json(root / "work" / "mesh" / "export.json", rec)
@@ -242,15 +282,101 @@ def blend(root: Path, force: bool = False) -> dict:
         if b.exists() and not force:
             out.append({"blend": str(b), "skipped": "exists (use --force to re-import; your edits would be lost)"})
             continue
-        res = run_blender(["import", str(addon), str(um), str(b)])
+        res = run_blender(["import", str(addon), str(um), str(b), str(SEAM.COLLECT)])
         # blend_sha256 marks the unedited import: mrforge build cooks only meshes whose .blend differs from it.
         save_json(root / "work" / "mesh" / (um.stem + ".vanilla.json"),
                   {**{k: res[k] for k in ("meshes", "armatures")}, "blend_sha256": sha256_file(b)})
+        if res.get("seams"):
+            _save_seam_baseline(root, um, res["seams"])
         _forget_edits(root, um.stem.endswith("_Lobby"))
         out.append({"blend": str(b), "meshes": [{"name": x["name"], "vertices": x["vertices"],
                                                  "material_slots": len(x["material_slots"])} for x in res["meshes"]],
                     "bones": [a["bone_count"] for a in res["armatures"]]})
     return {"blends": out, "next": "edit the .blend in Blender (keep bone names and material slots), then mrforge mesh check"}
+
+
+# --- seam test baseline and soft-tissue bones ---------------------------------------------------------------------
+
+def _seam_cache(root: Path, um: Path) -> Path:
+    return Path(root) / "work" / "mesh" / f"{um.stem}.vanilla-seams.json"
+
+
+def _save_seam_baseline(root: Path, um: Path, data: dict) -> None:
+    save_json(_seam_cache(root, um), {"uemodel_sha256": sha256_file(um), "version": SEAM.VERSION,
+                                      "collect": SEAM.COLLECT, "seams": data})
+
+
+def vanilla_blend(root: Path, um: Path) -> Path:
+    """build/preview/<mesh>.vanilla.blend: a fresh import of the vanilla .uemodel (re-imported when the export is newer)."""
+    vb = Path(root) / "build" / "preview" / f"{um.stem}.vanilla.blend"
+    if not vb.is_file() or vb.stat().st_mtime < um.stat().st_mtime:
+        vb.parent.mkdir(parents=True, exist_ok=True)
+        run_blender(["import", str(T.tool_dir(T.require("ueformat-blender"))), str(um), str(vb)])
+    return vb
+
+
+def vanilla_seams(root: Path, um: Path) -> dict:
+    """Seam data of the vanilla import (recorded by mesh blend; recomputed from the .uemodel when missing or stale)."""
+    c = load_json(_seam_cache(root, um), {})
+    if c.get("uemodel_sha256") == sha256_file(um) and c.get("version") == SEAM.VERSION and c.get("collect") == SEAM.COLLECT:
+        return c["seams"]
+    data = run_blender(["summary", str(vanilla_blend(root, um)), str(SEAM.COLLECT)])["seams"]
+    _save_seam_baseline(root, um, data)
+    return data
+
+
+# Soft-tissue bones the physics region table does not know yet, per region; used only when the table resolves
+# nothing for that region on the rig. Breast-joint rig (1032304): butt jiggle rides L/R_Leg_Fix_05_Jnt (field mod
+# 2026-12-04, knowledge quality rule 7).
+SOFT_FALLBACK: dict[str, list[str]] = {}  # empty: field findings now live in phys.REGION_RIGS
+
+
+def rig_of(van: dict) -> dict[str, str | None]:
+    """bone -> parent, from a mesh blend record (<mesh>.vanilla.json)."""
+    return {b["name"]: b["parent"] for a in van.get("armatures", []) for b in a.get("bones", [])}
+
+
+def soft_roots(root: Path, rig: dict) -> tuple[dict[str, list[str]], list[str]]:
+    """region -> top soft-tissue/jiggle bones on this rig: the physics region table (chain roots), the fallback above,
+    and every bone the project's physics ops drive (add-chain roots, springs). Second value: notes on fallbacks."""
+    from . import phys as PH
+    names = set(rig)
+    out: dict[str, list[str]] = {}
+    notes = []
+    for region in PH.REGION_RIGS:
+        try:
+            got = PH.region_bones([region], None, PH.CHAIN_REGIONS, names) if names else []
+        except (ForgeError, UsageError):
+            got = [b for b in SOFT_FALLBACK.get(region, []) if b in names]
+            if got:
+                notes.append(f"{region}: {', '.join(got)} from the field fallback (the physics region table has no "
+                             f"{region} bones for this rig)")
+        if got:
+            out[region] = got
+    for ops in PH.load_ops(root)["assets"].values():
+        for o in ops:
+            bs = [o.get("root")] if o.get("op") == "add_chain" else o.get("bones", []) if o.get("op") == "springs" else []
+            for b in bs:
+                if b in names and not any(b in v for v in out.values()):
+                    out.setdefault("physics", []).append(b)
+    return out, notes
+
+
+def soft_bones(roots: dict[str, list[str]], rig: dict) -> dict[str, str]:
+    """bone -> region for the soft-tissue roots and every bone below them (a chain swings the root's children)."""
+    kids: dict = {}
+    for n, p in rig.items():
+        kids.setdefault(p, []).append(n)
+    out: dict[str, str] = {}
+    for region, bs in roots.items():
+        stack = list(bs)
+        while stack:
+            b = stack.pop()
+            if b in out:
+                continue
+            out[b] = region
+            stack += kids.get(b, [])
+    return out
 
 
 def _forget_edits(root: Path, lobby: bool) -> None:
@@ -343,37 +469,222 @@ def inflate(root: Path, bones: list[str], factor: float, which: str = "all", chi
     return {"edited": out, "next": "mrforge mesh check, then mrforge build"}
 
 
-def preview(root: Path, focus: str | None = None) -> dict:
-    """build/preview/<mesh>.png: vanilla | edited, front and side, so an edit is looked at before the 2-minute cook."""
+PREVIEW_VIEWS = ("front", "back", "side", "below", "q34", "backlow", "backq", "frontlow", "top")
+DEFAULT_VIEWS = ["front", "side"]
+FOCUS_REGIONS = ("chest", "crotch", "hem", "face")
+POSE_BONES = ("thigh_l", "thigh_r")  # UE mannequin thighs: --pose swings them opposite ways
+DIFFUSE_PARAMS = ("PM_Diffuse", "BaseColor", "Diffuse", "Albedo")
+
+
+def parse_center(text: str) -> list[float]:
+    try:
+        v = [float(x) for x in str(text).split(",")]
+    except ValueError:
+        v = []
+    if len(v) != 3 or not all(math.isfinite(x) for x in v):
+        raise UsageError(f"--center {text!r} is not x,y,z", "metres in Blender space, e.g. --center 0,-0.1,1.3 "
+                         "(the character faces -Y, +Z up; a preview result lists the centre it used)")
+    return v
+
+
+def _focus(name: str, rig: dict, roots: dict) -> dict:
+    """Camera target for a named close-up (bone heads, posed) or a bone."""
+    have = lambda bs: [b for b in bs if b in rig]  # noqa: E731
+    thighs, calves = have(POSE_BONES), have(("calf_l", "calf_r"))
+    spec = {"chest": {"from": have(roots.get("chest", [])) or have(("spine_05", "spine_04")), "size": 0.5},
+            "crotch": {"from": thighs, "dz": -0.05, "size": 0.4},
+            "hem": {"from": thighs, "to": calves, "t": 0.35, "size": 0.7},
+            "face": {"from": have(("head",)), "dz": 0.08, "size": 0.35}}.get(name)
+    if spec is None:
+        if name not in rig:
+            raise UsageError(f"--focus {name!r} is neither a close-up nor a bone of this mesh",
+                             f"one of {', '.join(FOCUS_REGIONS)}, a bone name (e.g. spine_04), or --center x,y,z --size m")
+        return {"name": name, "from": [name], "size": 0.6}
+    if not spec["from"] or ("to" in spec and not spec["to"]):
+        raise UsageError(f"--focus {name}: this rig lacks the bones it centres on", "use --center x,y,z --size m")
+    return {"name": name, **spec}
+
+
+def preview_settings(rig: dict, slots: list[str], roots: dict, focus=None, center=None, size=None, pose=0.0,
+                     jiggle=0.0, only=None, hide=None, views=None, res=512, tex=None, base: Path | None = None) -> dict:
+    """Validated preview options (before any Blender run). rig: bone -> parent; slots: the mesh's slot names; roots:
+    soft-tissue roots per region (the bones --jiggle swings)."""
+    views = [v for v in (views or ",".join(DEFAULT_VIEWS)).split(",") if v.strip()]
+    views = list(dict.fromkeys(v.strip() for v in views))
+    bad = [v for v in views if v not in PREVIEW_VIEWS]
+    if bad or not views:
+        raise UsageError(f"unknown view {bad or views}", f"--views takes a comma list of: {', '.join(PREVIEW_VIEWS)}")
+    if not 64 <= int(res) <= 4096:
+        raise UsageError(f"--res {res} is outside 64..4096", "pixels per view, e.g. --res 800 for close-ups")
+    if size is not None and not (math.isfinite(size) and 0.01 <= size <= 10):
+        raise UsageError(f"--size {size} is outside 0.01..10", "metres the view spans, e.g. --size 0.4 for a close-up")
+    for opt, v, lim in (("--pose", pose, 90), ("--jiggle", jiggle, 60)):
+        if not (math.isfinite(v) and abs(v) <= lim):
+            raise UsageError(f"{opt} {v} is outside -{lim}..{lim}", f"degrees, e.g. {opt} {35 if opt == '--pose' else 15}")
+    out = {"views": views, "res": int(res), "center": parse_center(center) if center is not None else None,
+           "size": size, "focus": _focus(focus, rig, roots) if focus else None, "only": list(only or []),
+           "hide": list(hide or []), "tex": []}
+    for opt, subs in (("--only", out["only"]), ("--hide", out["hide"])):
+        for x in subs:
+            if not any(x in sl for sl in slots):
+                raise UsageError(f"{opt} {x!r} matches no slot", f"slots: {', '.join(slots)} (substring match)")
+    if pose:
+        bones = [b for b in POSE_BONES if b in rig]
+        if not bones:
+            raise UsageError("--pose: this rig has no thigh_l/thigh_r", "leave --pose out for this mesh")
+        out["pose"] = {"deg": float(pose), "bones": bones}
+    if jiggle:
+        bones = [b for bs in roots.values() for b in bs]
+        if not bones:
+            raise UsageError("--jiggle: no soft-tissue bones found on this rig",
+                             "add a physics chain first (mrforge phys add-chain --root <bone>) or leave --jiggle out")
+        out["jiggle"] = {"deg": float(jiggle), "bones": bones}
+    for item in tex or []:
+        sub, sep, path = str(item).partition("=")
+        if not sep or not sub or not path:
+            raise UsageError(f"--tex {item!r} is not Slot=file", "e.g. --tex Body=work/example/<container>/<texture>.png")
+        if not any(sub in sl for sl in slots):
+            raise UsageError(f"--tex {sub!r} matches no slot", f"slots: {', '.join(slots)} (substring match)")
+        f = Path(path)
+        if not f.is_absolute() and not f.is_file() and base is not None:
+            f = Path(base) / path
+        if not f.is_file():
+            raise UsageError(f"--tex {path!r}: no such file", "give an image path (absolute, or relative to the "
+                             "current folder or the project)")
+        out["tex"].append((sub, str(f.resolve())))
+    return out
+
+
+def preview_label(st: dict) -> str:
+    """File label of a non-default preview ('' for the default call, whose sheet keeps the name <mesh>.png)."""
+    parts = []
+    if st.get("focus"):
+        parts.append(st["focus"]["name"])
+    if st.get("center"):
+        parts.append("center")
+    for k in ("pose", "jiggle"):
+        if st.get(k):
+            parts.append(f"{k}{st[k]['deg']:g}")
+    parts += [f"only-{x}" for x in st.get("only", [])] + [f"hide-{x}" for x in st.get("hide", [])]
+    if st.get("views") != DEFAULT_VIEWS:
+        parts.append("-".join(st["views"]))
+    if st.get("res") != 512:
+        parts.append(f"{st['res']}px")
+    if st.get("size") and not st.get("focus"):
+        parts.append(f"{st['size']:g}m")
+    if st.get("tex"):
+        parts.append("tex")
+    return re.sub(r"[^A-Za-z0-9_.-]+", "_", "_".join(parts))[:80]
+
+
+def slot_textures(root: Path, um: Path, slots: list[str], edited: bool) -> dict[str, str]:
+    """slot -> diffuse PNG: the slot material's diffuse parameter (material JSON from mesh export), the project's
+    working copy in work/textures for the edited mesh (what the build ships), else the exported vanilla PNG."""
+    exp = Path(root) / "work" / "mesh" / "vanilla"
+    lobby = um.stem.endswith("_Lobby")
+    jsons: dict[str, list[Path]] = {}
+    pngs: dict[str, Path] = {}
+    for f in exp.rglob("*"):
+        if f.suffix.lower() == ".json":
+            jsons.setdefault(f.stem, []).append(f)
+        elif f.suffix.lower() == ".png":
+            pngs.setdefault(f.stem, f)
+    out = {}
+    for slot in slots:
+        cands = sorted(jsons.get(slot.split(".")[0], []), key=lambda f: ("/lobby/" in f.as_posix().lower()) != lobby)
+        texs = load_json(cands[0], {}).get("Textures", {}) if cands else {}
+        if not isinstance(texs, dict):
+            continue
+        key = next((k for k in DIFFUSE_PARAMS if k in texs), None) or next(
+            (k for k in texs if any(t in k.lower() for t in ("diffuse", "basecolor", "albedo"))), None)
+        if not key:
+            continue
+        ref = texs[key]
+        mm = re.search(r"'([^']+)'", str(ref.get("ObjectName", ""))) if isinstance(ref, dict) else None
+        name = mm.group(1) if mm else Path(str(ref.get("ObjectPath", "") if isinstance(ref, dict) else "")).stem.split(".")[0]
+        work = Path(root) / "work" / "textures" / f"{name}.png"
+        png = work if edited and work.is_file() else pngs.get(name)
+        if png:
+            out[slot] = str(png.resolve())
+    return out
+
+
+def _rel(root: Path, path: str) -> str:
+    try:
+        return Path(path).resolve().relative_to(Path(root).resolve()).as_posix()
+    except ValueError:
+        return str(path)
+
+
+def preview(root: Path, focus: str | None = None, center=None, size=None, pose: float = 0.0, jiggle: float = 0.0,
+            only=None, hide=None, views=None, res: int = 512, tex=None, textured: bool = True) -> dict:
+    """build/preview/<mesh>[.<label>].png: vanilla | edited per view, so an edit is looked at before the cook.
+
+    Textured with the slots' diffuse textures (edited: the project's work/textures), optionally posed (thighs swung),
+    jiggled (soft-tissue bones at the given angle), cropped to a close-up, with slots hidden. The individual views
+    stay in build/preview/views/. Neither .blend is saved."""
     from PIL import Image, ImageDraw
     root = Path(root)
-    addon = T.tool_dir(T.require("ueformat-blender"))
     prev = root / "build" / "preview"
     prev.mkdir(parents=True, exist_ok=True)
-    out = []
+    sheets, views_out, renders, tex_used, settings = [], [], {}, {}, None
     for um in _uemodels(root):
         b = root / "work" / "mesh" / (um.stem + ".blend")
-        if not b.is_file():
-            raise ForgeError("NO_BLEND", f"{b.name} missing", "mrforge mesh blend")
-        vb = prev / f"{um.stem}.vanilla.blend"
-        if not vb.is_file():
-            run_blender(["import", str(addon), str(um), str(vb)])
-        for tag, src in (("vanilla", vb), ("edited", b)):
-            run_blender(["render", str(src), str(prev / f"{um.stem}.{tag}")] + ([focus] if focus else []))
-        tiles = [Image.open(prev / f"{um.stem}.{tag}_{v}.png").convert("RGB")
-                 for v in ("front", "side") for tag in ("vanilla", "edited")]
+        van = load_json(root / "work" / "mesh" / (um.stem + ".vanilla.json"), {})
+        if not b.is_file() or not van:
+            raise ForgeError("NO_BLEND", f"{b.name} or its vanilla summary missing", "mrforge mesh blend")
+        rig = rig_of(van)
+        slots = [sl for mm in van.get("meshes", []) for sl in mm.get("material_slots", [])]
+        roots, _ = soft_roots(root, rig)
+        st = preview_settings(rig, slots, roots, focus, center, size, pose, jiggle, only, hide, views, res, tex, root)
+        label = "_".join(x for x in (preview_label(st), "" if textured else "flat") if x)
+        name = um.stem + (f".{label}" if label else "")
+        vdir = prev / "views" / name
+        shutil.rmtree(vdir, ignore_errors=True)
+        vdir.mkdir(parents=True)
+        vb = vanilla_blend(root, um)
+        edited_tex = slot_textures(root, um, slots, True) if textured else {}
+        for sub, path in st["tex"]:
+            edited_tex.update({sl: path for sl in slots if sub in sl})
+        jobs = [{"blend": str(vb.resolve()), "prefix": str((vdir / "vanilla").resolve()),
+                 "tex": slot_textures(root, um, slots, False) if textured else {}},
+                {"blend": str(b.resolve()), "prefix": str((vdir / "edited").resolve()), "tex": edited_tex}]
+        spec = {k: v for k, v in st.items() if k != "tex"}
+        spec.update(jobs=jobs, textured=textured)
+        sp = prev / f"{name}.look.json"
+        save_json(sp, spec)
+        try:
+            r = run_blender(["render", str(sp.resolve())], timeout=1800)
+        finally:
+            sp.unlink(missing_ok=True)
+        tiles, labels = [], []
+        extra = " ".join(x for x in (st["focus"]["name"] if st.get("focus") else "",
+                                     f"pose {st['pose']['deg']:g}" if st.get("pose") else "",
+                                     f"jiggle {st['jiggle']['deg']:g}" if st.get("jiggle") else "") if x)
+        for v in st["views"]:
+            for tag in ("vanilla", "edited"):
+                f = vdir / f"{tag}_{v}.png"
+                tiles.append(Image.open(f).convert("RGB"))
+                labels.append(f"{um.stem}  {v} {tag}" + (f"  {extra}" if extra else ""))
+                views_out.append(str(f))
         w, h = tiles[0].size
-        sheet = Image.new("RGB", (w * 4, h + 24), (30, 30, 30))
+        cols = min(4, len(tiles))
+        rows = -(-len(tiles) // cols)
+        sheet = Image.new("RGB", (w * cols, (h + 24) * rows), (30, 30, 30))
         dr = ImageDraw.Draw(sheet)
-        for i, (im, label) in enumerate(zip(tiles, ("front vanilla", "front edited", "side vanilla", "side edited"))):
-            sheet.paste(im, (i * w, 24))
-            dr.text((i * w + 6, 6), f"{um.stem}  {label}", fill=(230, 230, 230))
-        png = prev / f"{um.stem}.png"
+        for i, (im, lab) in enumerate(zip(tiles, labels)):
+            x, y = (i % cols) * w, (i // cols) * (h + 24)
+            sheet.paste(im, (x, y + 24))
+            dr.text((x + 6, y + 6), lab, fill=(230, 230, 230))
+        png = prev / f"{name}.png"
         sheet.save(png)
-        for f in prev.glob(f"{um.stem}.*_*.png"):
-            f.unlink()
-        out.append(str(png))
-    return {"previews": out, "next": "open the PNGs and look at them, then mrforge build"}
+        sheets.append(str(png))
+        renders[um.stem] = [{k: x[k] for k in ("center", "size", "posed_bones", "hidden_faces")} for x in r["looks"]]
+        tex_used[um.stem] = {tag: {sl: _rel(root, p_) for sl, p_ in x["textures"].items()}
+                             for tag, x in zip(("vanilla", "edited"), r["looks"])}
+        settings = {k: v for k, v in st.items() if k != "tex"} | {"tex": [f"{s_}={Path(p_).name}" for s_, p_ in st["tex"]]}
+    return {"previews": sheets, "views": views_out, "settings": settings, "renders": renders, "textures": tex_used,
+            "next": "open the PNGs and look at them (close-ups at full size), then mrforge mesh check and mrforge build"}
 
 
 def compare_bind(vanilla: list[dict], built: list[dict], pos_tol: float = 0.05, rot_tol: float = 1e-3,
@@ -408,64 +719,188 @@ def export_from_mod(utoc: Path | None, packages: list[str], dest: Path, game_arg
 
     utoc=None exports vanilla only. mode "converted" gives .uemodel meshes; "properties" gives FModel JSON."""
     groot, _ = find_game(game_arg)
-    usmap = require_usmap(version(groot)["changelist"])
-    key = aes_key()
-    if not key:
-        raise EnvError("AES_KEY_MISSING", "no AES key stored", "run: mrforge sync")
-    T.require("fmodel-mcp")
-    oodle = T.tool_dir(T.entry("uassettool")) / "oo2core_9_win64.dll"
-    out_root = home() / "cache" / "fmcp" / "out"
+    usmap, key = _fmodel_prereqs(groot)
     dest.mkdir(parents=True, exist_ok=True)
     found = {}
     utoc = Path(utoc) if utoc else None
-    with vanilla_view(groot) as view:
-        if utoc:
-            md = view / "~mods"
-            md.mkdir()
-            for f in utoc.parent.glob(utoc.stem + ".*"):
-                if f.suffix.lower() in (".utoc", ".ucas", ".pak"):
-                    shutil.copyfile(f, md / f.name)
-        cfg = fmcp.write_config(home() / "cache" / "fmcp" / "readback.json", [view, usmap.parent], out_root,
-                                oodle if oodle.is_file() else None)
-        argv = T.argv_for("fmodel-mcp")
-        with fmcp.McpClient(argv + ["--config", str(cfg)], cwd=str(Path(argv[-1]).parent)) as c:
-            c.initialize()
-            sid = c.call("fmodel_open_game", {"options": {"directory": str(view), "game": GAME_PROFILE,
-                                                          "mappingsPath": str(usmap), "aesKeys": {"0" * 32: key}}},
-                         timeout=600)["sessionId"]
-            try:
-                for pkg in packages:
-                    hits = c.call("fmodel_search_assets", {"sessionId": sid, "query": Path(pkg).stem, "packagesOnly": True})
-                    arch = [h.get("archive", "") for h in hits.get("items", []) if h["path"].lower() == pkg.lower()]
-                    if utoc and not any(a.lower() == utoc.name.lower() for a in arch):
-                        raise ForgeError("MESH_NOT_IN_MOD", f"{pkg} not found in {utoc.name} (archives {arch})",
-                                         "rebuild the mod (mrforge build) and check dist/ holds this mesh; mrforge validate")
-                    if not utoc and not arch:
-                        raise ForgeError("PACKAGE_NOT_IN_BUILD", f"{pkg} not found in the game containers",
-                                         "mrforge index (after a game patch: mrforge sync, index, rebase); "
-                                         "mrforge skin inspect <id> lists the packages")
-                    req = {"paths": [pkg], "mode": mode}
-                    if mode == "converted":
-                        req.update(meshFormat="UEFormat", textureFormat="Png")
-                    job = c.call("fmodel_start_export", {"sessionId": sid, "request": req})
-                    st = fmcp.wait_job(c, sid, job["jobId"])
-                    try:
-                        if st["state"] != "completed":
-                            raise ForgeError("MESH_READBACK_FAILED", f"{pkg}: {st['state']} {st.get('error')}",
-                                             "mrforge doctor (fmodel-mcp, mapping, AES key); then run the step again")
-                        um = next(Path(st["outputDirectory"]).rglob(Path(pkg).stem + ext), None)
-                        if um:
-                            found[pkg] = dest / um.name
-                            shutil.copyfile(um, found[pkg])
-                    finally:
-                        if st.get("outputDirectory"):
-                            shutil.rmtree(Path(st["outputDirectory"]), ignore_errors=True)
-            finally:
-                try:
-                    c.call("fmodel_close_game", {"sessionId": sid}, timeout=60)
-                except ForgeError:
-                    pass
+    with fmodel_session(groot, usmap, key, [utoc] if utoc else None, "readback.json") as (c, sid):
+        for pkg in packages:
+            arch = archives_of(c, sid, pkg)
+            if utoc and not any(a.lower() == utoc.name.lower() for a in arch):
+                raise ForgeError("MESH_NOT_IN_MOD", f"{pkg} not found in {utoc.name} (archives {arch})",
+                                 "rebuild the mod (mrforge build) and check dist/ holds this mesh; mrforge validate")
+            if not utoc and not arch:
+                raise ForgeError("PACKAGE_NOT_IN_BUILD", f"{pkg} not found in the game containers",
+                                 "mrforge index (after a game patch: mrforge sync, index, rebase); "
+                                 "mrforge skin inspect <id> lists the packages")
+
+            def take(item, fp, outdir, pkg=pkg):
+                if fp.name == Path(pkg).stem + ext and pkg not in found:
+                    found[pkg] = dest / fp.name
+                    shutil.copyfile(fp, found[pkg])
+            run_export(c, sid, [pkg], mode, "MESH_READBACK_FAILED",
+                       "mrforge doctor (fmodel-mcp, mapping, AES key); then run the step again", take)
     return found
+
+
+# --- donor / reference export from another mod ------------------------------------------------------------------
+
+def mod_containers(src) -> list[Path]:
+    """The containers of a mod: a .utoc/.pak (a .ucas means its .utoc), or every container below a folder (IoStore by
+    its .utoc; a .pak only without an IoStore companion, like mods list)."""
+    src = Path(src)
+    if src.is_file():
+        if src.suffix.lower() == ".ucas" or (src.suffix.lower() == ".pak" and src.with_suffix(".utoc").is_file()):
+            src = src.with_suffix(".utoc")  # an IoStore mod is its .utoc (its .pak is a stub)
+        if src.suffix.lower() not in (".utoc", ".pak") or not src.is_file():
+            raise UsageError(f"{src.name} is not a mod container", "give the mod's folder or its .utoc/.pak file")
+        return [src]
+    if not src.is_dir():
+        raise UsageError(f"{src} does not exist", "give the mod's folder or its .utoc/.pak file "
+                         "(mrforge mods list shows the installed mods and their folders)")
+    out = []
+    for dirpath, dirnames, filenames in os.walk(src):
+        dirnames.sort()
+        names = set(filenames)
+        for fn in sorted(filenames):
+            low = fn.lower()
+            if low.endswith(".utoc") or (low.endswith(".pak") and fn[:-4] + ".utoc" not in names):
+                out.append(Path(dirpath) / fn)
+    if not out:
+        raise UsageError(f"no .utoc or .pak below {src}", "give the folder that holds the mod's .utoc/.ucas/.pak files")
+    return out
+
+
+def donor_packages(packages: list[str], hero_id: str) -> tuple[list[str], list[str]]:
+    """(kept, skipped): a donor keeps this hero's packages and any outside Characters/ (a mod's own folders); other
+    heroes' packages are skipped (a jiggle pack for every hero would otherwise export them all)."""
+    keep, skip = [], []
+    for p in packages:
+        parts = p.split("/")
+        low = [x.lower() for x in parts]
+        if "characters" in low:
+            i = low.index("characters")
+            hero = parts[i + 1] if i + 1 < len(parts) else ""
+            if hero.isdigit() and hero != str(hero_id):
+                skip.append(p)
+                continue
+        keep.append(p)
+    return keep, skip
+
+
+def donor_names(packages: list[str]) -> dict[str, str]:
+    """File stem per package; two packages with one name (different folders) get their folder as a prefix."""
+    stems: dict[str, list[str]] = {}
+    for p in packages:
+        stems.setdefault(Path(p).stem.lower(), []).append(p)
+    out = {}
+    for p in packages:
+        st = Path(p).stem
+        out[p] = st if len(stems[st.lower()]) == 1 else f"{Path(p).parent.name}_{st}"
+    return out
+
+
+def _is_physics_pkg(pkg: str) -> bool:
+    st = Path(pkg).stem
+    return st.startswith("Post_") and st.endswith("Physics")
+
+
+def export_donor(root: Path, src, game_arg=None) -> dict:
+    """mesh export --from-mod: another mod's meshes (.blend each), textures (PNG), material parameters and physics
+    (JSON) into work/example/<container>/, as the game loads that mod over vanilla. Reference/donor data only: nothing
+    here becomes the project's vanilla, and work/mesh is not touched."""
+    from . import mods as MO
+    root = Path(root)
+    m = P.manifest(root)
+    conts = mod_containers(src)
+    groot, _ = find_game(game_arg)
+    usmap, key = _fmodel_prereqs(groot)
+    addon = T.tool_dir(T.require("ueformat-blender"))
+    dest = root / "work" / "example"
+    t0 = time.time()
+    res = {"source": Path(src).name, "dest": str(dest), "containers": [], "meshes": [], "textures": [], "materials": [],
+           "physics": [], "other": [], "skipped_other_hero": 0, "unreadable": []}
+    for cont in conts:
+        info = MO._inspect(cont)
+        bad = MO.bad_flags(info)
+        pk = info.get("packages", [])
+        if bad or not pk:
+            why = ", ".join(bad) if bad else ("legacy .pak: its package list is not readable" if cont.suffix.lower() == ".pak"
+                                              else "no packages listed")
+            res["unreadable"].append({"container": cont.name, "reason": why + (f" ({info['error']})" if info.get("error") else "")})
+            continue
+        keep, skip = donor_packages(pk, m["hero_id"])
+        res["skipped_other_hero"] += len(skip)
+        names = donor_names(keep)
+        outd = dest / cont.stem
+        got: dict[str, list[Path]] = {}
+        with fmodel_session(groot, usmap, key, [cont], "donor.json") as (c, sid):
+            mine = []
+            for p in keep:
+                arch = archives_of(c, sid, p)
+                if any(a.lower() == cont.name.lower() for a in arch):
+                    mine.append(p)
+                else:
+                    res["unreadable"].append({"container": cont.name, "package": p,
+                                              "reason": f"resolves to {arch or 'nothing'}, not to this container"})
+            by_lower = {p.lower(): p for p in mine}
+
+            def take(item, fp, outdir):
+                pkg = by_lower.get(str(item.get("path", "")).lower())
+                if not pkg or fp.stem.lower() != Path(pkg).stem.lower() or fp.suffix.lower() not in (".uemodel", ".png", ".json"):
+                    return  # files a package drags along (vanilla materials of a mesh): not this mod's own data
+                outd.mkdir(parents=True, exist_ok=True)
+                target = outd / (names[pkg] + fp.suffix.lower())
+                shutil.copyfile(fp, target)
+                got.setdefault(pkg, []).append(target)
+            fix = "mrforge doctor (fmodel-mcp, mapping, AES key); then mrforge mesh export --from-mod again"
+            conv = [p for p in mine if not _is_physics_pkg(p)]
+            if conv:
+                run_export(c, sid, conv, "converted", "MOD_EXPORT_FAILED", fix, take)
+            props = [p for p in mine if p not in got]
+            if props:
+                run_export(c, sid, props, "properties", "MOD_EXPORT_FAILED", fix, take)
+        res["containers"].append({"container": cont.name, "packages": len(pk), "this_hero": len(keep),
+                                  "exported": len(got), "folder": str(outd)})
+        for p in mine:
+            if p not in got:
+                res["unreadable"].append({"container": cont.name, "package": p, "reason": "the export wrote nothing for it"})
+        for p, files in got.items():
+            for f in files:
+                if f.suffix == ".uemodel":
+                    b = f.with_suffix(".blend")
+                    try:
+                        r = run_blender(["import", str(addon), str(f), str(b)])
+                    except ForgeError as e:
+                        res["unreadable"].append({"container": cont.name, "package": p, "reason": f"Blender import: {e.message}"})
+                        continue
+                    res["meshes"].append({"package": p, "blend": str(b), "uemodel": str(f),
+                                          "vertices": sum(x["vertices"] for x in r["meshes"]),
+                                          "material_slots": [s for x in r["meshes"] for s in x["material_slots"]],
+                                          "bones": sum(a["bone_count"] for a in r["armatures"])})
+                elif f.suffix == ".png":
+                    res["textures"].append(str(f))
+                else:
+                    j = load_json(f, None)
+                    typ = j[0].get("Type") if isinstance(j, list) and j and isinstance(j[0], dict) else None
+                    if _is_physics_pkg(p) or typ == "AnimBlueprintGeneratedClass":
+                        res["physics"].append(str(f))
+                    elif typ == "MaterialInstanceConstant" or (isinstance(j, dict) and "Textures" in j and "Scalars" in j):
+                        res["materials"].append(str(f))
+                    else:
+                        res["other"].append(str(f))
+    if not any(res[k] for k in ("meshes", "textures", "materials", "physics", "other")):
+        raise ForgeError("MOD_NOTHING_EXPORTED", f"nothing exported from {Path(src).name}: "
+                         + "; ".join(f"{u['container']}{' ' + Path(u['package']).stem if u.get('package') else ''}: {u['reason']}"
+                                     for u in res["unreadable"][:6])
+                         + (f"; {res['skipped_other_hero']} packages belong to other heroes" if res["skipped_other_hero"] else ""),
+                         f"pick an unencrypted IoStore mod of hero {m['hero_id']} (mrforge mods list: flags_bad shows "
+                         "encrypted containers)")
+    res["seconds"] = round(time.time() - t0, 1)
+    save_json(dest / "donors.json", {**load_json(dest / "donors.json", {}), Path(src).name: res})
+    res["next"] = ("append or join from the .blend files in Blender (give slots that share one material their own copy "
+                   "before a join), then mrforge mesh check; mrforge tex replace <texture> <png> --keep-size for its textures")
+    return res
 
 
 def bind_check(root: Path, utoc: Path, packages: list[str], game_arg=None) -> dict:
@@ -539,10 +974,27 @@ def check(root: Path) -> tuple[dict, bool]:
         van = load_json(root / "work" / "mesh" / (um.stem + ".vanilla.json"), {})
         if not b.is_file() or not van:
             raise ForgeError("NO_BLEND", f"{b.name} or its vanilla summary missing", "mrforge mesh blend")
-        cur = run_blender(["summary", str(b)])
+        edited = van.get("blend_sha256") != sha256_file(b)
+        cur = run_blender(["summary", str(b)] + ([str(SEAM.COLLECT)] if edited else []))
         probs = compare(van, cur)
-        ok = ok and not probs
-        out.append({"mesh": um.stem, "problems": probs,
-                    "triangles": sum(x["triangles"] for x in cur["meshes"]),
-                    "vanilla_triangles": sum(x["triangles"] for x in van["meshes"])})
+        entry = {"mesh": um.stem, "problems": probs,
+                 "triangles": sum(x["triangles"] for x in cur["meshes"]),
+                 "vanilla_triangles": sum(x["triangles"] for x in van["meshes"])}
+        if edited:
+            rig = rig_of(van)
+            roots, notes = soft_roots(root, rig)
+            ev = SEAM.evaluate(cur["seams"], vanilla_seams(root, um), soft_bones(roots, rig))
+            entry["seams"] = {**ev["report"], "soft_bones": roots, "notes": notes, "fix": SEAM_FIX}
+            entry["seam_problems"], entry["seam_warnings"] = ev["problems"], ev["warnings"]
+        else:
+            entry["seams"] = "not tested: the .blend is the unedited import"
+            entry["seam_problems"], entry["seam_warnings"] = [], []
+        ok = ok and not probs and not entry["seam_problems"]
+        out.append(entry)
     return {"checks": out}, ok
+
+
+SEAM_FIX = ("weld the coincident vertices where the pieces are one surface (Blender: select them, Merge by Distance "
+            "0.05 mm), or give the cloth the weights of the skin under it (Data Transfer modifier from the skin: vertex "
+            "groups, nearest face interpolated) so both sides carry the same weights; seams.worst lists positions "
+            "(metres) and both weight sets")

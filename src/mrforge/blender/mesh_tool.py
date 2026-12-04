@@ -1,11 +1,13 @@
 """Headless Blender helper for mrforge (run: blender -b --factory-startup --python mesh_tool.py -- <cmd> ...).
 
 Commands
-  import <addon_parent> <file.uemodel> <out.blend>   import with ueformat-blender (never installed), save
+  import <addon_parent> <file.uemodel> <out.blend> [threshold]   import with ueformat-blender (never installed),
+                                                     save (+ seam data of the fresh import)
   fbx <in.blend> <out.fbx>                           export FBX without leaf bones
-  summary <in.blend>                                 print bones, material slots, vertex groups, counts
+  summary <in.blend> [threshold]                     print bones, material slots, vertex groups, counts (+ seam data)
   inflate <in.blend> <spec.json> [out.blend]         scale the skin around bones by their weights, save (in place)
-  render <in.blend> <out_prefix> [focus_bone]        front + side workbench renders (<prefix>_front.png, _side.png)
+  render <spec.json>                                 textured/posed/close-up workbench renders per spec (never saves)
+  render <in.blend> <out_prefix> [focus_bone]        legacy: front + side renders (<prefix>_front.png, _side.png)
   bones <addon_parent> <file.uemodel>                raw reference-skeleton transforms (position, rotation, scale)
   normals <addon_parent> <a.uemodel> <b.uemodel>     per-corner normal deviation of b from a (degrees)
 Every command prints one line `MRFORGE_JSON:{...}`.
@@ -34,6 +36,57 @@ def summary() -> dict:
             h = hashlib.sha256(json.dumps(bones).encode()).hexdigest()
             arms.append({"name": ob.name, "bone_count": len(bones), "bones": bones, "hierarchy_sha256": h})
     return {"meshes": meshes, "armatures": arms}
+
+
+def seam_data(threshold: float) -> dict:
+    """Coincident vertices with different bone weights and lone open skin edges, for seam.evaluate (mesh check).
+
+    Every mesh object is read on its own (vertex indices are per object); positions are world space, metres."""
+    import numpy as np
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import seam
+    out = {"version": seam.VERSION, "tolerance": seam.TOL, "threshold": threshold, "vertices": 0,
+           "coincident_groups": 0, "mismatches": [], "lone_skin_edges": []}
+    for ob in [o for o in bpy.data.objects if o.type == "MESH"]:
+        me = ob.data
+        n = len(me.vertices)
+        co = np.empty(n * 3, dtype=np.float64)
+        me.vertices.foreach_get("co", co)
+        m = np.array(ob.matrix_world)
+        pts = (co.reshape(n, 3) @ m[:3, :3].T + m[:3, 3]).tolist()
+        gn = {g.index: g.name for g in ob.vertex_groups}
+        weights = [{gn[e.group]: e.weight for e in v.groups if e.weight > seam.WEIGHT_MIN and e.group in gn}
+                   for v in me.vertices]
+        names = [s.material.name if s.material else s.name for s in ob.material_slots]
+        npoly, nloop = len(me.polygons), len(me.loops)
+        mat = np.empty(npoly, dtype=np.int64)
+        me.polygons.foreach_get("material_index", mat)
+        total = np.empty(npoly, dtype=np.int64)
+        me.polygons.foreach_get("loop_total", total)
+        lv = np.empty(nloop, dtype=np.int64)
+        me.loops.foreach_get("vertex_index", lv)
+        le = np.empty(nloop, dtype=np.int64)
+        me.loops.foreach_get("edge_index", le)
+        loop_poly = np.repeat(np.arange(npoly), total)
+        slot_sets = [set() for _ in range(n)]
+        for v, s in set(zip(lv.tolist(), mat[loop_poly].tolist())):
+            slot_sets[v].add(names[s] if 0 <= s < len(names) else str(s))
+        groups = seam.coincident_groups(pts)
+        out["vertices"] += n
+        out["coincident_groups"] += len(groups)
+        out["mismatches"] += seam.mismatches(groups, weights, slot_sets, pts, threshold)
+        # open edges: used by exactly one face corner
+        uses = np.bincount(le, minlength=len(me.edges))
+        open_e = np.nonzero(uses == 1)[0]
+        face_of = np.zeros(len(me.edges), dtype=np.int64)
+        face_of[le] = loop_poly
+        ev = np.empty(len(me.edges) * 2, dtype=np.int64)
+        me.edges.foreach_get("vertices", ev)
+        ev = ev.reshape(-1, 2)
+        partnered = {i for g in groups for i in g}
+        edges = [(int(ev[e, 0]), int(ev[e, 1]), int(mat[face_of[e]])) for e in open_e]
+        out["lone_skin_edges"] += seam.lone_edges(edges, partnered, weights, pts, names)
+    return out
 
 
 def inflate(spec: dict) -> dict:
@@ -99,42 +152,155 @@ def inflate(spec: dict) -> dict:
     return {"inflate": report}
 
 
-def render(prefix: str, focus: str | None) -> dict:
+# Camera directions (from the target toward the camera). The character faces -Y (Unreal forward imported by UEFormat),
+# her left is +X: front looks from -Y, side from +X.
+VIEW_DIRS = {"front": (0, -1, 0), "back": (0, 1, 0), "side": (1, 0, 0), "below": (0, 0.001, -1),
+             "q34": (0.7, -0.7, 0.1), "backlow": (0, 0.75, -0.65), "backq": (0.6, 0.75, -0.1),
+             "frontlow": (0, -0.75, -0.65), "top": (0, -0.001, 1)}
+
+
+def _side_sign(name: str) -> int:
+    n = name.lower()
+    return -1 if n.startswith("r_") or n.endswith("_r") or "_r_" in n else 1
+
+
+def _look_materials(ob, tex: dict) -> dict:
+    """Preview-only materials (in memory, never saved): the slot's texture when one is given, else a distinct flat
+    colour per slot. Slot names are kept."""
+    import colorsys
+    used = {}
+    for si, slot in enumerate(ob.material_slots):
+        m = slot.material
+        if m is None:
+            continue
+        name = m.name
+        img = tex.get(name) or tex.get(name.split(".")[0])
+        m.use_nodes = True
+        nt = m.node_tree
+        nt.nodes.clear()
+        out = nt.nodes.new("ShaderNodeOutputMaterial")
+        bsdf = nt.nodes.new("ShaderNodeBsdfDiffuse")
+        nt.links.new(bsdf.outputs[0], out.inputs[0])
+        m.diffuse_color = (*colorsys.hsv_to_rgb((si * 0.137) % 1.0, 0.35, 0.8), 1.0)
+        if img:
+            node = nt.nodes.new("ShaderNodeTexImage")
+            node.image = bpy.data.images.load(img, check_existing=True)
+            node.image.alpha_mode = "NONE"  # game diffuse alpha holds masks, not opacity: it would see-through the slot
+            nt.links.new(node.outputs[0], bsdf.inputs[0])
+            nt.nodes.active = node
+            used[name] = img
+    return used
+
+
+def _drop_slots(ob, only: list, hide: list) -> int:
+    """Delete the faces of hidden slots (substring match; --only keeps just the matching slots). In memory only."""
+    import bmesh
+    names = [s.material.name if s.material else s.name for s in ob.material_slots]
+    idx = {i for i, n in enumerate(names) if any(h in n for h in hide)}
+    if only:
+        idx |= {i for i, n in enumerate(names) if not any(o in n for o in only)}
+    if not idx:
+        return 0
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    faces = [f for f in bm.faces if f.material_index in idx]
+    bmesh.ops.delete(bm, geom=faces, context="FACES")
+    bm.to_mesh(ob.data)
+    bm.free()
+    return len(faces)
+
+
+def render_look(spec: dict) -> dict:
+    """Renders per spec job: open the .blend, textures, hidden slots, pose and jiggle through the armature, camera on
+    a centre (bone-derived focus, explicit centre, or the posed body's bounds); never saves the .blend."""
     import math
-    from mathutils import Vector
-    arm = next(o for o in bpy.data.objects if o.type == "ARMATURE")
-    meshes = [o for o in bpy.data.objects if o.type == "MESH"]
-    if focus and focus in arm.data.bones:
-        center = arm.matrix_world @ arm.data.bones[focus].head_local
-        scale = 0.6
-    else:
-        pts = [o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
-        lo = Vector((min(p.x for p in pts), min(p.y for p in pts), min(p.z for p in pts)))
-        hi = Vector((max(p.x for p in pts), max(p.y for p in pts), max(p.z for p in pts)))
-        center, scale = (lo + hi) / 2, max(hi - lo) * 1.05
-    sc = bpy.context.scene
-    for o in list(bpy.data.objects):
-        if o.type not in ("MESH", "ARMATURE"):
-            bpy.data.objects.remove(o)
-    cam = bpy.data.cameras.new("mrf_cam")
-    cam.type, cam.ortho_scale = "ORTHO", scale
-    co = bpy.data.objects.new("mrf_cam", cam)
-    sc.collection.objects.link(co)
-    sc.camera = co
-    sc.render.engine = "BLENDER_WORKBENCH"
-    sc.display.shading.light = "STUDIO"
-    sc.display.shading.color_type = "SINGLE"
-    sc.render.resolution_x = sc.render.resolution_y = 512
-    out = {}
-    # The character faces -Y (Unreal forward imported by UEFormat): front camera on -Y, side camera on +X.
-    for view, off, rot in (("front", Vector((0, -3, 0)), (math.radians(90), 0, 0)),
-                           ("side", Vector((3, 0, 0)), (math.radians(90), 0, math.radians(90)))):
-        co.location = center + off
-        co.rotation_euler = rot
-        sc.render.filepath = f"{prefix}_{view}.png"
-        bpy.ops.render.render(write_still=True)
-        out[view] = sc.render.filepath
-    return {"renders": out}
+    from mathutils import Euler, Vector
+    out = []
+    for job in spec["jobs"]:
+        bpy.ops.wm.open_mainfile(filepath=job["blend"])
+        arm = next((o for o in bpy.data.objects if o.type == "ARMATURE"), None)
+        meshes = [o for o in bpy.data.objects if o.type == "MESH"]
+        textures, dropped = {}, 0
+        for ob in meshes:
+            textures.update(_look_materials(ob, job.get("tex", {})))
+            dropped += _drop_slots(ob, spec.get("only", []), spec.get("hide", []))
+            if arm and not any(md.type == "ARMATURE" for md in ob.modifiers):
+                md = ob.modifiers.new("mrf_arm", "ARMATURE")
+                md.object = arm
+        posed = []
+        if arm:
+            # Thigh swing: one leg forward, the other back, about the bone's local Z (UE mannequin flexion axis).
+            for name in spec.get("pose", {}).get("bones", []):
+                pb = arm.pose.bones.get(name)
+                if pb:
+                    pb.rotation_mode = "XYZ"
+                    pb.rotation_euler = Euler((0, 0, math.radians(spec["pose"]["deg"]) * _side_sign(name)), "XYZ")
+                    posed.append(name)
+            # Soft tissue swung as a physics chain would at its limit angle (children follow their root).
+            for name in spec.get("jiggle", {}).get("bones", []):
+                pb = arm.pose.bones.get(name)
+                if pb:
+                    d = math.radians(spec["jiggle"]["deg"])
+                    pb.rotation_mode = "XYZ"
+                    pb.rotation_euler = Euler((d, 0, d * 0.6 * _side_sign(name)), "XYZ")
+                    posed.append(name)
+        bpy.context.view_layer.update()
+        dg = bpy.context.evaluated_depsgraph_get()
+        f = spec.get("focus")
+        size = spec.get("size")
+        if spec.get("center"):
+            center = Vector(spec["center"])
+        elif f and arm:
+            def mean_head(names):
+                hs = [arm.matrix_world @ arm.pose.bones[n].head for n in names if n in arm.pose.bones]
+                return sum(hs, Vector()) / len(hs) if hs else None
+            center = mean_head(f["from"])
+            to = mean_head(f.get("to") or [])
+            if to is not None:
+                center = center + (to - center) * f.get("t", 0.0)
+            center = center + Vector((0, 0, f.get("dz", 0.0)))
+            size = size or f.get("size", 0.6)
+        else:
+            pts = []
+            for ob in meshes:
+                ev = ob.evaluated_get(dg)
+                pts += [ev.matrix_world @ Vector(c) for c in ev.bound_box]
+            lo = Vector((min(p.x for p in pts), min(p.y for p in pts), min(p.z for p in pts)))
+            hi = Vector((max(p.x for p in pts), max(p.y for p in pts), max(p.z for p in pts)))
+            center = (lo + hi) / 2
+            size = size or max(hi - lo) * 1.05
+        sc = bpy.context.scene
+        for o in list(bpy.data.objects):
+            if o.type not in ("MESH", "ARMATURE"):
+                bpy.data.objects.remove(o)
+        cam = bpy.data.cameras.new("mrf_cam")
+        cam.type, cam.ortho_scale = "ORTHO", size
+        cam.clip_start, cam.clip_end = 0.01, 50
+        co = bpy.data.objects.new("mrf_cam", cam)
+        sc.collection.objects.link(co)
+        sc.camera = co
+        sc.render.engine = "BLENDER_WORKBENCH"
+        sh = sc.display.shading
+        sh.light = "STUDIO"
+        sh.color_type = "TEXTURE" if spec.get("textured", True) else "SINGLE"
+        sh.show_cavity = True
+        sh.cavity_type = "BOTH"
+        sh.show_backface_culling = False
+        sc.render.resolution_x = sc.render.resolution_y = int(spec.get("res", 512))
+        sc.render.film_transparent = False
+        sc.world = sc.world or bpy.data.worlds.new("mrf_world")
+        sc.world.color = (0.22, 0.22, 0.24)  # mid grey: dark hair and black stockings stay readable
+        files = {}
+        for view in spec["views"]:
+            d = Vector(VIEW_DIRS[view]).normalized()
+            co.location = center + d * 5
+            co.rotation_euler = (-d).to_track_quat("-Z", "Y").to_euler()
+            sc.render.filepath = f"{job['prefix']}_{view}.png"
+            bpy.ops.render.render(write_still=True)
+            files[view] = sc.render.filepath
+        out.append({"blend": job["blend"], "renders": files, "center": [round(x, 4) for x in center],
+                    "size": round(size, 4), "posed_bones": posed, "textures": textures, "hidden_faces": dropped})
+    return {"looks": out}
 
 
 def add_missing_slots(ob, arm, names: list) -> list:
@@ -237,6 +403,8 @@ def main(argv):
                              "nothing was saved")
         bpy.ops.wm.save_as_mainfile(filepath=out)
         res = {"result": list(r), **summary()}
+        if len(argv) > 4:  # seam baseline of the fresh import (mesh check compares edits with it)
+            res["seams"] = seam_data(float(argv[4]))
     elif cmd == "fbx":
         bpy.ops.wm.open_mainfile(filepath=argv[1])
         added = []
@@ -280,8 +448,13 @@ def main(argv):
         bpy.ops.wm.save_as_mainfile(filepath=argv[3] if len(argv) > 3 else argv[1])
         res.update(summary())
     elif cmd == "render":
-        bpy.ops.wm.open_mainfile(filepath=argv[1])
-        res = render(argv[2], argv[3] if len(argv) > 3 else None)
+        if argv[1].lower().endswith(".json"):
+            res = render_look(json.load(open(argv[1], encoding="utf-8")))
+        else:  # legacy form: render <in.blend> <out_prefix> [focus_bone]
+            spec = {"jobs": [{"blend": argv[1], "prefix": argv[2]}], "views": ["front", "side"], "textured": False}
+            if len(argv) > 3:
+                spec["focus"] = {"from": [argv[3]], "size": 0.6}
+            res = render_look(spec)
     elif cmd == "bones":
         sys.path.insert(0, argv[1])
         from io_scene_ueformat.importer.archive.reader import FArchiveReader
@@ -326,6 +499,8 @@ def main(argv):
     elif cmd == "summary":
         bpy.ops.wm.open_mainfile(filepath=argv[1])
         res = summary()
+        if len(argv) > 2:
+            res["seams"] = seam_data(float(argv[2]))
     else:
         raise SystemExit(f"unknown command {cmd}")
     print("MRFORGE_JSON:" + json.dumps(res))

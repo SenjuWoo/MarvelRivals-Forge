@@ -695,7 +695,13 @@ def cmd_mesh(args, out):
     root = _project(args)
     a = args.action
     if a == "export":
-        d = X.export(root, args.lobby, args.game)
+        if args.from_mod and args.lobby:
+            raise UsageError("--lobby does not apply with --from-mod", "--from-mod exports every mesh the mod ships "
+                             "for this hero; drop --lobby")
+        d = X.export_donor(root, args.from_mod, args.game) if args.from_mod else X.export(root, args.lobby, args.game)
+        if args.from_mod:
+            out.warn([f"not exported: {u['container']}{' ' + u['package'] if u.get('package') else ''}: {u['reason']}"
+                      for u in d["unreadable"]])
     elif a == "blend":
         d = X.blend(root, args.force)
     elif a == "fbx":
@@ -706,7 +712,9 @@ def cmd_mesh(args, out):
         d = X.inflate(root, PH.region_bones(args.region, args.bone, PH.CHAIN_REGIONS, rig), args.factor, args.mesh,
                       not args.no_children)
     elif a == "preview":
-        d = X.preview(root, args.focus)
+        d = X.preview(root, args.focus, args.center, args.size, args.pose, args.jiggle, args.only, args.hide, args.views,
+                      args.res, args.tex, not args.flat)
+        out.gaps.append("preview poses through the armature only: corrective shape keys the game drives are not applied")
     elif a == "build":
         from .uebuild import build
         d = build(root, args.game)
@@ -723,6 +731,9 @@ def cmd_mesh(args, out):
             for prob in c["problems"]:
                 out.errors.append({"code": "MESH_CHECK", "message": f"{c['mesh']}: {prob}",
                                    "fix": "restore bone names/hierarchy and material slot names/order to vanilla"})
+            for prob in c.get("seam_problems", []):
+                out.errors.append({"code": "MESH_SEAM", "message": f"{c['mesh']}: {prob}", "fix": X.SEAM_FIX})
+            out.warn([f"{c['mesh']}: {w}" for w in c.get("seam_warnings", [])])
     else:
         raise UsageError(f"unknown mesh action {a}", "mrforge mesh --help")
     return d
@@ -730,7 +741,7 @@ def cmd_mesh(args, out):
 
 def cmd_build(args, out):
     from .build import run
-    d = run(_project(args), args.game)
+    d = run(_project(args), args.game, mesh_check=not args.no_mesh_check)
     out.warn(d.pop("warnings"))
     for pkg, c in d["mesh_checks"].items():
         for prob in c["problems"]:
@@ -1022,8 +1033,12 @@ def parser() -> argparse.ArgumentParser:
 
     s = add("mesh", cmd_mesh, "mesh route: export vanilla mesh, Blender .blend/FBX, body-shape edits, check, Unreal build")
     xs = s.add_subparsers(dest="action", required=True, parser_class=Parser)
-    t = xs.add_parser("export", description="export the skin's vanilla mesh (.uemodel + materials + PNG) via fmodel-mcp")
+    t = xs.add_parser("export", description="export the skin's vanilla mesh (.uemodel + materials + PNG) via fmodel-mcp; "
+                      "--from-mod: another mod's meshes (.blend), textures, materials and physics into work/example")
     t.add_argument("--lobby", action="store_true", help="also export the _Lobby mesh")
+    t.add_argument("--from-mod", metavar="PATH", help="a mod folder or its .utoc/.pak: export its meshes for this hero "
+                   "(any skin) as donor/reference .blend files, plus its textures (PNG), material parameters and physics "
+                   "(JSON), into work/example/<container>/; never becomes the project's vanilla")
     t = xs.add_parser("blend", description="import the exported .uemodel into a .blend (headless Blender)")
     t.add_argument("--force", action="store_true", help="re-import over an existing .blend")
     xs.add_parser("fbx", description="export the .blend to build/fbx/*.fbx (no leaf bones)")
@@ -1034,15 +1049,32 @@ def parser() -> argparse.ArgumentParser:
     t.add_argument("--factor", type=float, default=1.2, help="1.2 = 20%% bigger, 0.9 = 10%% smaller")
     t.add_argument("--mesh", choices=["all", "game", "lobby"], default="all")
     t.add_argument("--no-children", action="store_true", help="only the named bones' own weights")
-    t = xs.add_parser("preview", description="vanilla | edited renders (front, side) in build/preview/<mesh>.png")
-    t.add_argument("--focus", help="bone to centre on, e.g. spine_04 (default: whole body)")
-    xs.add_parser("check", description="bones, hierarchy, material slots and vertex groups must match vanilla")
+    t = xs.add_parser("preview", description="vanilla | edited renders, textured, in build/preview/<mesh>[.<label>].png "
+                      "(contact sheet) and build/preview/views/; optionally posed, jiggled, close-up, slots hidden")
+    t.add_argument("--focus", help="close-up: chest, crotch, hem, face, or a bone name, e.g. spine_04 (default: whole body)")
+    t.add_argument("--center", metavar="X,Y,Z", help="close-up centre in metres (Blender space: faces -Y, +Z up)")
+    t.add_argument("--size", type=float, help="metres the view spans (default: whole body, or the --focus size)")
+    t.add_argument("--pose", type=float, default=0.0, metavar="DEG",
+                   help="swing the thighs DEG degrees, one forward and one back, through the armature")
+    t.add_argument("--jiggle", type=float, default=0.0, metavar="DEG",
+                   help="rotate the soft-tissue/jiggle bones (chest, butt, physics chain roots) DEG degrees, as physics would")
+    t.add_argument("--only", action="append", metavar="SLOT", help="show only slots whose name contains SLOT (repeatable)")
+    t.add_argument("--hide", action="append", metavar="SLOT", help="hide slots whose name contains SLOT (repeatable)")
+    t.add_argument("--views", help="comma list of front,back,side,below,q34,backlow,backq,frontlow,top (default front,side)")
+    t.add_argument("--res", type=int, default=512, help="pixels per view (default 512; 800 for close-ups)")
+    t.add_argument("--tex", action="append", metavar="SLOT=PNG",
+                   help="show this image on slots whose name contains SLOT, edited side (repeatable)")
+    t.add_argument("--flat", action="store_true", help="flat colours instead of the slots' diffuse textures")
+    xs.add_parser("check", description="bones, hierarchy, material slots and vertex groups must match vanilla; seam test: "
+                  "coincident vertices with different weights on jiggle bones fail, other seams and new open skin edges warn")
     xs.add_parser("build", description="mrforge build with every exported mesh cooked (edited or not) through Unreal 5.3.2")
     for name, sp in xs.choices.items():
         sp.set_defaults(fn=cmd_mesh, cmdname=f"mesh {name}")
 
     add("rebase", cmd_rebase, "after a game patch: re-extract the project's vanilla data for the installed build, keep every edit")
-    add("build", cmd_build, "build every changed texture, material, physics asset and mesh into one mod container")
+    s = add("build", cmd_build, "build every changed texture, material, physics asset and mesh into one mod container")
+    s.add_argument("--no-mesh-check", action="store_true",
+                   help="cook edited meshes even when mesh check finds problems (bones, slots, seams that tear)")
     s = add("validate", cmd_validate, "rules over the built mod; evidence tiers")
     s.add_argument("--quick", action="store_true", help="skip the round-trip extraction")
     add("package", cmd_package, "deterministic zip of the mod for a mod manager")
