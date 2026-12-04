@@ -135,12 +135,26 @@ def op_overlay(img, overlay_path: Path, opacity: float, at: tuple[int, int] | No
     return out
 
 
-def op_replace(img, src: Path, keep_size: bool):
+def op_replace(img, src: Path, keep_size: bool, size: tuple[int, int] | None = None):
+    """The new image at `size` (the game's texture size; default: the current image's size), or at its own size with
+    keep_size."""
     Image = _img()
     new = _open(src).convert("RGBA")
-    if not keep_size and new.size != img.size:
-        new = new.resize(img.size, Image.LANCZOS)
+    target = tuple(size) if size else img.size
+    if not keep_size and new.size != target:
+        new = new.resize(target, Image.LANCZOS)
     return new
+
+
+def game_size(rec: dict | None, fallback: tuple[int, int]) -> tuple[int, int]:
+    """The texture's size in the game package header (lock width/height), else `fallback` (the extracted PNG's size).
+
+    The two differ when the cook dropped the top mip: T_1032304_Equip_03_N says 2048x2048 with 11 mips and stores
+    1024..1 only (mip 0 = 1024, no .uptnl extracted), so the extracted PNG is 1024 while the game slot is 2048."""
+    w, h = (rec or {}).get("width"), (rec or {}).get("height")
+    if isinstance(w, int) and isinstance(h, int) and w > 0 and h > 0:
+        return (w, h)
+    return tuple(fallback)  # type: ignore[return-value]
 
 
 def apply_mask(original, edited, mask_path: Path):
@@ -155,8 +169,13 @@ def apply_mask(original, edited, mask_path: Path):
     return Image.composite(edited.convert("RGBA"), original.convert("RGBA"), m)
 
 
-def run_ops(vanilla_png: Path, ops: list[dict], sources: Path):
+def run_ops(vanilla_png: Path, ops: list[dict], sources: Path, size: tuple[int, int] | None = None):
+    """Ops on vanilla. `size` = the game's texture size: a vanilla PNG smaller than that (top mip not stored) is scaled
+    up first, so every op, and a replace without --keep-size, ships the size the game package declares."""
+    Image = _img()
     img = _open(vanilla_png).convert("RGBA")
+    if size and tuple(size) != img.size:
+        img = img.resize(tuple(size), Image.LANCZOS)
     for op in ops:
         before = img
         k = op["op"]
@@ -169,7 +188,7 @@ def run_ops(vanilla_png: Path, ops: list[dict], sources: Path):
         elif k == "overlay":
             img = op_overlay(img, sources / op["file"], op.get("opacity", 1.0), tuple(op["at"]) if op.get("at") else None)
         elif k == "replace":
-            img = op_replace(img, sources / op["file"], op.get("keep_size", False))
+            img = op_replace(img, sources / op["file"], op.get("keep_size", False), size)
         else:
             raise ForgeError("UNKNOWN_OP", f"unknown texture op {k!r} in ops.json",
                              "work/ops.json was edited by hand or by a newer forge: mrforge tex reset <texture> and redo "
@@ -258,7 +277,11 @@ def _render(root: Path, lock: dict, name: str, ops: dict):
     rec = ops["textures"].get(name)
     if not rec or not rec.get("ops"):
         return None
-    return run_ops(Path(root) / lock["textures"][name]["vanilla_png"], rec["ops"], Path(root) / "work" / "sources")
+    t = lock["textures"][name]
+    van = Path(root) / t["vanilla_png"]
+    with _open(van) as im:
+        size = game_size(t, im.size)
+    return run_ops(van, rec["ops"], Path(root) / "work" / "sources", size)
 
 
 def _write(root: Path, lock: dict, name: str, ops: dict, img) -> str:
@@ -315,11 +338,21 @@ def listing(root: Path, lock: dict) -> list[dict]:
     ops = load_ops(root)
     ch = set(changed(root, lock))
     out = []
+    Image = _img()
     for n, t in sorted(lock.get("textures", {}).items()):
         k = kind_of(n)
-        out.append({"name": n, "kind": k["kind"], "size": f"{t.get('width')}x{t.get('height')}", "format": t.get("format"),
-                    "mips": t.get("mips"), "changed": n in ch, "ops": len(ops["textures"].get(n, {}).get("ops", [])),
-                    "work_png": t["work_png"], "shared_from_other_skin": t.get("other_skin", False)})
+        row = {"name": n, "kind": k["kind"], "size": f"{t.get('width')}x{t.get('height')}", "format": t.get("format"),
+               "mips": t.get("mips"), "changed": n in ch, "ops": len(ops["textures"].get(n, {}).get("ops", [])),
+               "work_png": t["work_png"], "shared_from_other_skin": t.get("other_skin", False)}
+        try:
+            with Image.open(Path(root) / t["vanilla_png"]) as im:  # header only
+                stored = im.size
+        except (OSError, ValueError):
+            stored = None
+        if stored and stored != game_size(t, stored):
+            row["note"] = (f"the game package declares {row['size']} but stores {stored[0]}x{stored[1]} at most (top mip "
+                           "not shipped); edits are scaled to the declared size")
+        out.append(row)
     return out
 
 

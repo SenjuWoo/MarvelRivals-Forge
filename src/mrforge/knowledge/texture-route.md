@@ -24,6 +24,11 @@ Rules
 - Masks are grayscale PNGs (white = apply, black = keep vanilla), resized to the texture.
 - Hand painting: paint a copy and capture it with `tex replace`. Painting `work/textures/*.png` directly after ops
   stops the build with HAND_EDIT_CONFLICT instead of silently losing the paint.
-- `tex replace` resizes to the vanilla size unless `--keep-size` (other sizes are unverified in game).
+- `tex replace` resizes to the size the game package declares (`tex list`: size) unless `--keep-size`, which keeps
+  the image's own size (e.g. 4096 over a 2048 slot: builds, V-TEX warns; other sizes are unverified in game).
+- Some packages declare more than they store: T_1032304_Equip_03_N says 2048x2048 but its mip table has 11 entries
+  with mip 0 = 1024 (the extractor finds no `.uptnl` for it, while it recovers the 2048 `.uptnl` of the `_D`
+  textures), so the extracted PNG is 1024. Every op runs on vanilla scaled to the declared size and ships that size;
+  `tex list` notes such textures. Give a 2048 source for real detail.
 - Block compression (DXT1/BC5/...) loses a little: round trip RMSE about 0.3% on a 2048 DXT1 body texture.
 - A texture under another skin id (e.g. `<hero>001`) changes every skin that uses it; build warns.

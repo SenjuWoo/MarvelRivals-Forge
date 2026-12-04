@@ -33,6 +33,12 @@ class Pipeline(ForgeCase):
         code, d = self.run_cli("mat", "set", f"MI_{SKIN}_Body_01", "BaseTint", "#ff0000")
         self.assertEqual(code, 0, d)
         self.assertEqual(len(d["data"]["set"]), 2)  # game + Lobby copy
+        code, d = self.run_cli("mat", "set", f"MI_{SKIN}_Body_01", "NormalIntensity", "0.25")
+        self.assertEqual(d["errors"][0]["code"], "PARAM_NOT_FOUND")
+        self.assertIn("--add", d["errors"][0]["fix"])
+        code, d = self.run_cli("mat", "set", f"MI_{SKIN}_Body_01", "NormalIntensity", "0.25", "--add")
+        self.assertEqual(code, 0, d)
+        self.assertTrue(all(x["added"] for x in d["data"]["set"]))
         code, d = self.run_cli("tex", "sheet")
         self.assertTrue(Path(d["data"]["sheet"]).is_file())
         code, d = self.run_cli("build")

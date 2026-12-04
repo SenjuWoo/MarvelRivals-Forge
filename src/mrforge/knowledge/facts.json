@@ -440,6 +440,34 @@
       "tier": "verified-local",
       "source": "package index of build 4066382",
       "date": "2026-11-25"
+    },
+    {
+      "id": "texture.declared_vs_stored_size",
+      "statement": "Some cooked textures declare a larger size than they store: T_1032304_Equip_03_N declares 2048x2048 with 11 mips, its mip table has 11 entries with mip 0 = 1024 (.ubulk), and the extractor finds no .uptnl for it (it does recover the 2048 .uptnl of the _D textures), so extraction yields 1024. Injecting a 2048 image ships 2048 and V-TEX passes; injecting 1024 ships 1024 and V-TEX warns.",
+      "tier": "verified-local",
+      "source": "UAssetTool extract_texture/list_iostore + mrforge build/validate, build 4159728",
+      "date": "2026-12-04"
+    },
+    {
+      "id": "material.zero_scalar_header",
+      "statement": "A zero scalar override is omitted by its entry's unversioned zero mask; setting it non-zero while keeping that header adds 4 bytes the reader skips and the export reads back as RawExport. Dropping the entry header (UAssetTool rebuilds it) round-trips (MI_1032304_Body RoughnessPower 0.3).",
+      "tier": "verified-local",
+      "source": "UAssetTool from_json/to_json, build 4159728",
+      "date": "2026-12-04"
+    },
+    {
+      "id": "material.expression_guid",
+      "statement": "An override's ExpressionGUID is the parent material's expression GUID: identical in every instance of one parent (MI_1032304_Body, _Head, Lobby Body on M_Common_Skin); the cooked parent does not contain it; vanilla ships zero-GUID entries (RefractionDepthBias). Appended overrides (sibling GUID or zero GUID) read back from the packed mod.",
+      "tier": "verified-local",
+      "source": "extracted material JSON + mrforge validate V-MAT, build 4159728",
+      "date": "2026-12-04"
+    },
+    {
+      "id": "physics.collision_limits",
+      "statement": "KawaiiPhysics collision limits (CapsuleLimits etc.) sit on the anim node, each with a DrivingBone; Post_1032304_Physics has 130 capsules on 70 nodes (skirt chains: thigh_l, thigh_r, pelvis). Scaled radii survive from_json and read back from the packed mod. Post_1032304_Lobby_Physics has 7 anim nodes (3 Constraint) and no KawaiiPhysics chains.",
+      "tier": "verified-local",
+      "source": "extracted physics JSON + mrforge build/validate V-PHYS, build 4159728",
+      "date": "2026-12-04"
     }
   ]
 }

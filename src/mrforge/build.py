@@ -82,14 +82,16 @@ def mesh_packages(root: Path, force: bool = False) -> list[str]:
     return out
 
 
-def _readback_physics(staged: Path, usmap: Path, ops: list[dict]) -> list[str]:
-    tmp = Path(tempfile.mkdtemp(prefix="mrf-phys-"))
+def _readback(staged: Path, usmap: Path, check) -> list[str]:
+    """The staged asset converted back to JSON, checked at once: an edit that does not survive serialization stops
+    the build instead of shipping (physics: decision D25; materials: an unparsed export, lesson 2026-12-04)."""
+    tmp = Path(tempfile.mkdtemp(prefix="mrf-readback-"))
     try:
         r = run_tool("uassettool", ["to_json", fwd(staged), fwd(usmap), fwd(tmp)], timeout=600)
         j = tmp / (staged.stem + ".json")
         if r["rc"] != 0 or not j.is_file():
             return ["the built asset does not convert back to JSON"]
-        return PH.verify(load_json(j), ops)
+        return check(load_json(j))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -186,6 +188,13 @@ def run(root: Path, game_arg=None, force_meshes: bool = False) -> dict:
         if r["rc"] != 0 or not out.is_file():
             raise ForgeError("FROM_JSON_FAILED", f"{key}: {(r['stdout'] + r['stderr']).strip()[-400:]}",
                              "mrforge mat list to check values; reset with mrforge mat reset")
+        want = M.load_ops(root)["materials"].get(key, {})
+        probs = _readback(out, usmap, lambda j, k=key, w=want: M.verify(j, k, w))
+        if probs:
+            raise ForgeError("MAT_READBACK_FAILED", "; ".join(probs[:6]),
+                             f"the edit did not survive serialization: mrforge mat reset {key.split('/')[-1]} drops "
+                             "the forge's edits; a hand-edited work/materials JSON needs its zero-to-non-zero entries' "
+                             "OriginalStructHeader set to null (or copy the vanilla JSON back); report it if it repeats")
         staged.append(rec["package"])
         inputs[P.rel_project(root, jp)] = sha256_file(jp)
         if rec.get("other_skin"):
@@ -205,7 +214,7 @@ def run(root: Path, game_arg=None, force_meshes: bool = False) -> dict:
         if r["rc"] != 0 or not out.is_file():
             raise ForgeError("FROM_JSON_FAILED", f"{key}: {(r['stdout'] + r['stderr']).strip()[-400:]}",
                              "mrforge phys list to check the edits; reset with mrforge phys reset")
-        probs = _readback_physics(out, usmap, all_ops.get(key, []))
+        probs = _readback(out, usmap, lambda j, o=all_ops.get(key, []), x=d: PH.verify(j, o, x))
         if probs:
             raise ForgeError("PHYS_READBACK_FAILED", f"{key}: {'; '.join(probs[:6])}",
                              "the edit did not survive serialization; mrforge phys reset and retry with other values")

@@ -97,6 +97,7 @@
         "cd <project>; mrforge extract --materials",
         "mrforge mat list [MI_name]",
         "mrforge mat set <MI_name> <Parameter> <value>   (scalar: 0.5; vector: 1,0.2,0.2,1 or #ff3333)",
+        "mrforge mat set <MI_name> <Parameter> <value> --add   (a parameter the instance does not override yet; mat list: addable)",
         "mrforge build",
         "mrforge validate",
         "mrforge package",
@@ -225,16 +226,18 @@
         "springy",
         "floppy",
         "stiffer",
-        "softer"
+        "softer",
+        "collision"
       ],
       "commands": [
         "mrforge doctor   (routes physics, and physics-lobby for hero-select springs)",
         "mrforge new \"<Mod Name>\" --skin <skinId> --kind physics",
         "cd <project>; mrforge extract --physics",
-        "mrforge phys list   (nodes, chains, root bones, parameters)",
+        "mrforge phys list   (per asset: chains, springs, other nodes; then chains, root bones, parameters)",
         "mrforge phys add-chain --region chest --region butt --preset jiggle   (in matches; or --root <bone>)",
         "mrforge phys springs --region chest --region butt --region thighs   (lobby; or --bone <name>)",
         "mrforge phys set Damping 0.25 --bone \"*hair*\"   (tune existing chains)",
+        "mrforge phys limits --region thighs --scale 1.38   (thicker body: bigger cloth collision capsules; or --bone <driving bone>)",
         "mrforge build",
         "mrforge validate",
         "mrforge package",
@@ -248,7 +251,8 @@
       "avoid": [
         "guessing bone names (check them in Blender after mesh export/blend)",
         "chains and springs on the same asset (one route per asset)",
-        "obfuscate/strip/encrypt options"
+        "obfuscate/strip/encrypt options",
+        "collider or chain edits on an asset without chains (lobby skirts follow the animation: fix clipping in the mesh)"
       ]
     },
     {

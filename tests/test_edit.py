@@ -86,6 +86,25 @@ class TexOps(ForgeCase):
         ops = X.load_ops(self.root)["textures"]["T_1_Body_01_D"]["ops"]
         self.assertEqual([o["op"] for o in ops], ["replace"])  # replace drops earlier ops
 
+    def test_game_size_when_the_top_mip_is_not_stored(self):
+        # T_1032304_Equip_03_N: the package declares 2048 but stores 1024..1, so the extracted PNG is half size.
+        from PIL import Image
+        from mrforge import tex as X
+        self.assertEqual(X.game_size({"width": 32, "height": 32}, (16, 16)), (32, 32))
+        self.assertEqual(X.game_size({"width": None, "height": 32}, (16, 16)), (16, 16))  # unknown: the PNG's size
+        self.lock["textures"]["T_1_Body_01_N"].update(width=32, height=32)
+        work = self.root / "work" / "textures" / "T_1_Body_01_N.png"
+        big = _img(self.tmp / "big.png", (128, 128, 255, 255), (64, 64))
+        X.add_op(self.root, self.lock, "T_1_Body_01_N", {"op": "replace", "keep_size": False}, src=str(big))
+        self.assertEqual(Image.open(work).size, (32, 32), "default replace ships the declared game size")
+        X.add_op(self.root, self.lock, "T_1_Body_01_N", {"op": "replace", "keep_size": True}, src=str(big))
+        self.assertEqual(Image.open(work).size, (64, 64), "--keep-size keeps the image's own size")
+        X.reset(self.root, self.lock, "T_1_Body_01_N")
+        X.add_op(self.root, self.lock, "T_1_Body_01_N", {"op": "hue", "shift": 5.0}, force=True)
+        self.assertEqual(Image.open(work).size, (32, 32), "other ops run on vanilla scaled to the game size")
+        note = [r for r in X.listing(self.root, self.lock) if r["name"] == "T_1_Body_01_N"][0]["note"]
+        self.assertIn("16x16", note)
+
     def test_failed_op_is_not_recorded(self):
         from mrforge import tex as X
         from mrforge.util import UsageError
@@ -165,3 +184,66 @@ class MatJson(ForgeCase):
             M.parse_value("texture", "x")
         with self.assertRaises(ForgeError):
             M.parse_value("vector", "1,2")
+
+    def test_zero_scalar_set_drops_its_header(self):
+        # MI_1032304_Body RoughnessPower: a zero scalar written under its zero-mask header made the export unparsable.
+        from mrforge import mat as M
+        d = copy.deepcopy(material_json())
+        M.set_param(d, "AOIntensity", 0.3)
+        ent = [e for p in d["Exports"][0]["Data"] if p["Name"] == "ScalarParameterValues" for e in p["Value"]][0]
+        self.assertIsNone(ent["OriginalStructHeader"])
+        self.assertFalse(ent["Value"][1]["IsZero"])
+        self.assertEqual({p["name"]: p["value"] for p in M.params(d)}["AOIntensity"], 0.3)
+
+    def test_verify_names_an_unparsed_export(self):
+        from mrforge import mat as M
+        d = copy.deepcopy(material_json())
+        self.assertEqual(M.verify(d, "Materials/MI_x", {"Roughness": 0.5}), [])
+        self.assertEqual(M.verify(d, "Materials/MI_x", {"Roughness": 0.7}), ["Materials/MI_x.Roughness: 0.5 != 0.7"])
+        d["Exports"][0]["Data"] = "AAECAw=="  # RawExport: UAssetTool keeps the bytes as a string
+        probs = M.verify(d, "Materials/MI_x", {"Roughness": 0.5})
+        self.assertEqual(len(probs), 1)
+        self.assertIn("Materials/MI_x: export unparsed after edit", probs[0])
+        with self.assertRaises(ForgeError) as cm:
+            M.params(d)
+        self.assertEqual(cm.exception.code, "MAT_UNPARSED")
+
+    def test_add_override_entry(self):
+        from mrforge import mat as M
+        d = copy.deepcopy(material_json())
+        guid = "{16C4F316-4E30-F325-87E0-67A9C2CDDFD8}"
+        self.assertTrue(M.add_param(d, "NormalIntensity", "scalar", guid))
+        self.assertFalse(M.add_param(d, "NormalIntensity", "scalar", guid), "an existing override is not added twice")
+        M.set_param(d, "NormalIntensity", 0.25)
+        arr = [p for p in d["Exports"][0]["Data"] if p["Name"] == "ScalarParameterValues"][0]["Value"]
+        ent = arr[-1]
+        self.assertEqual((ent["Name"], ent["OriginalStructHeader"]), ("2", None))
+        self.assertEqual(M._entry_guid(ent), guid)
+        self.assertEqual([x["Value"] for x in ent["Value"][0]["Value"]], ["NormalIntensity", "GlobalParameter", -1])
+        self.assertEqual({p["name"]: p["value"] for p in M.params(d)}["NormalIntensity"], 0.25)
+        self.assertEqual(M._entry_guid(arr[0]), M.ZERO_GUID, "template untouched")
+        self.assertIn("NormalIntensity", d["NameMap"])
+        M.add_param(d, "RimLightColor", "vector")  # no sibling: zero GUID
+        M.set_param(d, "RimLightColor", [0.1, 0.2, 0.3, 1.0])
+        vec = [p for p in d["Exports"][0]["Data"] if p["Name"] == "VectorParameterValues"][0]["Value"][-1]
+        self.assertEqual((M._entry_guid(vec), vec["Value"][2]["IsZero"]), (M.ZERO_GUID, True))
+        self.assertEqual({p["name"]: p["value"] for p in M.params(d)}["RimLightColor"], [0.1, 0.2, 0.3, 1.0])
+        for p in d["Exports"][0]["Data"]:
+            if p["Name"] == "VectorParameterValues":
+                p["Value"] = []
+        with self.assertRaises(ForgeError) as cm:
+            M.add_param(d, "Other", "vector")
+        self.assertEqual(cm.exception.code, "MAT_NO_TEMPLATE")
+        self.assertTrue(cm.exception.fix)
+
+    def test_addable_from_siblings(self):
+        from mrforge import mat as M
+        d = material_json()
+        sib = copy.deepcopy(material_json())
+        M.add_param(sib, "NormalIntensity", "scalar", "{16C4F316-4E30-F325-87E0-67A9C2CDDFD8}")
+        can = M.addable(d, [{"material": "Materials/MI_head", "doc": sib}])
+        self.assertEqual(list(can), ["NormalIntensity"])  # overrides it shares are not addable
+        self.assertEqual((can["NormalIntensity"]["type"], can["NormalIntensity"]["from"]), ("scalar", "Materials/MI_head"))
+        self.assertEqual(M.infer_kind("0.25"), "scalar")
+        self.assertEqual(M.infer_kind("1,0,0"), "vector")
+        self.assertEqual(M.parent_package(d), "Marvel/Content/Marvel/Characters/1061/1061001/Materials/M_1061001_Skin.uasset")

@@ -100,6 +100,15 @@ REGION_RIGS = {
 }
 _SOFT = ("breast", "bust", "chest", "butt", "glute", "hip", "thigh", "pelvis", "groin", "belly")
 
+# Collision limits (the capsules/spheres that keep cloth chains off the body) sit on the KawaiiPhysics node, shared by
+# every chain of that node; each is placed on a driving bone. `phys limits --scale` scales the Radius of the capsule
+# and sphere limits driven by a bone (box and planar limits are listed, not scaled). Regions name the driving bones a
+# thicker body pushes into cloth: in-match 1032304 drives skirt capsules from thigh_l/_r and pelvis, the chest ones
+# from spine_05 (1061303: spine_03 to _05); only the bones an asset uses are taken.
+LIMIT_ARRAYS = {"CapsuleLimits": "capsule", "SphericalLimits": "sphere", "BoxLimits": "box", "PlanarLimits": "planar"}
+SCALED_LIMITS = ("CapsuleLimits", "SphericalLimits")
+LIMIT_REGIONS = {"thighs": ["thigh_l", "thigh_r"], "butt": ["pelvis"], "chest": ["spine_04", "spine_05"]}
+
 
 def _candidates(names: set[str]) -> list[str]:
     # The mesh NameMap also holds morph targets (SK_..._bs) and asset names; keep bone-like names only.
@@ -338,8 +347,149 @@ def listing(d: dict) -> dict:
                         "params": {k: get_param(ch, k) for k in PARAMS}})
     out.sort(key=lambda x: (x["eval"] if x["eval"] is not None else 1 << 30, x["chain"]))
     host = default_host(d)
+    types: dict[str, int] = {}
+    for p in nodes:
+        t = str(p.get("StructType", ""))[len("AnimNode_"):]
+        types[t] = types.get(t, 0) + 1
+    springs = types.get("SpringBone", 0)
+    limits = sum(len(node_limits(p)) for _, p in kawaii_nodes(d))
     return {"anim_nodes": len(nodes), "kawaii_nodes": len(kawaii_nodes(d)), "chains": out,
+            "summary": {"chains": len(out), "springs": springs, "collision_limits": limits,
+                        "node_types": dict(sorted(types.items()))},
+            "simulation": simulation_note(len(out), springs, types),
             "default_host": host, "bones_in_name_map": len(d.get("NameMap", []))}
+
+
+_PLUMBING = {"Root", "LinkedInputPose", "ConvertLocalToComponentSpace", "ConvertComponentToLocalSpace"}
+
+
+def simulation_note(chains: int, springs: int, types: dict[str, int]) -> str:
+    """One line saying what simulates in an asset; with no chains, that chain and collider edits do nothing there."""
+    other = {t: n for t, n in types.items() if t not in _PLUMBING and t not in ("KawaiiPhysics", "SpringBone")}
+    rest = ", ".join(f"{n} {t}" for t, n in sorted(other.items())) or "none"
+    if chains:
+        return f"{chains} KawaiiPhysics chains, {springs} spring bones; other nodes: {rest}"
+    return (f"no KawaiiPhysics chains ({springs} spring bones; other nodes: {rest}): cloth here follows the animation, "
+            "so phys set / phys limits change nothing in this asset (lobby / hero select: shape cloth in the mesh, "
+            "jiggle with phys springs)")
+
+
+# --- collision limits ------------------------------------------------------------
+
+def _limit_field(el: dict, name: str):
+    for q in el.get("Value") or []:
+        if isinstance(q, dict) and q.get("Name") == name:
+            return q
+    return None
+
+
+def limit_bone(el: dict) -> str | None:
+    db = _limit_field(el, "DrivingBone")
+    if not db:
+        return None
+    bn = _limit_field(db, "BoneName")
+    v = bn.get("Value") if bn else None
+    return str(v) if v else None
+
+
+def node_limits(node: dict) -> list[dict]:
+    """Collision limits of one KawaiiPhysics node: [{type, array, index, bone, radius, length}]."""
+    out = []
+    for arr, kind in LIMIT_ARRAYS.items():
+        prop = _limit_field(node, arr)
+        for i, el in enumerate((prop or {}).get("Value") or []):
+            if not isinstance(el, dict):
+                continue
+            row = {"type": kind, "array": arr, "index": i, "bone": limit_bone(el)}
+            for f in ("Radius", "Length"):
+                q = _limit_field(el, f)
+                if q is not None:
+                    row[f.lower()] = _num(q.get("Value"))
+            out.append(row)
+    return out
+
+
+def limits_listing(d: dict, bones: list[str] | None = None) -> dict:
+    """Per KawaiiPhysics node (evaluation order): its chains' roots and its limits (driven by `bones`, globs, when
+    given); plus a summary per driving bone."""
+    order = {i: n for n, i in enumerate(eval_order(d))}
+    nodes, by_bone = [], {}
+    for i, p in sorted(kawaii_nodes(d), key=lambda x: order.get(x[0], 1 << 30)):
+        lim = [x for x in node_limits(p)
+               if bones is None or any(fnmatch.fnmatchcase(x["bone"] or "", b) for b in bones)]
+        for x in lim:
+            b = by_bone.setdefault(x["bone"] or "(none)", {"capsule": 0, "sphere": 0, "box": 0, "planar": 0, "radius": []})
+            b[x["type"]] += 1
+            if isinstance(x.get("radius"), float):
+                b["radius"].append(x["radius"])
+        if lim:
+            nodes.append({"node": p["Name"], "chains": [roots_of(ch)[0] if roots_of(ch) else None for ch in _chain_list(p)],
+                          "limits": lim})
+    for b in by_bone.values():
+        r = b.pop("radius")
+        b["radius_min"], b["radius_max"] = (min(r), max(r)) if r else (None, None)
+        for k in [k for k in ("capsule", "sphere", "box", "planar") if b[k] == 0]:
+            del b[k]
+    return {"nodes": nodes, "driving_bones": dict(sorted(by_bone.items()))}
+
+
+def limit_targets(d: dict, bone: str, chain: str | None = None, node: str | None = None) -> list[tuple[str, str, int, dict]]:
+    """(node, array, index, element) of the capsule/sphere limits driven by `bone` (glob), on nodes that have a chain
+    rooted at `chain` (glob) and, with `node`, on that node only."""
+    out = []
+    for _, p in kawaii_nodes(d):
+        if node and p["Name"] != node:
+            continue
+        if chain and not any(fnmatch.fnmatchcase(r, chain) for ch in _chain_list(p) for r in roots_of(ch)):
+            continue
+        for arr in SCALED_LIMITS:
+            prop = _limit_field(p, arr)
+            for i, el in enumerate((prop or {}).get("Value") or []):
+                if isinstance(el, dict) and fnmatch.fnmatchcase(limit_bone(el) or "", bone):
+                    out.append((p["Name"], arr, i, el))
+    return out
+
+
+def scale_limits(d: dict, op: dict) -> dict:
+    """Multiply the Radius of the limits an op selects (replayed on vanilla at every build, so never twice)."""
+    hits = limit_targets(d, op["bone"], op.get("chain"), op.get("node"))
+    if not hits:
+        bones = sorted(limits_listing(d)["driving_bones"])
+        raise ForgeError("PHYS_NO_LIMITS", f"no capsule or sphere limit is driven by {op['bone']!r}"
+                         + (f" on nodes with a chain rooted at {op['chain']!r}" if op.get("chain") else ""),
+                         f"driving bones with limits here: {', '.join(bones) or 'none'} (mrforge phys limits)")
+    scale = float(op["scale"])
+    changed = []
+    for name, arr, i, el in hits:
+        q = _limit_field(el, "Radius")
+        if q is None or _is_zero(q.get("Value")):
+            continue  # a zero radius stays zero
+        q["Value"] = round(float(_num(q["Value"])) * scale, 4)
+        q["IsZero"] = False
+        changed.append(f"{name}.{arr}[{i}]")
+    return {"limits": op["bone"], "scale": scale, "scaled": len(changed), "targets": changed}
+
+
+def verify_limits(d: dict, expected: dict, ops: list[dict]) -> list[str]:
+    """Problems: a limit an op scaled whose radius in d (read back) differs from expected (vanilla with the ops)."""
+    probs = []
+    lim_ops = [o for o in ops if o.get("op") == "limits"]
+    if not lim_ops:
+        return probs
+    try:
+        got = {p["Name"]: p for _, p in kawaii_nodes(d)}
+    except ForgeError as e:
+        return [e.message]
+    for op in lim_ops:
+        for name, arr, i, el in limit_targets(expected, op["bone"], op.get("chain"), op.get("node")):
+            want = _num((_limit_field(el, "Radius") or {}).get("Value"))
+            node = got.get(name)
+            prop = _limit_field(node, arr) if node else None
+            lst = (prop or {}).get("Value") or []
+            have = _num((_limit_field(lst[i], "Radius") or {}).get("Value")) if i < len(lst) else None
+            if not isinstance(have, float) or not isinstance(want, float) or abs(have - want) > 1e-3:
+                probs.append(f"{name}.{arr}[{i}] ({op['bone']}) radius {have}, expected {want}")
+    return probs
 
 
 def default_host(d: dict) -> str | None:
@@ -447,15 +597,18 @@ def apply_ops(d: dict, ops: list[dict]) -> list[dict]:
             for name, ci, ch in hits:
                 set_param(ch, op["param"], op["value"])
             done.append({"set": op["param"], "value": op["value"], "chains": [f"{n}[{c}]" for n, c, _ in hits]})
+        elif op["op"] == "limits":
+            done.append(scale_limits(d, op))
         else:
             raise ForgeError("PHYS_BAD_OP", f"unknown op {op.get('op')}",
                              "work/phys_ops.json was edited by hand or by a newer forge: mrforge phys reset <asset> and "
-                             "redo the edit (ops: add_chain, set, springs)")
+                             "redo the edit (ops: add_chain, set, limits, springs)")
     return done
 
 
-def verify(d: dict, ops: list[dict]) -> list[str]:
-    """Problems: an op whose result is not in d (d = JSON read back from a built asset)."""
+def verify(d: dict, ops: list[dict], expected: dict | None = None) -> list[str]:
+    """Problems: an op whose result is not in d (d = JSON read back from a built asset). Limit scales are relative,
+    so they are checked against `expected` (the edited JSON the asset was built from); without it they are skipped."""
     probs = []
     ops = json_ops(ops)
     if not ops:
@@ -464,7 +617,11 @@ def verify(d: dict, ops: list[dict]) -> list[str]:
         chains = select_chains(d)
     except ForgeError as e:
         return [e.message]
+    if expected is not None:
+        probs += verify_limits(d, expected, ops)
     for op in ops:
+        if op["op"] == "limits":
+            continue
         params = op.get("params", {}) if op["op"] == "add_chain" else {op["param"]: op["value"]}
         if op["op"] == "add_chain":
             hits = [(n, c, ch) for n, c, ch in chains if op["root"] in roots_of(ch)]
@@ -504,12 +661,18 @@ def record(root: Path, lock: dict, asset: str | None, op: dict) -> list[dict]:
             out.append({"asset": key, "result": [{"springs": op["bones"], "params": op["params"]}]})
             continue
         d = base_json(root, lock, key)
-        apply_ops(d, ops["assets"].get(key, []))  # earlier ops first: a bone added before can be tuned now
+        if op["op"] == "limits":  # the same selector again replaces its scale (idempotent), it does not compound
+            have = [o for o in have if not (o["op"] == "limits" and same_limit_selector(o, op))]
+        apply_ops(d, have)  # earlier ops first: a bone added before can be tuned now
         res = apply_ops(d, [op])
-        ops["assets"].setdefault(key, []).append(op)
+        ops["assets"][key] = have + [op]
         out.append({"asset": key, "result": res})
     save_json(ops_path(root), ops)
     return out
+
+
+def same_limit_selector(a: dict, b: dict) -> bool:
+    return all(a.get(k) == b.get(k) for k in ("bone", "chain", "node"))
 
 
 def resolve_keys(lock: dict, asset: str | None, editor: bool = False) -> list[str]:

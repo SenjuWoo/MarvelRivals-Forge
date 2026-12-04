@@ -414,7 +414,11 @@ def cmd_tex(args, out):
                  getattr(args, "image", None))
     out.warn(d.pop("warnings"))
     if a == "replace" and not args.keep_size:
-        out.gaps.append("replace resizes to the vanilla size; other sizes are unverified in game (assumption A5)")
+        out.gaps.append("replace resizes to the size the game package declares (tex list: size); other sizes are "
+                        "unverified in game (assumption A5)")
+    elif a == "replace":
+        out.gaps.append("--keep-size: a size other than the game's (tex list: size) builds and validates with a V-TEX "
+                        "warning; unverified in game (assumption A5)")
     d["next"] = "mrforge tex sheet, look at build/preview/sheet.png, then mrforge build"
     return d
 
@@ -428,20 +432,31 @@ def cmd_mat(args, out):
         keys = M.resolve_keys(lk, args.material) if args.material else sorted(lk["materials"])
         ops = M.load_ops(root)["materials"]
         res = []
+        added = M.load_ops(root)["added"]
+        docs: dict = {}  # each material JSON loaded once for every sibling lookup
         for k in keys:
-            d = load_json(root / lk["materials"][k]["work_json"])
-            res.append({"material": k, "parent": M.parent(d), "params": M.params(d), "edits": ops.get(k, {})})
+            d = docs.get(k) or load_json(root / lk["materials"][k]["work_json"])
+            docs[k] = d
+            can = M.addable(d, M.siblings(root, lk, k, d, docs))
+            res.append({"material": k, "parent": M.parent(d), "params": M.params(d), "edits": ops.get(k, {}),
+                        "added": added.get(k, {}),
+                        "addable": [{"name": n, "type": s["type"], "from": s["from"]} for n, s in can.items()
+                                    if n not in added.get(k, {})]})
+        out.gaps.append("addable = parameters sibling instances of the same parent override (their ExpressionGUID is "
+                        "reused); other parent parameters can be added with --add and a zero GUID")
         return {"materials": res}
     if args.action == "set":
-        return {"set": M.record(root, lk, args.material, args.param, args.value)}
+        names = None
+        if args.add:
+            names = M.parent_names_from_game(root, lk.get("changelist"), args.game)
+        done, warns = M.record(root, lk, args.material, args.param, args.value, args.add, names)
+        out.warn(warns)
+        if any(x.get("added") for x in done):
+            out.gaps.append("an added override reads back from the built asset (validate V-MAT); its effect in game is "
+                            "proven only by a look in game")
+        return {"set": done, "next": "mrforge build, then mrforge validate"}
     if args.action == "reset":
-        ops = M.load_ops(root)
-        keys = M.resolve_keys(lk, args.material)
-        for k in keys:
-            ops["materials"].pop(k, None)
-        from .util import save_json
-        save_json(M.ops_path(root), ops)
-        return {"reset": keys}
+        return {"reset": M.reset(root, lk, args.material)}
     raise UsageError("unknown mat action", "mrforge mat --help")
 
 
@@ -515,6 +530,8 @@ def cmd_phys(args, out):
         if not res:
             raise ForgeError("PHYSICS_NOT_EXTRACTED", "no physics asset extracted", "mrforge extract --physics")
         return {"assets": res}
+    if a == "limits":
+        return _phys_limits(args, out, root, lk)
     if a == "reset":
         ops = PH.load_ops(root)
         keys = PH.resolve_keys(lk, args.asset) if args.asset else sorted(ops["assets"])
@@ -528,6 +545,7 @@ def cmd_phys(args, out):
         from .uepost import mesh_for
         rig = skeleton_names(root, mesh_for("Post_Physics", P.manifest(root)), args.game) if args.region else None
         roots = PH.region_bones(args.region, args.root, PH.CHAIN_REGIONS, rig)
+        _warn_no_chains(out, lk, args.asset)
         done = []
         for bone in roots:
             op = {"op": "add_chain", "root": bone, "params": params}
@@ -577,8 +595,99 @@ def cmd_phys(args, out):
         for k in ("bone", "node", "chain"):
             if getattr(args, k) is not None:
                 op[k] = getattr(args, k)
+        _warn_no_chains(out, lk, args.asset)
         return {"set": PH.record(root, lk, args.asset, op), "next": "mrforge build"}
     raise UsageError(f"unknown phys action {a}", "mrforge phys --help")
+
+
+def _chainless(lk, key) -> bool:
+    rec = lk.get("physics", {}).get(key, {})
+    return bool(rec.get("new")) or not rec.get("chains")
+
+
+def _warn_no_chains(out, lk, asset) -> list[str]:
+    """Warn for every named asset without KawaiiPhysics chains (a chain or collider edit does nothing there)."""
+    from . import phys as PH
+    if not asset:
+        return []
+    bad = [k for k in PH.resolve_keys(lk, asset) if _chainless(lk, k)]
+    for k in bad:
+        out.warn(f"{k} has no KawaiiPhysics chains: its cloth follows the animation, so chain and collider edits do "
+                 "nothing there (mrforge phys list; lobby: shape cloth in the mesh, jiggle with phys springs)")
+    return bad
+
+
+def _phys_limits(args, out, root, lk):
+    """phys limits: list collision limits, or scale the capsule/sphere radii driven by bones (a replayed op)."""
+    import math
+    from . import phys as PH
+    example = "e.g. mrforge phys limits --bone thigh_l --scale 1.38  (or --region thighs --scale 1.38)"
+    if args.scale is None:
+        res = []
+        for k in PH.resolve_keys(lk, args.asset) if args.asset else sorted(lk.get("physics", {})):
+            if lk["physics"][k].get("new"):
+                res.append({"asset": k, "new": True, "chains": 0, "note": "new lobby blueprint: springs only, no limits"})
+                continue
+            d = PH.apply(root, lk, k)
+            info = PH.listing(d)
+            bones = _limit_bones(PH, args, d, k, required=False)
+            lim = PH.limits_listing(d, bones if (args.bone or args.region) else None)
+            res.append({"asset": k, "chains": len(info["chains"]), "simulation": info["simulation"], **lim,
+                        "edits": [o for o in PH.load_ops(root)["assets"].get(k, []) if o["op"] == "limits"]})
+        if not res:
+            raise ForgeError("PHYSICS_NOT_EXTRACTED", "no physics asset extracted", "mrforge extract --physics")
+        return {"assets": res, "next": "scale: mrforge phys limits --bone <driving bone> --scale <factor>"}
+    try:
+        scale = float(args.scale)
+    except ValueError:
+        scale = math.nan
+    if not math.isfinite(scale) or scale <= 0:
+        raise UsageError(f"--scale {args.scale!r}: needs a finite number above 0 (1.0 = vanilla)", example)
+    if not (args.bone or args.region):
+        raise UsageError("--scale needs the driving bone(s): --bone <name> and/or --region thighs|butt|chest", example)
+    skipped = _warn_no_chains(out, lk, args.asset)
+    if not args.asset:  # the default skips chainless assets: say so, that is where hero-select clipping lives
+        skipped = [k for k in sorted(lk.get("physics", {})) if _chainless(lk, k)]
+        if skipped:
+            out.warn(f"skipped {', '.join(skipped)}: no KawaiiPhysics chains, so no collision limits act there (lobby / "
+                     "hero-select cloth follows the animation: fix clipping in the mesh)")
+    keys = [k for k in PH.resolve_keys(lk, args.asset) if k not in skipped]
+    done = []
+    from .util import sha256_file
+    for k in keys:
+        rec = lk["physics"][k]
+        w = root / rec["work_json"]
+        if w.is_file() and rec.get("json_sha256") and sha256_file(w) != rec["json_sha256"]:
+            out.warn(f"{rec['work_json']} differs from vanilla (hand-edited): the scale applies on top of its radii")
+        d = PH.apply(root, lk, k)
+        for bone in _limit_bones(PH, args, d, k, required=True):
+            op = {"op": "limits", "bone": bone, "scale": scale}
+            if args.chain:
+                op["chain"] = args.chain
+            if args.node:
+                op["node"] = args.node
+            done += PH.record(root, lk, k, op)
+    if done:
+        out.gaps.append("collider size runs in game only: whether cloth clears the body is proven by an in-game look")
+    return {"scaled": done, "skipped": skipped, "next": "mrforge build, then mrforge validate (V-PHYS reads the radii back)"
+            if done else "nothing recorded: pick an asset with chains (mrforge phys list)"}
+
+
+def _limit_bones(PH, args, d, key, required: bool) -> list[str]:
+    """--region (LIMIT_REGIONS, only bones that drive limits in this asset) plus --bone, in order."""
+    have = set(PH.limits_listing(d)["driving_bones"])
+    out = []
+    for r in args.region or []:
+        if r not in PH.LIMIT_REGIONS:
+            raise UsageError(f"unknown region {r!r}", f"one of: {', '.join(PH.LIMIT_REGIONS)}, or --bone <driving bone>")
+        hit = [b for b in PH.LIMIT_REGIONS[r] if b in have]
+        if not hit and required:
+            raise ForgeError("REGION_NO_LIMITS", f"{key}: no limit is driven by the {r} bones "
+                             f"({', '.join(PH.LIMIT_REGIONS[r])})",
+                             f"name the bone with --bone; driving bones with limits here: {', '.join(sorted(have)) or 'none'}")
+        out += hit
+    out += args.bone or []
+    return list(dict.fromkeys(out))
 
 
 def cmd_mesh(args, out):
@@ -647,8 +756,8 @@ def cmd_validate(args, out):
     d, ok = run(_project(args), args.game, not args.quick)
     for r in d["rules"]:
         if r["status"] == "fail":
-            out.errors.append({"code": r["rule"], "message": r["detail"], **({"fix": RULE_FIX[r["rule"]]}
-                                                                              if r["rule"] in RULE_FIX else {})})
+            fix = r.get("fix") or RULE_FIX.get(r["rule"])
+            out.errors.append({"code": r["rule"], "message": r["detail"], **({"fix": fix} if fix else {})})
         elif r["status"] == "warn":
             out.warn(f"{r['rule']}: {r['detail']}")
     out.gaps.append("load and gameplay tiers need an in-game check (mrforge deploy, then mrforge check-load --confirm)")
@@ -823,18 +932,22 @@ def parser() -> argparse.ArgumentParser:
     t = ts.add_parser("replace", description="use your own PNG (captures hand paint)")
     tex_common(t, colour=False)
     t.add_argument("image", help="PNG")
-    t.add_argument("--keep-size", action="store_true", help="do not resize to the vanilla size")
+    t.add_argument("--keep-size", action="store_true",
+                   help="keep the image's own size (default: resize to the size the game package declares, tex list)")
     for name, sp in ts.choices.items():
         sp.set_defaults(fn=cmd_tex, cmdname=f"tex {name}")
 
     s = add("mat", cmd_mat, "material instance parameters")
     ms = s.add_subparsers(dest="action", required=True, parser_class=Parser)
-    t = ms.add_parser("list", description="parameters each extracted material overrides")
+    t = ms.add_parser("list", description="parameters each extracted material overrides, and the ones it can add (--add)")
     t.add_argument("material", nargs="?")
     t = ms.add_parser("set", description="set a scalar or vector parameter (applies to game and Lobby copies with a bare name)")
     t.add_argument("material")
     t.add_argument("param")
     t.add_argument("value")
+    t.add_argument("--add", action="store_true",
+                   help="append the override when the instance does not have it yet (mat list: addable; identity from a "
+                        "sibling instance of the same parent, else a zero ExpressionGUID)")
     t = ms.add_parser("reset", description="drop edits for a material")
     t.add_argument("material")
     for name, sp in ms.choices.items():
@@ -858,7 +971,8 @@ def parser() -> argparse.ArgumentParser:
 
     s = add("phys", cmd_phys, "physics route: KawaiiPhysics chains (jiggle, hair, cloth) in the skin's post-process AnimBlueprint")
     ps = s.add_subparsers(dest="action", required=True, parser_class=Parser)
-    t = ps.add_parser("list", description="chains per KawaiiPhysics node (evaluation order), roots and parameters")
+    t = ps.add_parser("list", description="per asset: chains, springs and other nodes (summary, simulation), then chains "
+                                          "per KawaiiPhysics node (evaluation order), roots and parameters")
     t.add_argument("asset", nargs="?", help="Post_<skin>_Physics (default: every extracted asset)")
     t.add_argument("--bone", help="only chains whose root matches this glob")
     ps.add_parser("presets", description="parameter presets for add-chain (jiggle, bouncy, firm)")
@@ -890,6 +1004,17 @@ def parser() -> argparse.ArgumentParser:
     t.add_argument("--new-lobby", action="store_true",
                    help="the skin has no lobby post-process blueprint: build a new one from springs only and assign "
                         "it to the lobby mesh (needs mesh export --lobby + mesh blend)")
+    t = ps.add_parser("limits", description="collision limits that keep cloth chains off the body: list them per node "
+                                            "(type, driving bone, radius, length), or with --scale scale the capsule/"
+                                            "sphere radii driven by a bone (thicker body; replayed on every build, "
+                                            "undone by phys reset)")
+    t.add_argument("--bone", action="append", help="driving bone, e.g. thigh_l (glob; repeatable)")
+    t.add_argument("--region", action="append",
+                   help="thighs (thigh_l, thigh_r), butt (pelvis), chest (spine_04, spine_05); bones the asset uses")
+    t.add_argument("--scale", help="radius factor, e.g. 1.38 (1.0 = vanilla; the same bone again replaces the factor)")
+    t.add_argument("--chain", help="only nodes with a chain rooted at this glob, e.g. *Skrit*")
+    t.add_argument("--node", help="one KawaiiPhysics node by name")
+    t.add_argument("--asset", help="physics asset (default: every extracted asset; with --scale: those with chains)")
     t = ps.add_parser("reset", description="drop physics edits")
     t.add_argument("asset", nargs="?")
     for name, sp in ps.choices.items():

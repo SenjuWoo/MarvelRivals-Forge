@@ -191,7 +191,7 @@ def _roundtrip(root: Path, m: dict, lk: dict, pkgs: list[str], groot: Path) -> l
             st = "fail" if problems else ("warn" if warns else "pass")
             out.append({**_r("V-TEX", st, "; ".join(problems + warns) or f"{len(tex)} textures round-trip with vanilla format and mips",
                              "package"), "textures": details})
-        mprob = []
+        mprob, mdetail = [], []
         for k, rec in mats.items():
             ua = tmp / "raw" / rec["package"]
             jd = tmp / "json"
@@ -201,20 +201,21 @@ def _roundtrip(root: Path, m: dict, lk: dict, pkgs: list[str], groot: Path) -> l
             if r["rc"] != 0 or not j.is_file():
                 mprob.append(f"{k}: not readable from the mod")
                 continue
-            got = {p["name"]: p["value"] for p in M.params(load_json(j))}
+            jd_ = load_json(j)
             want = M.load_ops(root)["materials"].get(k, {})
-            for param, val in want.items():
-                g = got.get(param)
-                if isinstance(val, list):
-                    same = isinstance(g, list) and all(abs(a - b) < 1e-4 for a, b in zip(g, val))
-                else:
-                    same = g is not None and abs(g - float(val)) < 1e-4
-                if not same:
-                    mprob.append(f"{k}.{param}: {g} != {val}")
+            probs = M.verify(jd_, k, want)
+            mprob += probs
+            if not probs:
+                got = {p["name"]: p["value"] for p in M.params(jd_)}
+                mdetail.append({"material": k, "read_back": {p: got.get(p) for p in want}})
             j.unlink(missing_ok=True)
         if mats:
-            out.append(_r("V-MAT", "fail" if mprob else "pass",
-                          "; ".join(mprob) or f"{len(mats)} materials read back from the mod with the edited values", "package"))
+            out.append({**_r("V-MAT", "fail" if mprob else "pass",
+                             "; ".join(mprob) or f"{len(mats)} materials read back from the mod with the edited values",
+                             "package"), "materials": mdetail,
+                        **({"fix": "mrforge mat reset <material> (or restore a hand-edited work/materials JSON), "
+                                   "mrforge build, mrforge validate; report the material and parameter if it repeats"}
+                           if mprob else {})})
         pprob, pdetail = [], []
         all_ops = PH.load_ops(root)["assets"]
         for k, rec in phys.items():
@@ -228,19 +229,25 @@ def _roundtrip(root: Path, m: dict, lk: dict, pkgs: list[str], groot: Path) -> l
                 continue
             try:
                 d = load_json(j)
-                probs = PH.verify(d, all_ops.get(k, [])) + PH.verify_springs(d, all_ops.get(k, []))
+                kops = all_ops.get(k, [])
+                # limit scales are relative: compare with vanilla plus the ops, as the build made it
+                expected = PH.apply(root, lk, k) if any(o["op"] == "limits" for o in kops) else None
+                probs = PH.verify(d, kops, expected) + PH.verify_springs(d, kops)
                 info = PH.listing(d)
             except Exception as e:  # an unparsed export is a failure, not a crash
                 probs, info = [f"{getattr(e, 'message', e)}"], {"chains": [], "kawaii_nodes": 0}
             pprob += [f"{k}: {p}" for p in probs]
             pdetail.append({"asset": k, "kawaii_nodes": info["kawaii_nodes"], "chains": len(info["chains"]),
-                            "ops": len(all_ops.get(k, []))})
+                            "ops": len(all_ops.get(k, [])),
+                            "limits_scaled": sum(1 for o in all_ops.get(k, []) if o["op"] == "limits")})
         if phys:
             out.append({**_r("V-PHYS", "fail" if pprob else "pass",
                              "; ".join(pprob[:8]) or f"{len(phys)} physics assets read back from the mod with every edit "
-                             "(chains, roots, parameters)", "package"), "physics": pdetail})
+                             "(chains, roots, parameters, limit radii)", "package"), "physics": pdetail})
     except Exception as e:
-        out.append(_r("V-ROUNDTRIP", "fail", f"round trip failed: {getattr(e, 'message', e)}", "package"))
+        out.append({**_r("V-ROUNDTRIP", "fail", f"round trip failed: {getattr(e, 'message', e)}", "package"),
+                    "fix": getattr(e, "fix", None) or "mrforge doctor; rebuild with mrforge build, then mrforge validate; "
+                    "if it repeats, report the message (log: .mrforge/logs/mrforge.log)"})
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     return out
