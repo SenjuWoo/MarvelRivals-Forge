@@ -14,6 +14,7 @@ look (`mrforge check-load --confirm`). "live" = run on the build machine against
 | Variant default (lesson 3) | `variant` now reports `files` (sha256 per entry, test compares against zip bytes) and warns when explicit `--default` differs from `dist/` | tests |
 | Deployed folder (lesson 4) | doc only, low confidence: forge code deletes under `~mods` only in `undeploy` (receipt-listed, hash-matching files); `deploy --status` reports `intact: false` for a missing folder | code read + knowledge note |
 | Repo inbox at start | 0 issues, 0 PRs, 0 Dependabot/code-scanning/secret-scanning alerts; CI green on origin `b776f36` | `repo_inbox.py --json` exit=0 |
+| Release v1.7.1 | tag on `e379ef2` (local unpublished tag moved before first push); CI (main + tag) and CodeQL green on that commit; downloaded zip sha256 `89501e01...c0df` = SHA256SUMS = local build; 0 alerts after; `Install.ps1 -Skills` ok; doctor exit 0 | `gh release view v1.7.1` |
 | Not run | load / gameplay tiers; Unreal script failure paths (unchanged in this round) | owner in-game look |
 
 ## v1.6.0 - 2026-12-04 (game build 1.1.4159728)
