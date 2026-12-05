@@ -934,7 +934,15 @@ def normal_stats(vanilla: Path, built: Path) -> dict:
 
 
 def normals_problem(stats: dict) -> list[str]:
-    """Edits change normals only where geometry moved; a high 95th percentile means the whole mesh was re-shaded."""
+    """Edits change normals only where geometry moved; a high 95th percentile means the whole mesh was re-shaded.
+
+    A replaced topology (e.g. a donor character retargeted onto this skeleton) has almost no vanilla corners
+    to match: coverage is the fraction of sampled vanilla corners with a built corner within 0.5 mm, and below
+    25% the comparison is meaningless, so it is skipped (authored normals still import via FBXNIM_IMPORT_NORMALS
+    and the Blender-side mesh check covers the blend)."""
+    coverage = stats.get("coverage")
+    if coverage is not None and coverage < 0.25:
+        return []
     p95 = stats.get("p95")
     if p95 is None:
         return ["normals: no matching vertices between vanilla and the built mesh"]

@@ -113,6 +113,9 @@ class Normals(ForgeCase):
         self.assertEqual(normals_problem({"p95": 0.61}), [])
         self.assertTrue(normals_problem({"p95": 13.47}))
         self.assertTrue(normals_problem({"p95": None}))
+        # replaced topology: almost no vanilla corners match, comparison is meaningless and skipped
+        self.assertEqual(normals_problem({"p95": 121.9, "coverage": 0.03}), [])
+        self.assertTrue(normals_problem({"p95": 121.9, "coverage": 0.9}))
 
 
 class Seams(ForgeCase):
