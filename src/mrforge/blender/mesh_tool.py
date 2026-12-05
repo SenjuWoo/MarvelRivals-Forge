@@ -35,7 +35,40 @@ def summary() -> dict:
             bones = [{"name": b.name, "parent": b.parent.name if b.parent else None} for b in ob.data.bones]
             h = hashlib.sha256(json.dumps(bones).encode()).hexdigest()
             arms.append({"name": ob.name, "bone_count": len(bones), "bones": bones, "hierarchy_sha256": h})
-    return {"meshes": meshes, "armatures": arms}
+    return {"meshes": meshes, "armatures": arms, "vertex_colors": vertex_colors()}
+
+
+def vertex_colors() -> dict:
+    """slot -> colour attribute -> per-channel min/max over the slot's face corners (RGBA, 0..1).
+
+    The game's toon shaders read COL0 per vertex (outline width/colour among others): geometry joined from another mesh
+    keeps that mesh's values, and a hand or foot then draws a black outline the rest of the slot does not have."""
+    import numpy as np
+    out = {}
+    for ob in [o for o in bpy.data.objects if o.type == "MESH"]:
+        me = ob.data
+        names = [s.material.name if s.material else s.name for s in ob.material_slots]
+        npoly, nloop = len(me.polygons), len(me.loops)
+        if not nloop:
+            continue
+        mat = np.empty(npoly, dtype=np.int64)
+        me.polygons.foreach_get("material_index", mat)
+        total = np.empty(npoly, dtype=np.int64)
+        me.polygons.foreach_get("loop_total", total)
+        loop_slot = np.repeat(mat, total)
+        lv = np.empty(nloop, dtype=np.int64)
+        me.loops.foreach_get("vertex_index", lv)
+        for attr in me.color_attributes:
+            raw = np.empty(len(attr.data) * 4, dtype=np.float64)
+            attr.data.foreach_get("color", raw)
+            raw = raw.reshape(-1, 4)
+            per_loop = raw if attr.domain == "CORNER" else raw[lv]
+            for s in np.unique(loop_slot).tolist():
+                v = per_loop[loop_slot == s]
+                name = names[s] if 0 <= s < len(names) else str(s)
+                out.setdefault(name, {})[attr.name] = {"min": [round(x, 4) for x in v.min(0).tolist()],
+                                                       "max": [round(x, 4) for x in v.max(0).tolist()]}
+    return out
 
 
 def seam_data(threshold: float) -> dict:

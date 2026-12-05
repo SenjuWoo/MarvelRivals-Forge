@@ -272,3 +272,20 @@ class DonorExport(ForgeCase):
         names = donor_names(keep)
         self.assertEqual(names[pk[0]], "SK_1032_1032001")
         self.assertEqual(sorted(names[p] for p in pk[2:]), ["Acc_TailAcc", "Lobby_TailAcc"])
+
+
+class VertexColours(__import__("unittest").TestCase):
+    def test_joined_part_with_foreign_outline_colour_fails(self):
+        # Field case: donor body slot COL0 G = 0 (no outline), transplanted hands/feet G = 0.04 -> black outline there.
+        from mrforge.mesh import compare_colors
+        van = {"MI_Body": {"COL0": {"min": [0.09, 0.10, 0.5, 0.5], "max": [0.09, 0.10, 0.5, 0.5]}},
+               "MI_Lobby": {"COL0": {"min": [0, 0.04, 0, 0], "max": [0, 0.14, 0, 0]}}}
+        donor = {"MI_Body": {"COL0": {"min": [0, 0, 0, 0], "max": [0, 0, 0, 0]}}}
+        hands = {"MI_Body": {"COL0": {"min": [0, 0, 0, 0], "max": [0, 0.04, 0, 0]}},
+                 "MI_Lobby": {"COL0": {"min": [0, 0, 0, 0], "max": [0, 0.3, 0, 0]}}}
+        p, w = compare_colors(van, donor)
+        self.assertEqual(p, [])  # a whole uniform donor body is accepted, with a warning
+        self.assertEqual(len(w), 1)
+        p, w = compare_colors(van, hands)
+        self.assertEqual(len(p), 1)  # MI_Lobby varies in vanilla: no rule there
+        self.assertIn("G 0.000-0.040", p[0])
