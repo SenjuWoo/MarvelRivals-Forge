@@ -38,10 +38,15 @@ mrforge mesh preview --pose 35 --jiggle 15 --focus chest --res 800   # body/outf
 mrforge mesh check                         # mesh kind
 mrforge build                              # one container for every edit
 mrforge validate             # static/build/package tiers; fix every fail
+mrforge conflicts            # installed-set package overlaps (incl. this project with --project); resolve duplicates before packaging
 mrforge package              # zip for a mod manager
 mrforge deploy               # only when the user wants it in game
 mrforge check-load           # after the user looked in game; --confirm "<what they saw>"
 ```
+
+Iteration rule: after each model/scene change, re-run the preview (`mesh preview` posed close-ups for body/outfit
+work, `tex sheet` for textures), show the PNG, and bake only the approved version — a bake is the last step of an
+iteration, never the response to a change request. Run `mrforge conflicts` again at done, not only before packaging.
 
 ## Sources of truth
 

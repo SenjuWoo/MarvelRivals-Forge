@@ -941,7 +941,7 @@ def normals_problem(stats: dict) -> list[str]:
     25% the comparison is meaningless, so it is skipped (authored normals still import via FBXNIM_IMPORT_NORMALS
     and the Blender-side mesh check covers the blend)."""
     coverage = stats.get("coverage")
-    if coverage is not None and coverage < 0.25:
+    if coverage is not None and stats.get("sampled", 1) > 0 and coverage < 0.25:
         return []
     p95 = stats.get("p95")
     if p95 is None:

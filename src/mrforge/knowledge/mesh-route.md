@@ -46,6 +46,9 @@ FBX unit factor instead left the bones 100x too small. Normals are imported, not
 
 Rules
 - Keep bone names, hierarchy and material slots (names and order). Add geometry to existing slots.
+- Scripting Blender edits: `MeshVertex.co` reads return a copy -- assign it back (`v.co = modified`) and call
+  `me.update()`, or the edit silently no-ops while your moved-count prints look like success. Verify by re-reading
+  positions before trusting a visual diff. (bmesh verts need the same assignment; `mesh_tool.py` does this.)
 - Edit both meshes when the change should show in hero select too; otherwise the lobby shows vanilla (V-MESH warns).
 - A skin's body mesh may already be replaced by an installed mod; V-CONFLICT names it. Disable it to see yours.
 
