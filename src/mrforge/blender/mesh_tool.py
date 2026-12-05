@@ -526,7 +526,10 @@ def main(argv):
             if near:
                 angles.append(math.degrees(min(near)))
         angles.sort()
-        res = {"samples": len(angles), "median": round(angles[len(angles) // 2], 3) if angles else None,
+        sampled = len(a[::7])
+        res = {"samples": len(angles), "sampled": sampled,
+               "coverage": round(len(angles) / sampled, 4) if sampled else 0.0,
+               "median": round(angles[len(angles) // 2], 3) if angles else None,
                "p95": round(angles[int(len(angles) * 0.95)], 3) if angles else None,
                "over_20": sum(1 for x in angles if x > 20)}
     elif cmd == "summary":
