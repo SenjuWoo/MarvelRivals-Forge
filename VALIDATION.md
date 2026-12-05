@@ -13,6 +13,7 @@ look (`mrforge check-load --confirm`). "live" = run on the build machine against
 | Normals coverage (1.7.3) | denominator is the `a[::7]` sample in mesh_tool; absent key keeps old behaviour; review fix: `sampled: 0` no longer skips, 25% boundary still runs | code read + `Normals` tests |
 | `mrforge conflicts --project` | exit 0 live against the installed set (overlaps listed, read-only) | live |
 | Lessons | five Angela-round lessons folded (conflicts/preview workflow, surface-pin, .co write-back, cleft spike as known unresolved defect) | @ 9b4b115 |
+| Release v1.7.3 | tag on `171c8f9`; CI (main + tag) and CodeQL green on that commit; downloaded zip sha256 `e77a01cc...11a2` = SHA256SUMS = local build; 0 alerts after; `Install.ps1 -Skills` ok; doctor exit 0 | `gh release view v1.7.3` |
 | Not run | load / gameplay tiers; the Angela donor-swap build itself (mod project, owner session) | owner |
 
 ## v1.7.1 - 2026-12-05 (lessons round 2 folded in; game build 1.1.4159728)

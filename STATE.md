@@ -2,7 +2,7 @@
 
 Version: 1.7.3 (bind-pose normals comparison skipped below 25% corner-match coverage — replaced-topology donor swaps (Angela 1056) have almost no vanilla corners to match; 1.7.2 import_mesh: skip the skeleton/physics rename when UE's auto-created asset is already at its vanilla target path; 1.7.1 per-process fmcp configs + resolved view dir; knowledge: UJP-compatible omission builds, variant-build mesh-state warning, numpy-python texture steps; child-process lifetime: Windows job + tree kill so a child cannot outlive a hard-killed parent, variant entry hashes + stale-default warning, deterministic scope, deploy-vanish note; 1.7.0: mrforge variant: one deterministic zip, default triple at root + options/<name>/ swap-in; 1.6.2: mesh check catches joined parts with foreign vertex colours; 1.6.1: second field round: stale texture sources re-captured, bump keeps a hand-written entry, nude-body recipes; 1.6.0: field lessons from a body mod: quality knowledge, seam test, posed previews, donor export, phys limits, mat --add; 1.5.0 audit release: doctor truth, plain installs, one gate, 24 reviewed defects; 1.4.0: springs --new-lobby)
 Updated: 2026-12-05
-Last known-good release: v1.7.1 (tag on e379ef2; CI + CodeQL green on the tagged commit; asset sha256 89501e01 verified); previous v1.7.0
+Last known-good release: v1.7.3 (tag on 171c8f9; CI + CodeQL green on the tagged commit; asset sha256 e77a01cc verified); previous v1.7.1
 Game build verified: 1.1.4159728 (mapping + index synced 2026-12-03)
 
 ## Goal
@@ -101,8 +101,8 @@ pinned tools, facts from the installed game, build -> validate -> package -> dep
 - Animation route (per-skin lobby/MVP animations through UE 5.3.2 import + cook) not built.
 - `Install.ps1` refuses to run from a shell started by a packaged desktop app (decision D33); it does not yet
   create the real AppData folder through an outside process as the forge standard describes.
-- `artifacts/` holds the current release zip (1.7.1) plus the previous (1.7.0) as rollback, and receipt files; older
-  release zips are pruned at release time (1.6.1 and 1.6.2 pruned with 1.7.1).
+- `artifacts/` holds the current release zip (1.7.3) plus the previous (1.7.1) as rollback, and receipt files; older
+  release zips are pruned at release time (1.7.0 and the intermediate 1.7.2 gate zip pruned with 1.7.3).
 
 ## NEXT ACTION
 
@@ -157,3 +157,4 @@ None required. After the next game patch: `mrforge doctor` (fails with DOCTOR_US
 - 2026-12-05 v1.7.1 released (tag on e379ef2, CI + CodeQL green, asset sha256 89501e01 verified, doctor exit 0, lessons folder holds README only).
 - 2026-12-05 external edits from the Angela mod session landed on main unreleased: 13a2998 import_mesh self-rename guard (validated: live UE naming probe, gate --live pass; mesh selftest interrupted by an owner-requested pause while that agent was still editing), 58ae280 + ba5dcaa v1.7.3 normals coverage skip + version mirrors.
 - 2026-12-05 reviewed both edits, fixed the sampled=0 edge, folded five Angela-round lessons (conflicts, preview iteration, surface-pin, .co write-back, cleft spike known defect) -> 9b4b115; gate --live + mesh --lobby selftest (323.6 s) + live conflicts pass @ 9b4b115.
+- 2026-12-05 v1.7.3 released (includes 1.7.2; tag on 171c8f9, CI + CodeQL green, asset sha256 e77a01cc verified, doctor exit 0, lessons folder holds README only).
