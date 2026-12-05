@@ -80,7 +80,7 @@ so). The unpublished local tag moves to the completed commit; remote latest stay
 | X02 | Deterministic claims scoped to zip assembly (packaging knowledge, package/variant docstrings and help, SKILL) | complete | - | cmd:python tools/verify.py --quick | cmd:python tools/verify.py --live @ 32e9527 exit=0; retoc pack x2 over an unchanged stage byte-identical (live, this session) |
 | X03 | `mrforge variant`: report per-entry sha256 (`files`); warn when explicit `--default` differs from the `dist/` triple | complete | X02 | cmd:python tests/run_tests.py | cmd:python tools/verify.py --live @ 32e9527 exit=0 (VariantZip hash + warning tests) |
 | X04 | Deployed-folder-vanished doc line in packaging knowledge (low confidence, cause unconfirmed) | complete | - | file:src/mrforge/knowledge/packaging.md | file:src/mrforge/knowledge/packaging.md @ 32e9527 (forge deletion paths audited in deploy.py: undeploy only) |
-| X05 | Release v1.7.1: full gate, push, CI green on the exact commit, move unpublished tag, release assets hash-verified, lessons closed, doctor | pending | X01-X04 | cmd:gh release view v1.7.1 | - |
+| X05 | Release v1.7.1: full gate, push, CI green on the exact commit, move unpublished tag, release assets hash-verified, lessons closed, doctor | complete | X01-X04 | cmd:gh release view v1.7.1 | cmd:gh release view v1.7.1 @ e379ef2 exit=0 (tag v1.7.1 moved from unpublished local d5360dd to e379ef2 before first push; CI run 47487715008 + tag run 47487717061 + CodeQL 47487714478 green on e379ef2; downloaded asset sha256 89501e01...c0df = SHA256SUMS = local build; 0 alerts; Install.ps1 -Skills ok (152 tests, skill copies updated); mrforge doctor exit 0; lessons folder holds README only) |
 
 ## Architecture
 
