@@ -76,10 +76,10 @@ so). The unpublished local tag moves to the completed commit; remote latest stay
 
 | ID | Task | Status | Depends on | Verify | Evidence |
 |---|---|---|---|---|---|
-| X01 | Orphaned child processes: Windows job (KILL_ON_JOB_CLOSE) for `run` children and the fmodel-mcp client; timeout/interrupt kills the whole tree; regression tests (hard-killed parent, timeout grandchild). Live orphan UnrealEditor-Cmd PID 20444 (parent dead, CPU 5477 s and climbing) terminated and verified gone | pending | - | cmd:python tests/run_tests.py | - |
-| X02 | Deterministic claims scoped to zip assembly (packaging knowledge, package/variant docstrings and help, SKILL) | pending | - | cmd:python tools/verify.py --quick | - |
-| X03 | `mrforge variant`: report per-entry sha256 (`files`); warn when explicit `--default` differs from the `dist/` triple | pending | X02 | cmd:python tests/run_tests.py | - |
-| X04 | Deployed-folder-vanished doc line in packaging knowledge (low confidence, cause unconfirmed) | pending | - | file:src/mrforge/knowledge/packaging.md | - |
+| X01 | Orphaned child processes: Windows job (KILL_ON_JOB_CLOSE) for `run` children and the fmodel-mcp client; timeout/interrupt kills the whole tree; regression tests (hard-killed parent, timeout grandchild). Live orphan UnrealEditor-Cmd PID 20444 (parent dead, CPU 5477 s and climbing) terminated and verified gone | complete | - | cmd:python tests/run_tests.py | cmd:python tools/verify.py --live @ 32e9527 exit=0 (152 tests incl. ProcessLifetime hard-kill + timeout-tree; doctor 4159728, selftest texture/physics pass); mrforge selftest mesh --lobby @ 32e9527 exit=0 (382.7 s, no UnrealEditor-Cmd left); orphan PID 20444 killed and verified absent |
+| X02 | Deterministic claims scoped to zip assembly (packaging knowledge, package/variant docstrings and help, SKILL) | complete | - | cmd:python tools/verify.py --quick | cmd:python tools/verify.py --live @ 32e9527 exit=0; retoc pack x2 over an unchanged stage byte-identical (live, this session) |
+| X03 | `mrforge variant`: report per-entry sha256 (`files`); warn when explicit `--default` differs from the `dist/` triple | complete | X02 | cmd:python tests/run_tests.py | cmd:python tools/verify.py --live @ 32e9527 exit=0 (VariantZip hash + warning tests) |
+| X04 | Deployed-folder-vanished doc line in packaging knowledge (low confidence, cause unconfirmed) | complete | - | file:src/mrforge/knowledge/packaging.md | file:src/mrforge/knowledge/packaging.md @ 32e9527 (forge deletion paths audited in deploy.py: undeploy only) |
 | X05 | Release v1.7.1: full gate, push, CI green on the exact commit, move unpublished tag, release assets hash-verified, lessons closed, doctor | pending | X01-X04 | cmd:gh release view v1.7.1 | - |
 
 ## Architecture
