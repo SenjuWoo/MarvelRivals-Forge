@@ -12,6 +12,12 @@
   triple) -> `dist/<PakName>-<version>-variant.zip`: the default triple at the root `<PakName>/` (drop-in) plus each
   option's triple in `<PakName>/options/<name>/` (swap-in). One mod folder, two looks, default unchanged. Build each
   variant's triple first (one env-driven source), then merge; deterministic and byte-identical on rerun.
+- Building a variant by omitting one asset (e.g. the UJP-compatible triple, see physics-route): `mrforge build`
+  cooks whatever blends are in `work/mesh/` at build time, so rebuild (or restore) the intended variant's meshes
+  FIRST -- a build right after a mesh-variant build silently ships that variant's look in the omission triple.
+  Prove it from `dist/receipt.json`: its `inputs` blend hashes must be the intended blends'. Also rebuild the
+  default triple last: `mrforge deploy` copies `dist/`, so leaving an option triple there deploys the option
+  as if it were the default.
 - `mrforge deploy` copies the triple to `~mods/ZZZ-mrforge-<id>/` (sorts after mod-manager folders) and writes a
   receipt in `.mrforge/receipts/`. `mrforge undeploy` removes only receipt-listed files whose hash still matches.
   Both refuse while the game runs. No other folder in `~mods` is touched.

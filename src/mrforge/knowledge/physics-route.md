@@ -101,3 +101,11 @@ Lobby / hero select: springs (v1.1, Unreal 5.3.2 headless)
 Limits
 - A chain that runs after a rivet leaves rivet-driven accessories following the un-jiggled pose.
 - Installed mods that replace the same `Post_*` asset win or lose by load order; V-CONFLICT names them.
+- Making a mod UJP-compatible (Universal Jiggle Physics or another global jiggle pack that also ships
+  `Post_<skin>_Physics`): ship mesh + textures + `Post_<skin>_Lobby_Physics` only, omitting the in-match
+  `Post_<skin>_Physics`, so the pack (or vanilla) drives in-match jiggle with no load-order fight; the
+  lobby springs stay, so hero-select jiggle is unchanged. No per-asset skip flag exists: `build` enumerates
+  physics from `vanilla.lock.json[physics]` (and `work/phys_ops.json`), so delete that one key from both
+  for a single build, copy the triple aside, restore both files (`mrforge validate` then passes V-PHYS and
+  V-CONFLICT). Tradeoff: the pack's colliders are sized for the vanilla body, so a thicker body can clip
+  the skirt where the mod's own colliders did not (proven on Tinsel Tail Acorn 0.4.2).
