@@ -6,6 +6,7 @@ import os
 import shutil
 import subprocess
 import sys
+import unittest
 import zipfile
 from pathlib import Path
 
@@ -376,3 +377,77 @@ class Sync(ForgeCase):
             self.assertEqual(S.aes_key(), secret)
         finally:
             S.default_fetch = orig
+
+
+def _pid_alive(pid: int) -> bool:
+    r = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True)
+    return any(ln.split()[1:2] == [str(pid)] for ln in r.stdout.splitlines() if len(ln.split()) > 1)
+
+
+def _wait_dead(pid: int, seconds: float = 6.0) -> bool:
+    import time
+    end = time.time() + seconds
+    while time.time() < end:
+        if not _pid_alive(pid):
+            return True
+        time.sleep(0.2)
+    return not _pid_alive(pid)
+
+
+_SLEEPER = "import os, sys, time; open(sys.argv[1], 'w').write(str(os.getpid())); time.sleep(180)"
+
+
+@unittest.skipUnless(os.name == "nt", "Windows job-object lifetime")
+class ProcessLifetime(ForgeCase):
+    """A child of `run` must not outlive a hard-killed parent (orphaned UnrealEditor-Cmd burned CPU for ~90 min)."""
+
+    with_game = False
+
+    def test_child_dies_with_hard_killed_parent(self):
+        pidfile = self.tmp / "child.pid"
+        wrapper = self.tmp / "wrapper.py"
+        wrapper.write_text(
+            "import sys\n"
+            f"sys.path.insert(0, {str(ROOT / 'src')!r})\n"
+            "from mrforge.util import run\n"
+            f"run([sys.executable, '-c', {_SLEEPER!r}, sys.argv[1]], timeout=300)\n", encoding="utf-8")
+        proc = subprocess.Popen([sys.executable, str(wrapper), str(pidfile)],
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        child = None
+        try:
+            import time
+            for _ in range(100):
+                if pidfile.is_file() and pidfile.read_text().strip():
+                    child = int(pidfile.read_text().strip())
+                    break
+                time.sleep(0.1)
+            self.assertIsNotNone(child, proc.stdout.read() if proc.poll() is not None else "wrapper never spawned")
+            proc.kill()  # TerminateProcess: no finally in the wrapper can run
+            proc.wait(timeout=10)
+            self.assertTrue(_wait_dead(child), f"child {child} survived its hard-killed parent")
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+            if proc.stdout:
+                proc.stdout.close()
+            if child:
+                subprocess.run(["taskkill", "/F", "/PID", str(child)], capture_output=True)
+
+    def test_timeout_kills_the_whole_tree(self):
+        from mrforge.util import ForgeError, run
+        started, pidfile = self.tmp / "gc.started", self.tmp / "gc.pid"
+        spawner = (
+            "import subprocess, sys, time\n"
+            f"gc = subprocess.Popen([sys.executable, '-c', {_SLEEPER!r}, sys.argv[1]])\n"
+            "open(sys.argv[2], 'w').write(str(gc.pid))\n"
+            "time.sleep(180)\n")
+        gc = None
+        try:
+            with self.assertRaises(ForgeError) as cm:
+                run([sys.executable, "-c", spawner, str(started), str(pidfile)], timeout=3)
+            self.assertEqual(cm.exception.code, "TOOL_TIMEOUT")
+            gc = int(pidfile.read_text().strip())
+            self.assertTrue(_wait_dead(gc), f"grandchild {gc} survived the timeout kill")
+        finally:
+            if gc:
+                subprocess.run(["taskkill", "/F", "/PID", str(gc)], capture_output=True)

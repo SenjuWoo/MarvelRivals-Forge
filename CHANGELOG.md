@@ -10,6 +10,16 @@
   cooks whatever blends are in `work/mesh/` -- rebuild the intended variant's meshes first and prove it from the
   receipt input hashes; rebuild the default triple last so `dist/` never holds an option triple); texture scripts
   need a numpy-capable python in the context they run in (`texture-route`).
+- Fixed: a child process could outlive a hard-killed `mrforge` parent (an orphaned `UnrealEditor-Cmd` from a
+  failed build kept burning CPU with its parent dead). `run` and the fmodel-mcp client now hold their child in a
+  Windows job killed on job close, and timeouts/interrupts kill the whole process tree (`taskkill /T`) instead
+  of only the direct child; a grandchild holding the output pipe no longer blocks past the timeout either.
+- `mrforge variant` reports `files` (sha256 per triple entry) so a shipped zip can be hash-compared against its
+  source folders, and warns when an explicit `--default` differs from the triple in `dist/` (a stale capture
+  otherwise ships the previous version as the new default while `validate` passes).
+- Knowledge `packaging`: deterministic claims scoped to zip assembly over given triples (a rebuild's UE cook can
+  differ at the same size; verify shipped zips against `dist/`/deployed files), and a deployed-folder-vanished
+  note (suspect an external mod-manager purge, redeploy + hash-compare; cause unconfirmed).
 
 ## 1.7.0 - 2026-12-04
 

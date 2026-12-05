@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import time
@@ -131,6 +132,92 @@ def redact(text: str) -> str:
     return text
 
 
+# --- process lifetime -----------------------------------------------------------
+# A child must not outlive this process: an orphaned UnrealEditor-Cmd from a failed build burned ~90 min of CPU
+# with its parent dead (2026-12-05). On Windows the child goes into a job with KILL_ON_JOB_CLOSE: the kernel
+# closes our handle however this process dies (crash, Ctrl-C, taskkill /F -- no finally gets to run), and the
+# job takes the child's whole tree with it. Any failure to set that up degrades to the old behaviour (the
+# timeout/interrupt paths below still kill the tree), never to a failed run.
+
+if os.name == "nt":
+    import ctypes as _ctypes
+
+    class _JobBasic(_ctypes.Structure):
+        _fields_ = [("PerProcessUserTimeLimit", _ctypes.c_int64), ("PerJobUserTimeLimit", _ctypes.c_int64),
+                    ("LimitFlags", _ctypes.c_ulong), ("MinimumWorkingSetSize", _ctypes.c_size_t),
+                    ("MaximumWorkingSetSize", _ctypes.c_size_t), ("ActiveProcessLimit", _ctypes.c_ulong),
+                    ("Affinity", _ctypes.c_size_t), ("PriorityClass", _ctypes.c_ulong),
+                    ("SchedulingClass", _ctypes.c_ulong)]
+
+    class _JobIo(_ctypes.Structure):
+        _fields_ = [(n, _ctypes.c_uint64) for n in ("ReadOperationCount", "WriteOperationCount",
+                     "OtherOperationCount", "ReadTransferCount", "WriteTransferCount", "OtherTransferCount")]
+
+    class _JobExtended(_ctypes.Structure):
+        _fields_ = [("BasicLimitInformation", _JobBasic), ("IoInfo", _JobIo),
+                    ("ProcessMemoryLimit", _ctypes.c_size_t), ("JobMemoryLimit", _ctypes.c_size_t),
+                    ("PeakProcessMemoryUsed", _ctypes.c_size_t), ("PeakJobMemoryUsed", _ctypes.c_size_t)]
+
+
+def job_handle(pid: int):
+    """A Windows job holding pid, killed when the last handle closes; None when unavailable (non-Windows)."""
+    if os.name != "nt":
+        return None
+    handle = None
+    try:
+        k = _ctypes.windll.kernel32
+        k.CreateJobObjectW.restype = _ctypes.c_void_p
+        k.CreateJobObjectW.argtypes = [_ctypes.c_void_p, _ctypes.c_wchar_p]
+        k.SetInformationJobObject.argtypes = [_ctypes.c_void_p, _ctypes.c_int, _ctypes.c_void_p, _ctypes.c_ulong]
+        k.AssignProcessToJobObject.argtypes = [_ctypes.c_void_p, _ctypes.c_void_p]
+        k.OpenProcess.restype = _ctypes.c_void_p
+        k.OpenProcess.argtypes = [_ctypes.c_ulong, _ctypes.c_int, _ctypes.c_ulong]
+        k.CloseHandle.argtypes = [_ctypes.c_void_p]
+        handle = k.CreateJobObjectW(None, None)
+        if not handle:
+            return None
+        info = _JobExtended()
+        info.BasicLimitInformation.LimitFlags = 0x00002000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+        ph = k.OpenProcess(0x0101, False, pid)  # PROCESS_TERMINATE|PROCESS_SET_QUOTA: what assign needs
+        ok = bool(ph) and bool(k.SetInformationJobObject(handle, 9, _ctypes.byref(info), _ctypes.sizeof(info))) \
+            and bool(k.AssignProcessToJobObject(handle, ph))
+        if ph:
+            k.CloseHandle(ph)
+        if not ok:
+            k.CloseHandle(handle)
+            return None
+        return handle
+    except Exception:
+        if handle:
+            try:
+                _ctypes.windll.kernel32.CloseHandle(handle)
+            except Exception:
+                pass
+        return None
+
+
+def close_job(handle) -> None:
+    if handle and os.name == "nt":
+        try:
+            _ctypes.windll.kernel32.CloseHandle(handle)
+        except Exception:
+            pass
+
+
+def kill_tree(pid: int) -> None:
+    """Terminate pid and its descendants (taskkill /T on Windows; the process alone elsewhere)."""
+    if os.name == "nt":
+        try:
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)], capture_output=True, timeout=30)
+            return
+        except Exception:
+            pass
+    try:
+        os.kill(pid, signal.SIGKILL)
+    except (OSError, ProcessLookupError):
+        pass
+
+
 def run(argv: list, cwd=None, timeout: float | None = 1800, env: dict | None = None) -> dict:
     """Run a process from an argv list (never a shell string). Returns rc, stdout, stderr, seconds."""
     argv = [str(a) for a in argv]
@@ -140,20 +227,38 @@ def run(argv: list, cwd=None, timeout: float | None = 1800, env: dict | None = N
         full_env = dict(os.environ)
         full_env.update(env)
     try:
-        p = subprocess.run(argv, cwd=cwd, capture_output=True, timeout=timeout, env=full_env,
-                           stdin=subprocess.DEVNULL)
+        p = subprocess.Popen(argv, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                             stdin=subprocess.DEVNULL, env=full_env)
     except FileNotFoundError as e:
         raise EnvError("TOOL_NOT_RUNNABLE", f"cannot start {argv[0]}: {e}", "run: mrforge setup") from e
-    except subprocess.TimeoutExpired as e:
-        # The partial output says where the tool hung (stdout/stderr are bytes here, or None when it printed nothing).
-        tails = [f"{name}: {redact(s.decode('utf-8', errors='replace')).strip()[-300:]}"
-                 for name, s in (("stderr", e.stderr), ("stdout", e.stdout)) if s and s.strip()]
-        raise ForgeError("TOOL_TIMEOUT", f"{Path(argv[0]).name} did not finish in {timeout}s"
-                         + (f"; last output: {' | '.join(tails)}" if tails else "; it printed nothing"),
-                         "retry; if it repeats, run the same step with fewer files") from e
+    job = job_handle(p.pid)
+    try:
+        try:
+            out_b, err_b = p.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired as e:
+            # The partial output says where the tool hung (stdout/stderr are bytes here, or None when it printed nothing).
+            tails = [f"{name}: {redact(s.decode('utf-8', errors='replace')).strip()[-300:]}"
+                     for name, s in (("stderr", e.stderr), ("stdout", e.stdout)) if s and s.strip()]
+            kill_tree(p.pid)
+            try:
+                p.communicate(timeout=30)  # reap; the partial output above is the report
+            except Exception:
+                pass
+            raise ForgeError("TOOL_TIMEOUT", f"{Path(argv[0]).name} did not finish in {timeout}s"
+                             + (f"; last output: {' | '.join(tails)}" if tails else "; it printed nothing"),
+                             "retry; if it repeats, run the same step with fewer files") from e
+        except BaseException:
+            kill_tree(p.pid)  # Ctrl-C and friends: the tree goes with us
+            try:
+                p.communicate(timeout=30)
+            except Exception:
+                pass
+            raise
+    finally:
+        close_job(job)
     # Redacted here, once: callers cut this text into messages, and a key cut in half no longer matches.
-    out = redact(p.stdout.decode("utf-8", errors="replace"))
-    err = redact(p.stderr.decode("utf-8", errors="replace"))
+    out = redact(out_b.decode("utf-8", errors="replace"))
+    err = redact(err_b.decode("utf-8", errors="replace"))
     res = {"rc": p.returncode, "stdout": out, "stderr": err, "seconds": round(time.time() - t, 2),
            "argv": [redact(a) for a in argv]}
     try:
