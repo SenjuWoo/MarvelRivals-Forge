@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 
 from . import __version__
-from .util import ForgeError, redact
+from .util import ForgeError, close_job, job_handle, kill_tree, redact
 
 PROTOCOL = "2025-11-25"
 TERMINAL = ("completed", "completed_with_errors", "cancelled", "failed")
@@ -25,6 +25,9 @@ class McpClient:
         self.timeout = timeout
         self.proc = subprocess.Popen(argv, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=subprocess.PIPE, bufsize=0)
+        # The server lives exactly as long as this client: if the client dies hard, the job kills it too
+        # (an orphaned editor/server burning CPU is the failure this prevents; see util.job_handle).
+        self._job = job_handle(self.proc.pid)
         self._id = 0
         self._q: queue.Queue = queue.Queue()
         self._stderr: list[str] = []
@@ -113,7 +116,14 @@ class McpClient:
         try:
             self.proc.wait(timeout=20)
         except subprocess.TimeoutExpired:
-            self.proc.kill()
+            kill_tree(self.proc.pid)
+            try:
+                self.proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                pass
+        finally:
+            close_job(self._job)
+            self._job = None
 
     def __enter__(self):
         return self

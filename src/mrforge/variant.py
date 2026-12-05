@@ -3,7 +3,9 @@
 A mod that ships two looks (e.g. a default neckline and a no-peek option) is built as one triple per
 variant, then merged here: the default triple sits in ``<PakName>/`` (drop-in, unchanged) and each option
 in ``<PakName>/options/<name>/`` (swap the default triple for that folder's to use it). One mod folder, two
-looks. The zip is byte-identical on every OS for the same inputs.
+looks. Zip assembly from the given triple files is byte-identical on every OS; that does not extend to the
+builds that produced those files (a UE cook can differ between runs), so the result reports each entry's
+hash for comparison against the folders that fed it.
 """
 from __future__ import annotations
 
@@ -12,7 +14,7 @@ from pathlib import Path
 
 from . import project as P
 from .build import built_files
-from .util import ForgeError, sha256_file
+from .util import ForgeError, sha256_bytes, sha256_file
 
 FIXED_TIME = (1980, 1, 1, 0, 0, 0)
 TRIPLE_EXT = (".pak", ".utoc", ".ucas")
@@ -55,8 +57,20 @@ def _readme(m: dict, options: list[str], description: str) -> bytes:
 def run(root: Path, default: str | None, options: list[str], description: str | None) -> dict:
     root = Path(root)
     m = P.manifest(root)
+    warnings: list[str] = []
     if default:
         default_files = _triple_files(Path(default))
+        # A --default folder captured before a rebuild ships the previous version as the new default while
+        # validate (which inspects dist/ only) passes. Warn when what is in dist/ right now differs; the
+        # caller decides which capture is stale (rebuild the default last, then recapture --default).
+        tr = built_files(root, m)
+        stale = [p.suffix for p in default_files
+                 if tr.get(p.suffix) and tr[p.suffix].is_file() and sha256_file(p) != sha256_file(tr[p.suffix])]
+        if stale:
+            warnings.append(f"--default {Path(default)} differs from the built triple in dist/ for "
+                            f"{', '.join(sorted(stale))}: the zip root ships the --default folder as given; "
+                            "if dist/ holds the intended default, recapture --default from it "
+                            "(rebuild the default triple last)")
     else:
         tr = built_files(root, m)
         missing = [p.name for p in tr.values() if not p.is_file()]
@@ -81,11 +95,14 @@ def run(root: Path, default: str | None, options: list[str], description: str | 
                          "a variant needs at least one --option <name>=<folder>; for a single look use mrforge package")
 
     entries: list[tuple[str, bytes]] = []
+    triple_entries: list[str] = []
     for p in default_files:
         entries.append((f"{m['pak_name']}/{p.name}", p.read_bytes()))
+        triple_entries.append(entries[-1][0])
     for name, files in opts:
         for p in files:
             entries.append((f"{m['pak_name']}/options/{name}/{p.name}", p.read_bytes()))
+            triple_entries.append(entries[-1][0])
         entries.append((f"{m['pak_name']}/options/{name}/README.txt",
                         _readme(m, [n for n, _ in opts], description or m.get("description", ""))))
     entries.append((f"{m['pak_name']}/README.txt", _readme(m, [n for n, _ in opts], description or m.get("description", ""))))
@@ -102,5 +119,8 @@ def run(root: Path, default: str | None, options: list[str], description: str | 
             zi.create_system = 0
             zf.writestr(zi, data)
     tmp.replace(out)
+    by_name = dict(entries)
     return {"zip": str(out), "sha256": sha256_file(out), "entries": [e[0] for e in entries],
+            "files": {name: sha256_bytes(by_name[name]) for name in triple_entries},
+            "warnings": warnings,
             "size": out.stat().st_size, "default": m["pak_name"], "options": [n for n, _ in opts]}

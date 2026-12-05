@@ -38,7 +38,9 @@ Every command prints JSON `{ok, data, errors[{code,message,fix}], warnings, gaps
 7. `mrforge build` (one container for every edit; cooks only edited meshes), `mrforge validate` (all
    static/build/package rules pass: V-TEX, V-MAT, V-PHYS, V-MESH as applicable), `mrforge package`.
    Two looks in one mod (e.g. a default and a no-peek neckline): `mrforge variant --option <name>=<folder>` puts the
-   default triple at the root and each option under `options/<name>/` (swap-in), one deterministic zip.
+   default triple at the root and each option under `options/<name>/` (swap-in), one zip byte-identical over the
+   same triples (a rebuild's cook can differ; hash-compare zip entries against `dist/`/deployed, per knowledge
+   packaging).
 8. Only if the user wants it in game: `mrforge deploy`; after they look: `mrforge check-load --confirm "<note>"`.
 
 ## Body shape + jiggle (chest/butt/thighs)

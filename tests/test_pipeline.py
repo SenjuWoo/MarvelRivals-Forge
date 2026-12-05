@@ -242,3 +242,40 @@ class VariantZip(ForgeCase):
         code, d = self.run_cli("variant", "--default", str(a), "--option", f"peek={b}")
         self.assertEqual(code, 0, d)
         self.assertTrue(Path(d["data"]["zip"]).is_file())
+
+    def _dist_triple(self, tag: bytes):
+        from mrforge import project as P
+        name = P.manifest(self.root)["pak_name"]
+        dist = self.root / "dist"
+        dist.mkdir(parents=True, exist_ok=True)
+        for ext, pre in ((".utoc", b"U"), (".ucas", b"C"), (".pak", b"P")):
+            (dist / f"{name}_9999999_P{ext}").write_bytes(pre + tag)
+        return name
+
+    def test_variant_reports_entry_hashes(self):
+        # Callers hash-compare the shipped zip against dist/deployed files; the command reports each triple file's hash.
+        import hashlib
+        a = self._triple("A", "ModA", b"A")
+        b = self._triple("B", "ModB", b"B")
+        code, d = self.run_cli("variant", "--default", str(a), "--option", f"peek={b}")
+        self.assertEqual(code, 0, d)
+        files = d["data"]["files"]
+        with zipfile.ZipFile(d["data"]["zip"]) as zf:
+            for entry, want in files.items():
+                self.assertEqual(hashlib.sha256(zf.read(entry)).hexdigest(), want, entry)
+        self.assertTrue(any(e.endswith("options/peek/ModB.ucas") for e in files), files)
+
+    def test_variant_warns_when_default_differs_from_dist(self):
+        # A stale --default capture ships the previous version as the new default while validate (dist-only) passes.
+        name = self._dist_triple(b"D")
+        a = self._triple("A", "ModA", b"A")
+        b = self._triple("B", "ModB", b"B")
+        code, d = self.run_cli("variant", "--default", str(a), "--option", f"peek={b}")
+        self.assertEqual(code, 0, d)
+        self.assertTrue(any("dist" in w for w in d["warnings"]), d["warnings"])
+        # the same bytes as dist: no warning
+        a2 = self._triple("A2", "ModA", b"D")
+        code, d = self.run_cli("variant", "--default", str(a2), "--option", f"peek={b}")
+        self.assertEqual(code, 0, d)
+        self.assertFalse(any("dist" in w for w in d["warnings"]), d["warnings"])
+        self.assertTrue(any(e.endswith("/ModA.utoc") for e in d["data"]["files"]), d["data"]["files"])

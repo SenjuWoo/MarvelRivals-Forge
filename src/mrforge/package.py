@@ -1,4 +1,5 @@
-"""mrforge package: deterministic zip holding only the triple (plus README.txt when described)."""
+"""mrforge package: byte-identical zip of the built triple (same triple in, same zip out; a rebuild's cook
+can differ, so verify the zip against dist/deployed files, never against a fresh build)."""
 from __future__ import annotations
 
 import zipfile

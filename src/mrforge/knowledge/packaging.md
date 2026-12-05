@@ -7,11 +7,19 @@
 - `mrforge validate` rules: V-NAME, V-FLAGS, V-PATHS, V-LEAK, V-STALE, V-RECEIPT, V-TEX, V-MAT, V-CONFLICT.
   Tiers: static / build / package are proven by the forge; load / gameplay only by looking in game.
 - `mrforge package` -> `dist/<PakName>-<version>.zip` (the triple in a `<PakName>/` folder, plus README.txt when the
-  manifest has a description). Deterministic: the same build gives identical bytes. Import it with a mod manager.
+  manifest has a description). Zip assembly is byte-identical for the same built triple (same triple in, same zip
+  out). A rebuild is NOT covered by that: the UE cook feeding `mrforge build` can produce different container bytes
+  at the same size between runs of identical inputs (`retoc pack` of an unchanged stage reproduced identical
+  containers in testing). Verify a shipped zip by hash-comparing its entries against `dist/` -- and, after deploy,
+  against the deployed files -- never against a fresh rebuild.
 - `mrforge variant --option <name>=<folder>` (repeatable; `--default <folder>` defaults to the project's built
   triple) -> `dist/<PakName>-<version>-variant.zip`: the default triple at the root `<PakName>/` (drop-in) plus each
   option's triple in `<PakName>/options/<name>/` (swap-in). One mod folder, two looks, default unchanged. Build each
-  variant's triple first (one env-driven source), then merge; deterministic and byte-identical on rerun.
+  variant's triple first (one env-driven source), then merge; zip assembly over the same triple folders is
+  byte-identical on rerun. The result's `files` gives the sha256 of every triple entry, for the hash comparison
+  above. An explicit `--default` whose files differ from the triple currently in `dist/` warns: a `--default`
+  folder captured before a blend/ops rebuild otherwise ships the previous version as the new default while
+  `validate` (which inspects `dist/` only) passes. Recapture `--default` from the intended default.
 - Building a variant by omitting one asset (e.g. the UJP-compatible triple, see physics-route): `mrforge build`
   cooks whatever blends are in `work/mesh/` at build time, so rebuild (or restore) the intended variant's meshes
   FIRST -- a build right after a mesh-variant build silently ships that variant's look in the omission triple.
@@ -21,4 +29,8 @@
 - `mrforge deploy` copies the triple to `~mods/ZZZ-mrforge-<id>/` (sorts after mod-manager folders) and writes a
   receipt in `.mrforge/receipts/`. `mrforge undeploy` removes only receipt-listed files whose hash still matches.
   Both refuse while the game runs. No other folder in `~mods` is touched.
+- If the deployed folder disappears between deploy and check-load while a mod manager is running, suspect an
+  external purge before the forge (observed once with Vortex active; cause unconfirmed -- the forge deletes under
+  `~mods` only in `undeploy`, and only receipt-listed files whose hash still matches). `mrforge deploy --status`
+  then reports `intact: false`; redeploy and hash-compare the deployed files against `dist/`.
 - Version bumps: `mrforge bump [major|minor|patch] --note "..."` updates `mrforge.json` and `CHANGELOG.md`.

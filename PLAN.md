@@ -67,6 +67,21 @@ command output: "Audit findings 2026-12-03" under Decisions.
 | W09 | Knowledge `quality` + SKILL quality bar; docs in step; lessons closed | complete | W01-W08 | cmd:python tools/verify.py --live | cmd:python tools/verify.py --live @ 925efcd exit=0 (143 tests, cli-contract 55 commands, wheel 66 files, release reproducible, doctor build 4159728, selftest texture 19.3 s, physics 20.1 s); mrforge selftest mesh --lobby exit=0 (402 s); verifier PASS on 925efcd (all nine lessons resolved, run in scratch projects) |
 | W10 | Release v1.6.0: gate, live, push, CI green on the commit, tag, assets verified, install, doctor | complete | W01-W09 | cmd:gh release view v1.6.0 | cmd:gh release view v1.6.0 @ 15e4c02 exit=0 (tag v1.6.0 = 15e4c02; CI run 47319863113 and CodeQL green on that commit; 0 open alerts; downloaded zip sha256 34b02e9e...62903f5c = SHA256SUMS; skill copies updated; `mrforge doctor` exit 0; live runs were on 925efcd, later commits change one error hint and docs) |
 
+## v1.7.1 completion (lessons inbox 2026-12-05, Tinsel Tail Acorn 0.5.0 audit round)
+
+v1.7.1 was committed and tagged locally (d5360dd) but never pushed/released when four lessons landed (01:44).
+Validated against current code before folding: every lesson holds (detail in each lesson file; retoc pack of an
+unchanged stage reproduced identical containers in testing, so the varying layer is the UE cook, and the docs say
+so). The unpublished local tag moves to the completed commit; remote latest stays v1.7.0 until X05.
+
+| ID | Task | Status | Depends on | Verify | Evidence |
+|---|---|---|---|---|---|
+| X01 | Orphaned child processes: Windows job (KILL_ON_JOB_CLOSE) for `run` children and the fmodel-mcp client; timeout/interrupt kills the whole tree; regression tests (hard-killed parent, timeout grandchild). Live orphan UnrealEditor-Cmd PID 20444 (parent dead, CPU 5477 s and climbing) terminated and verified gone | pending | - | cmd:python tests/run_tests.py | - |
+| X02 | Deterministic claims scoped to zip assembly (packaging knowledge, package/variant docstrings and help, SKILL) | pending | - | cmd:python tools/verify.py --quick | - |
+| X03 | `mrforge variant`: report per-entry sha256 (`files`); warn when explicit `--default` differs from the `dist/` triple | pending | X02 | cmd:python tests/run_tests.py | - |
+| X04 | Deployed-folder-vanished doc line in packaging knowledge (low confidence, cause unconfirmed) | pending | - | file:src/mrforge/knowledge/packaging.md | - |
+| X05 | Release v1.7.1: full gate, push, CI green on the exact commit, move unpublished tag, release assets hash-verified, lessons closed, doctor | pending | X01-X04 | cmd:gh release view v1.7.1 | - |
+
 ## Architecture
 
 ```

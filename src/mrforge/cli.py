@@ -783,6 +783,7 @@ def cmd_package(args, out):
 def cmd_variant(args, out):
     from .variant import run
     d = run(_project(args), args.default, args.option or [], args.description)
+    out.warn(d.pop("warnings", []))
     out.gaps.append("load tier: each option triple must be looked at in game (swap in options/<name>/, then mrforge check-load --confirm)")
     return d
 
@@ -1084,8 +1085,8 @@ def parser() -> argparse.ArgumentParser:
                    help="cook edited meshes even when mesh check finds problems (bones, slots, seams that tear)")
     s = add("validate", cmd_validate, "rules over the built mod; evidence tiers")
     s.add_argument("--quick", action="store_true", help="skip the round-trip extraction")
-    add("package", cmd_package, "deterministic zip of the mod for a mod manager")
-    s = add("variant", cmd_variant, "one deterministic zip: default triple at the root + options/<name>/ swap-in triples")
+    add("package", cmd_package, "byte-identical zip of the built triple for a mod manager (same triple in, same zip out)")
+    s = add("variant", cmd_variant, "one zip (byte-identical for the same triples): default triple at the root + options/<name>/ swap-in triples")
     s.add_argument("--default", help="folder with the default triple (default: the project's built triple in dist/)")
     s.add_argument("--option", action="append", metavar="NAME=DIR",
                    help="alternate triple folder -> options/NAME/ (repeatable; DIR holds a built .utoc/.ucas/.pak)")
