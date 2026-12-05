@@ -66,15 +66,19 @@ def main():
     step("imported " + job["mesh_path"])
 
     # Fatal like build_postprocess.py: a mesh bound to a skeleton at the wrong path does not load the game's skeleton.
+    # UE auto-names the imported skeleton <Mesh>_Skeleton, which often IS the target path; renaming an asset
+    # onto itself fails ("already exists"), so skip the rename when it is already there (Angela 1056, 2026-12-05).
     skel = mesh.get_editor_property("skeleton")
-    if not eal.rename_asset(skel.get_path_name().split(".")[0], job["skeleton_path"]):
+    skel_path = skel.get_path_name().split(".")[0]
+    if skel_path != job["skeleton_path"] and not eal.rename_asset(skel_path, job["skeleton_path"]):
         print("MRFORGE_JSON:" + json.dumps({"error": "skeleton rename to " + job["skeleton_path"] + " failed", **report}))
         raise SystemExit(1)
     step("skeleton -> " + job["skeleton_path"])
 
     if job.get("physics_path"):
         phys = mesh.get_editor_property("physics_asset")
-        if phys and eal.rename_asset(phys.get_path_name().split(".")[0], job["physics_path"]):
+        phys_path = phys.get_path_name().split(".")[0] if phys else None
+        if phys and (phys_path == job["physics_path"] or eal.rename_asset(phys_path, job["physics_path"])):
             step("physics asset -> " + job["physics_path"])
         else:
             report["warnings"].append("physics asset missing or rename failed")

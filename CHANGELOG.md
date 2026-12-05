@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.7.2 - 2026-12-05
+
+- Fixed: `mrforge build` failed at the mesh cook ("skeleton rename failed") for skins whose vanilla skeleton
+  sits at the path UE auto-creates for the imported FBX's skeleton (`<Mesh>_Skeleton` beside the mesh):
+  renaming an asset onto itself fails, so `import_mesh.py` now skips the rename when the imported skeleton is
+  already at its target path. Same guard for the auto-created physics asset (`<Mesh>_PhysicsAsset`), which
+  previously only warned. Field case: an Angela (1056) body build.
+
 ## 1.7.1 - 2026-12-05
 
 - Fixed: concurrent fmodel sessions raced on the shared `cache/fmcp/config.json` (one session's server could

@@ -82,6 +82,20 @@ so). The unpublished local tag moves to the completed commit; remote latest stay
 | X04 | Deployed-folder-vanished doc line in packaging knowledge (low confidence, cause unconfirmed) | complete | - | file:src/mrforge/knowledge/packaging.md | file:src/mrforge/knowledge/packaging.md @ 32e9527 (forge deletion paths audited in deploy.py: undeploy only) |
 | X05 | Release v1.7.1: full gate, push, CI green on the exact commit, move unpublished tag, release assets hash-verified, lessons closed, doctor | complete | X01-X04 | cmd:gh release view v1.7.1 | cmd:gh release view v1.7.1 @ e379ef2 exit=0 (tag v1.7.1 moved from unpublished local d5360dd to e379ef2 before first push; CI run 47487715008 + tag run 47487717061 + CodeQL 47487714478 green on e379ef2; downloaded asset sha256 89501e01...c0df = SHA256SUMS = local build; 0 alerts; Install.ps1 -Skills ok (152 tests, skill copies updated); mrforge doctor exit 0; lessons folder holds README only) |
 
+## v1.7.2 (import_mesh self-rename fix; external edit validated 2026-12-05)
+
+An agent in a mod-making session edited `unreal/import_mesh.py` directly instead of dropping a lesson: skip the
+skeleton rename when UE's auto-created skeleton already sits at the vanilla target path (UE names it
+`<Mesh>_Skeleton` beside the imported mesh; renaming an asset onto itself fails), same guard for the physics
+asset. Validated before adopting: live UE probe confirmed the auto-names (`SK_ProbeMesh_Skeleton`,
+`SK_ProbeMesh_PhysicsAsset` beside the mesh); `build_postprocess.py` needs no guard (its tmp skeleton source
+can never collide with the vanilla path). Owner resolves the edit-vs-lesson process side separately.
+
+| ID | Task | Status | Depends on | Verify | Evidence |
+|---|---|---|---|---|---|
+| X06 | Validate the external import_mesh edit (code read, UE naming probe, gate + mesh selftest) | pending | - | cmd:python tools/verify.py --live | - |
+| X07 | Release v1.7.2: gate, push, CI green on the exact commit, tag, assets verified, alerts, install, doctor | pending | X06 | cmd:gh release view v1.7.2 | - |
+
 ## Architecture
 
 ```
