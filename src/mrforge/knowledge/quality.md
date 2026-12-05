@@ -66,6 +66,11 @@ the files load. It does not prove the mod looks right in motion. The rules below
 - **Hands and feet.** A body cut from a gloved/booted skin has none: cut the limb at a plane limited to a radius round
   the limb axis (a bare plane also cuts the hip), take hands/feet from a vanilla skin of the hero with bare limbs,
   bridge the two rings, pack the donor UV islands into free atlas space. Check 0 flipped faces and `mesh check`.
+- **Vertex colours follow the slot, not the donor.** These toon shaders read the vertex colour COL0 per vertex (its G
+  channel acts as outline width). Joined geometry keeps its own mesh's COL0: hands/feet from a vanilla skin carried
+  G ~0.04 inside a donor body whose COL0 is 0, and drew a black outline the rest of the body did not. After any join,
+  fill the joined part with the colour the rest of the slot has. `mrforge mesh check` fails when a channel vanilla
+  keeps uniform over a slot is no longer uniform, and warns when a uniform slot moved away from vanilla's value.
 - **Head/body seam on a bare neck.** Weld: snap the body's open neck border onto the nearest head ring vertices and
   copy their normals (else a gap). Colour: per ring vertex gain = head albedo / body albedo sampled at each side's
   UV, smoothed along the ring (~1.5 cm), clamped 0.75-1.35, painted into the body albedo fading out over ~5 cm.

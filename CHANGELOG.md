@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.6.2 - 2026-12-04
+
+- `mrforge mesh check` reads each slot's vertex colours: a channel vanilla keeps uniform over a slot that now varies
+  fails (a part joined from another mesh kept its colours; field case: transplanted hands and feet with COL0 G 0.04
+  in a body slot at 0 drew a black toon outline), and a uniform slot at another value than vanilla warns.
+  `mrforge build` runs the check before the cook.
+- Knowledge `quality`: the hand/foot transplant recipe now includes matching the slot's vertex colour.
+
 ## 1.6.1 - 2026-12-04
 
 Second field round on 1032304 (eight lessons).

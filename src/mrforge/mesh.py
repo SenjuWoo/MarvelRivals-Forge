@@ -966,6 +966,44 @@ def compare(vanilla: dict, current: dict) -> list[str]:
     return problems
 
 
+COLOR_TOL = 0.02  # 8-bit vertex colour steps are 0.004; toon outline widths in the field were 0.04 against 0
+
+
+def compare_colors(vanilla: dict, current: dict) -> tuple[list[str], list[str]]:
+    """(problems, warnings) for per-slot vertex colours (the toon shader reads them, e.g. COL0 G as outline width).
+
+    Problem: a channel vanilla keeps uniform over the slot now varies, i.e. a joined part (hands, feet) kept another
+    mesh's colours and draws differently from the rest. Warning: the slot is uniform but at another value than vanilla
+    (a whole donor body: deliberate, but the outline/shading then differs from the game's)."""
+    probs, warns = [], []
+    for slot, attrs in current.items():
+        for attr, cur in attrs.items():
+            van = vanilla.get(slot, {}).get(attr)
+            if not van:
+                continue
+            split, moved = [], []
+            for i, ch in enumerate("RGBA"):
+                if van["max"][i] - van["min"][i] > COLOR_TOL:
+                    continue  # vanilla itself varies here: no rule
+                rng = f"{ch} {cur['min'][i]:.3f}-{cur['max'][i]:.3f} (vanilla {van['min'][i]:.3f})"
+                if cur["max"][i] - cur["min"][i] > COLOR_TOL:
+                    split.append(rng)
+                elif abs(cur["min"][i] - van["min"][i]) > COLOR_TOL:
+                    moved.append(rng)
+            if split:
+                probs.append(f"{slot}: vertex colour {attr} is not uniform: {', '.join(split)}: a part joined from "
+                             "another mesh kept its colours and shades differently (e.g. a black outline on hands or "
+                             "feet); " + COLOR_FIX)
+            if moved:
+                warns.append(f"{slot}: vertex colour {attr} differs from vanilla: {', '.join(moved)} (uniform, so one "
+                             "look over the slot; toon outline/shading differs from the game's)")
+    return probs, warns
+
+
+COLOR_FIX = ("give the joined part the colour of the slot it joined (Blender: select the slot, Vertex Paint, fill with "
+             "the value the rest of the slot has, or Data Transfer > Face Corner Data > Color from the body)")
+
+
 def check(root: Path) -> tuple[dict, bool]:
     root = Path(root)
     out, ok = [], True
@@ -977,6 +1015,13 @@ def check(root: Path) -> tuple[dict, bool]:
         edited = van.get("blend_sha256") != sha256_file(b)
         cur = run_blender(["summary", str(b)] + ([str(SEAM.COLLECT)] if edited else []))
         probs = compare(van, cur)
+        cwarns = []
+        if edited and cur.get("vertex_colors"):
+            if "vertex_colors" not in van:  # records from before 1.6.2: read the untouched import once
+                van["vertex_colors"] = run_blender(["summary", str(vanilla_blend(root, um))]).get("vertex_colors", {})
+                save_json(root / "work" / "mesh" / (um.stem + ".vanilla.json"), van)
+            cprobs, cwarns = compare_colors(van["vertex_colors"], cur["vertex_colors"])
+            probs += cprobs
         entry = {"mesh": um.stem, "problems": probs,
                  "triangles": sum(x["triangles"] for x in cur["meshes"]),
                  "vanilla_triangles": sum(x["triangles"] for x in van["meshes"])}
@@ -985,7 +1030,7 @@ def check(root: Path) -> tuple[dict, bool]:
             roots, notes = soft_roots(root, rig)
             ev = SEAM.evaluate(cur["seams"], vanilla_seams(root, um), soft_bones(roots, rig))
             entry["seams"] = {**ev["report"], "soft_bones": roots, "notes": notes, "fix": SEAM_FIX}
-            entry["seam_problems"], entry["seam_warnings"] = ev["problems"], ev["warnings"]
+            entry["seam_problems"], entry["seam_warnings"] = ev["problems"], ev["warnings"] + cwarns
         else:
             entry["seams"] = "not tested: the .blend is the unedited import"
             entry["seam_problems"], entry["seam_warnings"] = [], []
