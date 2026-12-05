@@ -3,6 +3,19 @@
 Evidence per tier. `static`, `build`, `package` are proven by the forge; `load` and `gameplay` only by an in-game
 look (`mrforge check-load --confirm`). "live" = run on the build machine against the installed game and tools.
 
+## v1.7.1 - 2026-12-05 (lessons round 2 folded in; game build 1.1.4159728)
+
+| Check | Result | How |
+|---|---|---|
+| Gate | pass: 152 tests in 9 modules, CLI contract (11 calls, 56 commands), wheel (67 files), release archive | `python tools/verify.py --live` @ 32e9527 exit=0 |
+| `mrforge selftest mesh --lobby` | exit 0, 382.7 s: both meshes cooked (481/646 bones, V-MESH bind pose equal), validate static/build/package pass; no `UnrealEditor-Cmd` process left afterwards | live, with the new job-object child lifetime |
+| Orphan (lesson 1) | live `UnrealEditor-Cmd` PID 20444 from a failed build: parent dead, 5,477 s CPU and still climbing at session start; `Stop-Process -Force` alone did not reap it promptly, taskkill/Kill did; verified gone. Regression tests: child of `run` dies with a hard-killed parent (`taskkill /F`), timeout kills the grandchild too | live + `ProcessLifetime` tests |
+| Determinism (lesson 2) | `retoc-rivals-cli pack` twice over an unchanged stage: identical pak/utoc/ucas hashes; zip assembly byte-identical over the same triples (existing variant test). Varying layer is the UE cook, not retoc or the zip | live (pinned retoc 3.11.1, synthetic stage) + tests |
+| Variant default (lesson 3) | `variant` now reports `files` (sha256 per entry, test compares against zip bytes) and warns when explicit `--default` differs from `dist/` | tests |
+| Deployed folder (lesson 4) | doc only, low confidence: forge code deletes under `~mods` only in `undeploy` (receipt-listed, hash-matching files); `deploy --status` reports `intact: false` for a missing folder | code read + knowledge note |
+| Repo inbox at start | 0 issues, 0 PRs, 0 Dependabot/code-scanning/secret-scanning alerts; CI green on origin `b776f36` | `repo_inbox.py --json` exit=0 |
+| Not run | load / gameplay tiers; Unreal script failure paths (unchanged in this round) | owner in-game look |
+
 ## v1.6.0 - 2026-12-04 (game build 1.1.4159728)
 
 See the PLAN.md v1.6.0 table (W01-W10) for the evidence per task: gate, live selftests, and the lesson scratch

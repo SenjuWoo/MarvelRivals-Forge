@@ -1,7 +1,7 @@
 # STATE
 
-Version: 1.7.1 (per-process fmcp configs + resolved view dir; knowledge: UJP-compatible omission builds, variant-build mesh-state warning, numpy-python texture steps; 1.7.0: mrforge variant: one deterministic zip, default triple at root + options/<name>/ swap-in; 1.6.2: mesh check catches joined parts with foreign vertex colours; 1.6.1: second field round: stale texture sources re-captured, bump keeps a hand-written entry, nude-body recipes; 1.6.0: field lessons from a body mod: quality knowledge, seam test, posed previews, donor export, phys limits, mat --add; 1.5.0 audit release: doctor truth, plain installs, one gate, 24 reviewed defects; 1.4.0: springs --new-lobby)
-Updated: 2026-12-04
+Version: 1.7.1 (per-process fmcp configs + resolved view dir; knowledge: UJP-compatible omission builds, variant-build mesh-state warning, numpy-python texture steps; child-process lifetime: Windows job + tree kill so a child cannot outlive a hard-killed parent, variant entry hashes + stale-default warning, deterministic scope, deploy-vanish note; 1.7.0: mrforge variant: one deterministic zip, default triple at root + options/<name>/ swap-in; 1.6.2: mesh check catches joined parts with foreign vertex colours; 1.6.1: second field round: stale texture sources re-captured, bump keeps a hand-written entry, nude-body recipes; 1.6.0: field lessons from a body mod: quality knowledge, seam test, posed previews, donor export, phys limits, mat --add; 1.5.0 audit release: doctor truth, plain installs, one gate, 24 reviewed defects; 1.4.0: springs --new-lobby)
+Updated: 2026-12-05
 Last known-good release: v1.7.0 (tag on 5953cf3; CI + CodeQL green on the tagged commit; asset sha256 cf56e318 verified); previous v1.6.2
 Game build verified: 1.1.4159728 (mapping + index synced 2026-12-03)
 
@@ -74,6 +74,13 @@ pinned tools, facts from the installed game, build -> validate -> package -> dep
   the root and each `--option <name>=<folder>` triple under `options/<name>/` (swap-in) — one mod folder, two looks;
   knowledge `quality` gains the front-of-knee smoothing region (verify per face, not a UV bbox) and the light-line
   bright-fill rule (a black top-hat removes only dark lines). Tests 147 (3 new for variant).
+- v1.7.1 (two 2026-12-05 lesson rounds; 32e9527): per-process fmcp configs + resolved view dir, UJP-compatible
+  omission-build and numpy-python knowledge. Then: child-process lifetime — `run` children and the fmodel-mcp server
+  sit in a Windows job (KILL_ON_JOB_CLOSE) and timeouts/interrupts kill the whole tree (`taskkill /T`), after a live
+  orphaned `UnrealEditor-Cmd` (parent dead, 5,477 s CPU) was found still spinning and terminated; `mrforge variant`
+  reports per-entry sha256 and warns when `--default` differs from `dist/`; deterministic claims scoped to zip
+  assembly (retoc pack of an unchanged stage verified byte-identical; the UE cook is the varying layer); deploy-vanish
+  note (low confidence). Tests 152.
 
 ## Not done / not verified
 
@@ -87,7 +94,8 @@ pinned tools, facts from the installed game, build -> validate -> package -> dep
 - Animation route (per-skin lobby/MVP animations through UE 5.3.2 import + cook) not built.
 - `Install.ps1` refuses to run from a shell started by a packaged desktop app (decision D33); it does not yet
   create the real AppData folder through an outside process as the forge standard describes.
-- `artifacts/` holds old snapshot zips (v0.1.0-v1.3.1, 8.7 MB); pruning waits for the owner.
+- `artifacts/` holds the last released zip (1.7.0) plus the previous (1.6.2) as rollback, and receipt files; older
+  release zips are pruned at release time (1.6.1 pruned with 1.7.1).
 
 ## NEXT ACTION
 
@@ -137,3 +145,5 @@ None required. After the next game patch: `mrforge doctor` (fails with DOCTOR_US
 - 2026-12-04 v1.6.2 released (tag on 1e02345, CI + CodeQL green, asset hash verified, doctor exit 0): vertex-colour rule in mesh check after the black-outline hands/feet report.
 - 2026-12-04 four field lessons validated: lesson 1 (vertex-colour COL0) already shipped in 1.6.2; lessons 2+3 (knee-front region, light-line bright fill) folded into knowledge quality; lesson 4 (variant zip) built as `mrforge variant` -> v1.7.0.
 - 2026-12-04 v1.7.0 released (tag on 5953cf3, CI + CodeQL green, asset sha256 cf56e318 verified, gate 148 tests, lessons folder empty).
+- 2026-12-05 v1.7.1 committed locally (d5360dd: per-process fmcp configs, UJP/numpy knowledge) but not pushed; quick gate pass (148 tests).
+- 2026-12-05 four lessons from the Tinsel Tail Acorn 0.5.0 audit validated against current code and folded in -> v1.7.1 completion (32e9527): Windows-job child lifetime + tree kill (live orphan UnrealEditor-Cmd PID 20444 terminated), variant entry hashes + stale-default warning, deterministic scope (retoc pack verified deterministic; UE cook varies), deploy-vanish doc note. Gate --live + mesh --lobby selftest pass @ 32e9527 (152 tests).
