@@ -78,6 +78,15 @@ the files load. It does not prove the mod looks right in motion. The rules below
 - **Donor textures carry baked clothing.** A body painted under clothes has cup rings, tights bands, patches and ink
   strokes in D, N and ORM. Clean per region picked by face centre on the built mesh: normalized blur that keeps the
   fine grain, black top-hat for thin strokes, seam levelling across UV copies.
+- **A smoothing region must cover the front of the knee, not only the back.** A calves region written
+  `smooth((y+0.01)/0.03)` covers only the back hemisphere (y>0); painted kneecap patches sit on the front (y<0), so
+  the front-knee bright-pixel share stays high (field: 16.6% before, 0.3% after adding a front term
+  `smooth((y+0.03)/0.04)`, or `max(front, back)`). Verify per face on the built mesh (rasterize face-centre regions
+  into UV, sample D), never a UV bbox: a UV box overlaps another island (the mons pubis shares the hem-line UV corner).
+- **A LIGHT painted line needs a bright fill, not a black top-hat.** `line_clean` (grey_closing - lum) removes only
+  DARK thin lines; a light donor-tights hem (under the butt to the outer thigh) is refilled with a gaussian bright
+  fill from the surrounding skin (skin_smooth-style), keeping broad shading and grain, with the gluteal fold, cleft,
+  anus, vulva and toes excluded (field: hem ridge contrast +3.8 -> +2.1, gluteal fold +12.9 kept).
 - **Judge shape in the game's pose, in profile.** Recompute normals before judging (imported custom normals hide and
   invent creases), lower the upper arms ~35 degrees as the idle does, and render side, 3/4 and front close-ups of
   every edited region next to the previous version. A bump-dip-bump at a form's root shows only in profile with the

@@ -1,10 +1,10 @@
 ---
 name: marvelrivals-forge
 description: Make, check, package and deploy Marvel Rivals skin mods (recolors, retextures, logos, skin tone, material tints and glow, body-shape and outfit mesh edits, jiggle/hair/cloth physics, custom weapon/ability/hero-select sounds) with the mrforge CLI. Use for any Marvel Rivals mod, .pak/.utoc/.ucas, ~mods, skin id, texture, material, mesh, physics or sound edit request.
-version: 1.6.2
+version: 1.7.0
 ---
 
-# MarvelRivals-Forge (mrforge 1.6.2)
+# MarvelRivals-Forge (mrforge 1.7.0)
 
 Every command prints JSON `{ok, data, errors[{code,message,fix}], warnings, gaps}`; exit 0/1/2 (usage)/3
 (environment). Follow `errors[].fix`. If `mrforge` is not on PATH, run `mrforge.cmd` from the forge folder.
@@ -37,6 +37,8 @@ Every command prints JSON `{ok, data, errors[{code,message,fix}], warnings, gaps
    `mrforge build` runs it before the cook).
 7. `mrforge build` (one container for every edit; cooks only edited meshes), `mrforge validate` (all
    static/build/package rules pass: V-TEX, V-MAT, V-PHYS, V-MESH as applicable), `mrforge package`.
+   Two looks in one mod (e.g. a default and a no-peek neckline): `mrforge variant --option <name>=<folder>` puts the
+   default triple at the root and each option under `options/<name>/` (swap-in), one deterministic zip.
 8. Only if the user wants it in game: `mrforge deploy`; after they look: `mrforge check-load --confirm "<note>"`.
 
 ## Body shape + jiggle (chest/butt/thighs)

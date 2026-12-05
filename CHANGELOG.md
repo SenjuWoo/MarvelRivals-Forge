@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.7.0 - 2026-12-04
+
+- New `mrforge variant`: one deterministic zip with the default triple at the root `<PakName>/` (drop-in) and each
+  `--option <name>=<folder>` triple in `<PakName>/options/<name>/` (swap-in). One mod folder, two looks, default
+  unchanged; `--default` defaults to the project's built triple. Byte-identical on rerun. For a mod that ships a
+  default and an alternate (e.g. a no-peek neckline) without a second mod project.
+- Knowledge `quality`: a calves smoothing region must cover the FRONT of the knee (a back-only hemisphere leaves the
+  kneecap patches bright), verified per face on the built mesh, never a UV bbox; and a LIGHT painted line (donor
+  tights hem) is refilled with a bright fill, not a black top-hat (which removes only dark lines).
+
 ## 1.6.2 - 2026-12-04
 
 - `mrforge mesh check` reads each slot's vertex colours: a channel vanilla keeps uniform over a slot that now varies

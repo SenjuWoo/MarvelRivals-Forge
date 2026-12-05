@@ -72,6 +72,7 @@ mrforge tex sheet        # look at build\preview\sheet.png
 mrforge build
 mrforge validate
 mrforge package          # dist\RedStorm-0.1.0.zip for your mod manager
+mrforge variant --option no-peek=dist\no-peek   # two looks in one zip (options/no-peek/ swap-in)
 mrforge deploy           # optional: copies into ~mods\ZZZ-mrforge-red-storm\
 ```
 
@@ -129,7 +130,7 @@ skeleton, and `--new-lobby` builds the lobby blueprint for skins that have none.
 | New project, version bump | `mrforge new <name> --skin <id> --kind texture,material,mesh,physics,sound` · `mrforge bump` |
 | Vanilla assets of the skin | `mrforge extract --textures <glob> \| --materials \| --physics \| --sounds \| --all` |
 | Edits | `mrforge tex ...` · `mrforge mat ...` · `mrforge phys ...` · `mrforge mesh ...` · `mrforge sound ...` |
-| Release loop | `mrforge build` · `validate` · `package` · `deploy` · `undeploy` |
+| Release loop | `mrforge build` · `validate` · `package` · `variant` · `deploy` · `undeploy` |
 | After a game patch (per project) | `mrforge rebase` |
 | Smoke runs on the real toolchain | `mrforge selftest texture\|physics\|mesh [--lobby]` |
 | After an in-game look | `mrforge check-load [--confirm "<what you saw>"]` |

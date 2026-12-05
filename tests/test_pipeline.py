@@ -183,3 +183,62 @@ class TextureFolderNames(unittest.TestCase):
         self.assertEqual(chosen, [paths[2]])
         chosen = [c["path"] for c in select(idx, "1015001", None, True, False, None, False)]
         self.assertEqual(chosen, [paths[3]])
+
+
+class VariantZip(ForgeCase):
+    """mrforge variant: one deterministic zip, default triple at the root + options/<name>/ swap-in."""
+
+    def setUp(self):
+        super().setUp()
+        self.ready()
+        code, d = self.cli("new", "Two Looks", "--skin", SKIN, "--out", str(self.tmp / "vp"), "--description", "two looks")
+        self.assertEqual(code, 0, d)
+        self.root = Path(d["data"]["project"])
+
+    def _triple(self, folder: str, stem: str, tag: bytes):
+        d = self.tmp / folder
+        d.mkdir(parents=True, exist_ok=True)
+        (d / f"{stem}.utoc").write_bytes(b"U" + tag)
+        (d / f"{stem}.ucas").write_bytes(b"C" + tag)
+        (d / f"{stem}.pak").write_bytes(b"P" + tag)
+        return d
+
+    def run_cli(self, *a):
+        return self.cli(*a, cwd=self.root)
+
+    def test_default_and_option_zip_is_deterministic(self):
+        a = self._triple("A", "ModA", b"A")
+        b = self._triple("B", "ModB", b"B")
+        code, d = self.run_cli("variant", "--default", str(a), "--option", f"peek={b}")
+        self.assertEqual(code, 0, d)
+        pak = d["data"]["default"]
+        names = zipfile.ZipFile(d["data"]["zip"]).namelist()
+        self.assertIn(f"{pak}/ModA.utoc", names)
+        self.assertIn(f"{pak}/ModA.ucas", names)
+        self.assertIn(f"{pak}/options/peek/ModB.utoc", names)
+        self.assertIn(f"{pak}/options/peek/README.txt", names)
+        self.assertIn(f"{pak}/README.txt", names)
+        code2, d2 = self.run_cli("variant", "--default", str(a), "--option", f"peek={b}")
+        self.assertEqual(d["data"]["sha256"], d2["data"]["sha256"])  # byte-identical on rerun
+
+    def test_variant_needs_an_option(self):
+        a = self._triple("A", "ModA", b"A")
+        code, d = self.run_cli("variant", "--default", str(a))
+        self.assertEqual(code, 1)
+        self.assertEqual(d["errors"][0]["code"], "VARIANT_NO_OPTIONS")
+
+    def test_variant_rejects_malformed_option(self):
+        a = self._triple("A", "ModA", b"A")
+        code, d = self.run_cli("variant", "--default", str(a), "--option", "peek")  # no =DIR
+        self.assertEqual(code, 1)
+        self.assertEqual(d["errors"][0]["code"], "VARIANT_BAD_OPTION")
+
+    def test_variant_creates_dist_when_absent(self):
+        # variant can assemble external triples before any build: dist/ may not exist yet.
+        import shutil
+        shutil.rmtree(self.root / "dist", ignore_errors=True)
+        a = self._triple("A", "ModA", b"A")
+        b = self._triple("B", "ModB", b"B")
+        code, d = self.run_cli("variant", "--default", str(a), "--option", f"peek={b}")
+        self.assertEqual(code, 0, d)
+        self.assertTrue(Path(d["data"]["zip"]).is_file())
