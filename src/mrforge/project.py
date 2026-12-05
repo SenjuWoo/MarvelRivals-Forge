@@ -72,6 +72,8 @@ def bump(root: Path, part: str = "patch", note: str = "") -> dict:
     save_manifest(root, m)
     cl = Path(root) / "CHANGELOG.md"
     text = cl.read_text(encoding="utf-8") if cl.is_file() else f"# Changelog - {m['name']}\n"
+    if re.search(rf"^## {re.escape(m['version'])}\b", text, re.M):  # hand-written entry already there
+        return {"old": old, "new": m["version"], "changelog": "kept the existing entry"}
     head, _, rest = text.partition("\n## ")
     entry = f"## {m['version']} - {time.strftime('%Y-%m-%d')}\n\n- {note or 'Changes.'}\n"
     cl.write_text(head.rstrip("\n") + "\n\n" + entry + ("\n## " + rest if rest else ""), encoding="utf-8", newline="\n")

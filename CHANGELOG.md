@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.6.1 - 2026-12-04
+
+Second field round on 1032304 (eight lessons).
+
+- Fixed: `mrforge build` shipped the copy of a `tex replace` image taken when it was recorded, even after a paint
+  recipe rewrote the file. The build now re-captures every replace source whose file changed and warns per texture.
+- Fixed: `mrforge bump --note` added a second entry next to a hand-written one for the same version; it now keeps
+  the existing entry.
+- Knowledge `quality`: rebuilding bare breasts from a body modelled under clothes, separate shaping and jiggle
+  weights, hand/foot transplant, head/body seam weld and colour match, cleaning baked clothing out of donor
+  textures, judging shape in the game's pose and in profile.
+
 ## 1.6.0 - 2026-12-04
 
 Nine field lessons from a body + outfit + jiggle mod on 1032304 whose first two versions validated and were rejected

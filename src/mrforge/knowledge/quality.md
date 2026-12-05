@@ -50,6 +50,36 @@ the files load. It does not prove the mod looks right in motion. The rules below
     to the size the game package declares (some packages declare 2048 and store a 1024 top mip: give a 2048 source
     for real detail).
 
+## Nude body from a clothed donor (second field round on 1032304, five rejected rounds before this order)
+
+- **Bare breasts from a body modelled under clothes.** The donor's breasts are pressed flat, joined by a forward
+  web of skin, on a coarse mesh. Smoothing alone leaves a block between them; two overlapping balls give a seam on the
+  midline. Order that worked: (1) subdivide the breast faces once, splitting UV-seam copies alike; (2) fit each side
+  as a ball, mirror-symmetric about its own middle; (3) wrap the donor skin within ~6 cm of the midline round the
+  ball so the inner side has skin, the web strip goes onto the sternum line; (4) relax the hidden valley as a
+  membrane; (5) a settle pass over the breast-chest ring; (6) per sagittal slice, lift the skin between chest and
+  ball top onto the slice's convex outline (fill only, displacement diffused, faded toward the armpit) so the profile
+  leaves the chest in one line; (7) teardrop sag last.
+- **Shaping weights are not jiggle weights.** Painted donor breast weights taper inside the mound (40-80 % on the
+  lower pole and cleavage) and are lumpy: smooth them before scaling. After shaping, rebuild the motion weights (1 at
+  the core round the nipple, harmonic falloff to the chest wall), or a swing shears a fold into the mound.
+- **Hands and feet.** A body cut from a gloved/booted skin has none: cut the limb at a plane limited to a radius round
+  the limb axis (a bare plane also cuts the hip), take hands/feet from a vanilla skin of the hero with bare limbs,
+  bridge the two rings, pack the donor UV islands into free atlas space. Check 0 flipped faces and `mesh check`.
+- **Head/body seam on a bare neck.** Weld: snap the body's open neck border onto the nearest head ring vertices and
+  copy their normals (else a gap). Colour: per ring vertex gain = head albedo / body albedo sampled at each side's
+  UV, smoothed along the ring (~1.5 cm), clamped 0.75-1.35, painted into the body albedo fading out over ~5 cm.
+  Apply it once per recipe run: a second pass on a levelled map over-corrects.
+- **Donor textures carry baked clothing.** A body painted under clothes has cup rings, tights bands, patches and ink
+  strokes in D, N and ORM. Clean per region picked by face centre on the built mesh: normalized blur that keeps the
+  fine grain, black top-hat for thin strokes, seam levelling across UV copies.
+- **Judge shape in the game's pose, in profile.** Recompute normals before judging (imported custom normals hide and
+  invent creases), lower the upper arms ~35 degrees as the idle does, and render side, 3/4 and front close-ups of
+  every edited region next to the previous version. A bump-dip-bump at a form's root shows only in profile with the
+  arms down; a front A-pose sheet passes it.
+- **Regenerated maps.** `mrforge build` re-captures a `tex replace` source whose file changed on disk since it was
+  recorded (warning per texture); before 1.6.1 it shipped the old copy and two releases went out with stale maps.
+
 ## Look before the owner does
 
 The rest-pose preview hides exactly the faults that get a mod rejected. Before `package`:
