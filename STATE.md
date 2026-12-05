@@ -2,7 +2,7 @@
 
 Version: 1.7.0 (mrforge variant: one deterministic zip, default triple at root + options/<name>/ swap-in; 1.6.2: mesh check catches joined parts with foreign vertex colours; 1.6.1: second field round: stale texture sources re-captured, bump keeps a hand-written entry, nude-body recipes; 1.6.0: field lessons from a body mod: quality knowledge, seam test, posed previews, donor export, phys limits, mat --add; 1.5.0 audit release: doctor truth, plain installs, one gate, 24 reviewed defects; 1.4.0: springs --new-lobby)
 Updated: 2026-12-04
-Last known-good release: v1.6.2 (tag; CI green on the tagged commit); previous v1.6.1
+Last known-good release: v1.7.0 (tag on 5953cf3; CI + CodeQL green on the tagged commit; asset sha256 cf56e318 verified); previous v1.6.2
 Game build verified: 1.1.4159728 (mapping + index synced 2026-12-03)
 
 ## Goal
@@ -136,3 +136,4 @@ None required. After the next game patch: `mrforge doctor` (fails with DOCTOR_US
 - 2026-12-04 v1.6.1 released (tag on 56db6e4, CI + CodeQL green, asset hash a3d6ce09 verified, doctor exit 0; eight lessons closed).
 - 2026-12-04 v1.6.2 released (tag on 1e02345, CI + CodeQL green, asset hash verified, doctor exit 0): vertex-colour rule in mesh check after the black-outline hands/feet report.
 - 2026-12-04 four field lessons validated: lesson 1 (vertex-colour COL0) already shipped in 1.6.2; lessons 2+3 (knee-front region, light-line bright fill) folded into knowledge quality; lesson 4 (variant zip) built as `mrforge variant` -> v1.7.0.
+- 2026-12-04 v1.7.0 released (tag on 5953cf3, CI + CodeQL green, asset sha256 cf56e318 verified, gate 148 tests, lessons folder empty).
