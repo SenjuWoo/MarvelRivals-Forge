@@ -136,12 +136,16 @@ def fmodel_session(groot: Path, usmap: Path, key: str, mods: list[Path] | None =
                 for f in m.parent.iterdir():
                     if f.is_file() and f.stem == m.stem and f.suffix.lower() in (".utoc", ".ucas", ".pak", ".sig"):
                         shutil.copyfile(f, md / f.name)
-        cfg = fmcp.write_config(home() / "cache" / "fmcp" / config, [view, usmap.parent], out_root,
+        # Per-process config name: concurrent sessions share cache/fmcp/, and a shared config.json lets one
+        # session's server start on another session's inputRoots ("outside inputRoots" at fmodel_open_game).
+        cfgp = Path(config)
+        cfg = fmcp.write_config(home() / "cache" / "fmcp" / f"{cfgp.stem}-{os.getpid()}{cfgp.suffix}",
+                                [view, usmap.parent], out_root,
                                 oodle if oodle.is_file() else None)
         argv = T.argv_for("fmodel-mcp")
         with fmcp.McpClient(argv + ["--config", str(cfg)], cwd=str(Path(argv[-1]).parent)) as c:
             c.initialize()
-            sid = c.call("fmodel_open_game", {"options": {"directory": str(view), "game": GAME_PROFILE,
+            sid = c.call("fmodel_open_game", {"options": {"directory": str(view.resolve()), "game": GAME_PROFILE,
                                                           "mappingsPath": str(usmap), "aesKeys": {"0" * 32: key}}},
                          timeout=600)["sessionId"]
             try:

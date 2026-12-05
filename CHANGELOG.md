@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.7.1 - 2026-12-05
+
+- Fixed: concurrent fmodel sessions raced on the shared `cache/fmcp/config.json` (one session's server could
+  start on another's inputRoots: "outside inputRoots" at `fmodel_open_game`). Config files are now per-process
+  (`config-<pid>.json` etc.) and the open-game directory is passed resolved, matching the written inputRoots.
+- Knowledge: UJP-compatible builds (omit in-match `Post_<skin>_Physics`, keep lobby springs; no skip flag, so
+  strip the lock/ops key for one build) in `physics-route`; variant-build warning in `packaging` (`mrforge build`
+  cooks whatever blends are in `work/mesh/` -- rebuild the intended variant's meshes first and prove it from the
+  receipt input hashes; rebuild the default triple last so `dist/` never holds an option triple); texture scripts
+  need a numpy-capable python in the context they run in (`texture-route`).
+
 ## 1.7.0 - 2026-12-04
 
 - New `mrforge variant`: one deterministic zip with the default triple at the root `<PakName>/` (drop-in) and each
