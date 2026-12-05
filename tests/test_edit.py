@@ -85,6 +85,11 @@ class TexOps(ForgeCase):
         self.assertEqual(Image.open(self.root / "work" / "textures" / "T_1_Body_01_D.png").size, (16, 16))
         ops = X.load_ops(self.root)["textures"]["T_1_Body_01_D"]["ops"]
         self.assertEqual([o["op"] for o in ops], ["replace"])  # replace drops earlier ops
+        # A paint recipe rewrites the source after tex replace: the build re-captures it instead of shipping the old copy.
+        _img(self.tmp / "big.png", (200, 0, 0, 255), (64, 64))
+        self.assertEqual(len(X.refresh_sources(self.root, self.lock)), 1)
+        self.assertEqual(Image.open(self.root / "work" / "textures" / "T_1_Body_01_D.png").getpixel((3, 3))[:3], (200, 0, 0))
+        self.assertEqual(X.refresh_sources(self.root, self.lock), [])
 
     def test_game_size_when_the_top_mip_is_not_stored(self):
         # T_1032304_Equip_03_N: the package declares 2048 but stores 1024..1, so the extracted PNG is half size.

@@ -241,6 +241,7 @@ def add_op(root: Path, lock: dict, pattern: str, op: dict, force: bool = False, 
                 warnings.append(f"{n}: {k['note']}")
     if src:
         op["file"] = _copy_source(root, src, op["op"])
+        op["origin"] = str(Path(src).resolve())  # build re-captures the image when a recipe rewrites it here
     if mask:
         op["mask"] = _copy_source(root, mask, "mask")
     ops = load_ops(root)
@@ -257,6 +258,28 @@ def add_op(root: Path, lock: dict, pattern: str, op: dict, force: bool = False, 
     regenerated = [_write(root, lock, n, ops, rendered[n]) for n in names]
     save_ops(root, ops)
     return {"textures": names, "op": op, "warnings": warnings, "outputs": regenerated}
+
+
+def refresh_sources(root: Path, lock: dict) -> list[str]:
+    """Re-capture replace sources whose original file changed since it was recorded (a paint recipe rewrote it).
+    Without this the build ships the copy taken at `tex replace` time. Returns one warning per refreshed texture."""
+    ops = load_ops(root)
+    names = []
+    for n, rec in ops["textures"].items():
+        for op in rec.get("ops", []):
+            org = Path(op["origin"]) if op.get("origin") else None
+            if op.get("file") and org and org.is_file():
+                now = _copy_source(root, str(org), op["op"])
+                if now != op["file"]:
+                    op["file"] = now
+                    names.append(n)
+    if not names:
+        return []
+    names = sorted(set(names))
+    for n in names:
+        _write(root, lock, n, ops, _render(root, lock, n, ops))
+    save_ops(root, ops)
+    return [f"{n}: source image changed on disk since tex replace; re-captured" for n in names]
 
 
 def _check_hand_edit(root: Path, lock: dict, ops: dict, name: str) -> None:

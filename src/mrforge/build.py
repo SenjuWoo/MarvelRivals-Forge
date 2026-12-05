@@ -143,6 +143,7 @@ def run(root: Path, game_arg=None, force_meshes: bool = False, mesh_check: bool 
             meshes.append(mpkg)
     t0 = time.time()
     regenerated = X.regenerate_all(root, lk) if lk.get("textures") else []
+    refreshed = X.refresh_sources(root, lk) if lk.get("textures") else []
     tex_changed = X.changed(root, lk) if lk.get("textures") else []
     mat_changed = _changed_materials(root, lk)
     phys_changed = _changed_physics(root, lk)
@@ -159,7 +160,7 @@ def run(root: Path, game_arg=None, force_meshes: bool = False, mesh_check: bool 
         shutil.rmtree(stage_root)
     stage = stage_root / m["pak_name"]
     stage.mkdir(parents=True)
-    staged, warnings, inputs, routes = [], [], {}, []
+    staged, warnings, inputs, routes = [], list(refreshed), {}, []
     for name in tex_changed:
         t = lk["textures"][name]
         van = root / "vanilla" / "raw" / t["package"]

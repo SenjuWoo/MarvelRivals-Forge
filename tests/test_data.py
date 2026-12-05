@@ -184,6 +184,10 @@ class Project(ForgeCase):
             self.assertTrue((root / d).is_dir())
         self.assertEqual(P.bump(root, "minor", "more red"), {"old": "0.1.0", "new": "0.2.0"})
         self.assertIn("## 0.2.0", (root / "CHANGELOG.md").read_text(encoding="utf-8"))
+        cl = root / "CHANGELOG.md"  # an entry written by hand before bump is kept, not doubled
+        cl.write_text(cl.read_text(encoding="utf-8").replace("## 0.2.0", "## 0.3.0 - hand\n\n- x\n\n## 0.2.0"), encoding="utf-8")
+        P.bump(root, "minor", "stub")
+        self.assertEqual(cl.read_text(encoding="utf-8").count("## 0.3.0"), 1)
         self.assertEqual(P.find(str(root)), root.resolve())
         with self.assertRaises(ForgeError):
             P.new("Red Cat: v2", skin, ["texture"], CL, out=str(root))
