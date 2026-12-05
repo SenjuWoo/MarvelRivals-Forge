@@ -1,6 +1,6 @@
 # STATE
 
-Version: 1.6.2 (mesh check catches joined parts with foreign vertex colours; 1.6.1: second field round: stale texture sources re-captured, bump keeps a hand-written entry, nude-body recipes; 1.6.0: field lessons from a body mod: quality knowledge, seam test, posed previews, donor export, phys limits, mat --add; 1.5.0 audit release: doctor truth, plain installs, one gate, 24 reviewed defects; 1.4.0: springs --new-lobby)
+Version: 1.7.0 (mrforge variant: one deterministic zip, default triple at root + options/<name>/ swap-in; 1.6.2: mesh check catches joined parts with foreign vertex colours; 1.6.1: second field round: stale texture sources re-captured, bump keeps a hand-written entry, nude-body recipes; 1.6.0: field lessons from a body mod: quality knowledge, seam test, posed previews, donor export, phys limits, mat --add; 1.5.0 audit release: doctor truth, plain installs, one gate, 24 reviewed defects; 1.4.0: springs --new-lobby)
 Updated: 2026-12-04
 Last known-good release: v1.6.2 (tag; CI green on the tagged commit); previous v1.6.1
 Game build verified: 1.1.4159728 (mapping + index synced 2026-12-03)
@@ -69,6 +69,12 @@ pinned tools, facts from the installed game, build -> validate -> package -> dep
   sound, mesh, physics and the Blender/Unreal scripts; mods scan and inflate faster. Test mod rebased to 4159728,
   rebuilt, validate all pass. Evidence: PLAN.md v1.5.0 table, VALIDATION.md.
 
+- v1.6.2 (mesh check catches joined parts with foreign vertex colours; the black-outline hands/feet report).
+- v1.7.0 (four field lessons validated): `mrforge variant` assembles one deterministic zip with the default triple at
+  the root and each `--option <name>=<folder>` triple under `options/<name>/` (swap-in) — one mod folder, two looks;
+  knowledge `quality` gains the front-of-knee smoothing region (verify per face, not a UV bbox) and the light-line
+  bright-fill rule (a black top-hat removes only dark lines). Tests 147 (3 new for variant).
+
 ## Not done / not verified
 
 - In game: nothing built on 4159728 has been looked at (test mod rebuilt, not redeployed); butt/thigh springs and
@@ -129,3 +135,4 @@ None required. After the next game patch: `mrforge doctor` (fails with DOCTOR_US
 - 2026-12-04 v1.6.0 released (tag on 15e4c02, CI + CodeQL green, asset hashes verified, verifier PASS, lessons folder empty).
 - 2026-12-04 v1.6.1 released (tag on 56db6e4, CI + CodeQL green, asset hash a3d6ce09 verified, doctor exit 0; eight lessons closed).
 - 2026-12-04 v1.6.2 released (tag on 1e02345, CI + CodeQL green, asset hash verified, doctor exit 0): vertex-colour rule in mesh check after the black-outline hands/feet report.
+- 2026-12-04 four field lessons validated: lesson 1 (vertex-colour COL0) already shipped in 1.6.2; lessons 2+3 (knee-front region, light-line bright fill) folded into knowledge quality; lesson 4 (variant zip) built as `mrforge variant` -> v1.7.0.

@@ -8,6 +8,10 @@
   Tiers: static / build / package are proven by the forge; load / gameplay only by looking in game.
 - `mrforge package` -> `dist/<PakName>-<version>.zip` (the triple in a `<PakName>/` folder, plus README.txt when the
   manifest has a description). Deterministic: the same build gives identical bytes. Import it with a mod manager.
+- `mrforge variant --option <name>=<folder>` (repeatable; `--default <folder>` defaults to the project's built
+  triple) -> `dist/<PakName>-<version>-variant.zip`: the default triple at the root `<PakName>/` (drop-in) plus each
+  option's triple in `<PakName>/options/<name>/` (swap-in). One mod folder, two looks, default unchanged. Build each
+  variant's triple first (one env-driven source), then merge; deterministic and byte-identical on rerun.
 - `mrforge deploy` copies the triple to `~mods/ZZZ-mrforge-<id>/` (sorts after mod-manager folders) and writes a
   receipt in `.mrforge/receipts/`. `mrforge undeploy` removes only receipt-listed files whose hash still matches.
   Both refuse while the game runs. No other folder in `~mods` is touched.
