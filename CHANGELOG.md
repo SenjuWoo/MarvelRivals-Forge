@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7.3 - 2026-12-05
+
+- Fixed: the bind-pose normals comparison in mesh check is skipped below 25% corner-match coverage.
+  Replaced-topology donor swaps (Angela 1056) have almost no vanilla corners left to match, so the
+  comparison measured normals against the wrong surface; below the coverage threshold it no longer runs.
+
 ## 1.7.2 - 2026-12-05
 
 - Fixed: `mrforge build` failed at the mesh cook ("skeleton rename failed") for skins whose vanilla skeleton
