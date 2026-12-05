@@ -5,6 +5,12 @@
 - Fixed: the bind-pose normals comparison in mesh check is skipped below 25% corner-match coverage.
   Replaced-topology donor swaps (Angela 1056) have almost no vanilla corners left to match, so the
   comparison measured normals against the wrong surface; below the coverage threshold it no longer runs.
+  Nothing sampled at all (`sampled: 0`) is not a replaced topology and still fails the check.
+- Workflow/knowledge from the Angela 1056 donor-swap round: run `mrforge conflicts` before packaging and at
+  done (installed-set overlaps, `packaging`); preview after each model change and bake only the approved
+  version (`quality`, AGENTS loop); garment surface-pin along normals instead of axis-radius pinning
+  (`quality`); Blender `MeshVertex.co` write-back pitfall (`mesh-route`); donor-swap cleft spike recorded
+  as a known unresolved defect with its untried next step (`quality`).
 
 ## 1.7.2 - 2026-12-05
 

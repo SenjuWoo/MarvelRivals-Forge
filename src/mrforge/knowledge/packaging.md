@@ -29,6 +29,11 @@
 - `mrforge deploy` copies the triple to `~mods/ZZZ-mrforge-<id>/` (sorts after mod-manager folders) and writes a
   receipt in `.mrforge/receipts/`. `mrforge undeploy` removes only receipt-listed files whose hash still matches.
   Both refuse while the game runs. No other folder in `~mods` is touched.
+- Run `mrforge conflicts` before packaging and again at done: it scans the whole installed set for packages
+  provided by more than one mod (with a project it also pits the project against the installed mods). Without it,
+  duplicates accumulate unnoticed -- the same mod installed twice under different folders (a mod-manager copy plus
+  ZZZ-mrforge-*), or a leftover test deploy colliding with a real mod. `validate`'s V-CONFLICT covers only the
+  mod being built.
 - If the deployed folder disappears between deploy and check-load while a mod manager is running, suspect an
   external purge before the forge (observed once with Vortex active; cause unconfirmed -- the forge deletes under
   `~mods` only in `undeploy`, and only receipt-listed files whose hash still matches). `mrforge deploy --status`

@@ -116,6 +116,9 @@ class Normals(ForgeCase):
         # replaced topology: almost no vanilla corners match, comparison is meaningless and skipped
         self.assertEqual(normals_problem({"p95": 121.9, "coverage": 0.03}), [])
         self.assertTrue(normals_problem({"p95": 121.9, "coverage": 0.9}))
+        # nothing sampled at all is not a replaced topology: it stays a problem, and 25% itself still runs
+        self.assertTrue(normals_problem({"p95": None, "coverage": 0.0, "sampled": 0}))
+        self.assertTrue(normals_problem({"p95": 121.9, "coverage": 0.25, "sampled": 100}))
 
 
 class Seams(ForgeCase):

@@ -91,10 +91,20 @@ the files load. It does not prove the mod looks right in motion. The rules below
   invent creases), lower the upper arms ~35 degrees as the idle does, and render side, 3/4 and front close-ups of
   every edited region next to the previous version. A bump-dip-bump at a form's root shows only in profile with the
   arms down; a front A-pose sheet passes it.
+- **Garments over a retargeted or warped body: surface-pin, do not axis-pin.** After the warp, snap each garment
+  vertex to the body surface along its normal: nearest body-surface vertex, then set the normal distance to the
+  target (+1.5 to 2.5 mm of wear ease; -2 to -4 mm pressed-in at crease/seat points). Axis-profile pinning (radial
+  offset from a joint axis) left 2-11 mm errors on a sock junction -- inset at the rim, flare where thigh-projected
+  radii met the shin, poke-through at the calf bulge; the normal-distance pin is axis-independent and read flush in
+  preview (Angela 1056 donor swap, socks and a bikini panel seated the same way). `mesh check` seams must stay 0.
 - **Regenerated maps.** `mrforge build` re-captures a `tex replace` source whose file changed on disk since it was
   recorded (warning per texture); before 1.6.1 it shipped the old copy and two releases went out with stale maps.
 
 ## Look before the owner does
+
+During iteration the look is the response: after each model change, re-run the preview below, show the PNG, and
+bake only the approved version. Baking an unreviewed change ships the mistake and forces remake churn (field
+report, Angela 1056 session: change requests answered with baked builds).
 
 The rest-pose preview hides exactly the faults that get a mod rejected. Before `package`:
 
@@ -116,3 +126,12 @@ The rest-pose preview hides exactly the faults that get a mod rejected. Before `
 - Vanilla leg-raise shape keys are deltas for the vanilla thigh: extreme poses can pinch on a much thicker one.
 - Another installed mod that ships the same physics asset conflicts (V-CONFLICT names it); the later folder name wins
   by sort order, unconfirmed in game.
+- Donor-swap cleft/perineum spike, unresolved (Angela 1056, donor root->thigh spacing 17 cm scaled vs Angela
+  pelvis->thigh 4 cm): pelvis-regime verts sink ~9-12 cm below the fold curve and a center-back strip shows in
+  bind/live views. Measured: warped center-back verts sit at z 0.97-1.08 against a donor-scaled valley floor;
+  posterior y_max at fold bins runs ~9 cm under the donor-scaled profile. Six-plus lift variants (panel drops,
+  body lifts, armature hide) left the strip pixel-identical -- the strip is the valley-floor surface itself
+  (sacrum->perineum), seen through the splayed bind gap, not a subset a lift can retract. Untried next step:
+  project the whole cleft-floor band (rest |x| < 0.5, y > -0.2, z 6.4-7.8 in the field session's units) onto the
+  pure-thigh surface with centerline feathering, measuring the y_max profile at fold bins first. Deployed builds
+  hid the strip in most game poses; owner rated the affected build 7/10.
