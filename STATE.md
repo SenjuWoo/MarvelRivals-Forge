@@ -81,6 +81,13 @@ pinned tools, facts from the installed game, build -> validate -> package -> dep
   reports per-entry sha256 and warns when `--default` differs from `dist/`; deterministic claims scoped to zip
   assembly (retoc pack of an unchanged stage verified byte-identical; the UE cook is the varying layer); deploy-vanish
   note (low confidence). Tests 152.
+- v1.7.2 + v1.7.3 (external edits from the Angela 1056 donor-swap session, validated and released together):
+  import_mesh skips the skeleton/physics rename when UE's auto-created asset is already at the vanilla target path
+  (live UE probe: auto-names are `<Mesh>_Skeleton` / `<Mesh>_PhysicsAsset` beside the mesh; build_postprocess needs
+  no guard, its tmp path cannot collide); bind-pose normals comparison skipped below 25% corner-match coverage for
+  replaced topologies, with `sampled: 0` still failing (review fix). Five lessons folded: conflicts before packaging
+  and at done, preview-after-each-change iteration rule, garment surface-pin, Blender `.co` write-back, donor-swap
+  cleft spike recorded unresolved. Tests 152.
 
 ## Not done / not verified
 
@@ -148,3 +155,5 @@ None required. After the next game patch: `mrforge doctor` (fails with DOCTOR_US
 - 2026-12-05 v1.7.1 committed locally (d5360dd: per-process fmcp configs, UJP/numpy knowledge) but not pushed; quick gate pass (148 tests).
 - 2026-12-05 four lessons from the Tinsel Tail Acorn 0.5.0 audit validated against current code and folded in -> v1.7.1 completion (32e9527): Windows-job child lifetime + tree kill (live orphan UnrealEditor-Cmd PID 20444 terminated), variant entry hashes + stale-default warning, deterministic scope (retoc pack verified deterministic; UE cook varies), deploy-vanish doc note. Gate --live + mesh --lobby selftest pass @ 32e9527 (152 tests).
 - 2026-12-05 v1.7.1 released (tag on e379ef2, CI + CodeQL green, asset sha256 89501e01 verified, doctor exit 0, lessons folder holds README only).
+- 2026-12-05 external edits from the Angela mod session landed on main unreleased: 13a2998 import_mesh self-rename guard (validated: live UE naming probe, gate --live pass; mesh selftest interrupted by an owner-requested pause while that agent was still editing), 58ae280 + ba5dcaa v1.7.3 normals coverage skip + version mirrors.
+- 2026-12-05 reviewed both edits, fixed the sampled=0 edge, folded five Angela-round lessons (conflicts, preview iteration, surface-pin, .co write-back, cleft spike known defect) -> 9b4b115; gate --live + mesh --lobby selftest (323.6 s) + live conflicts pass @ 9b4b115.

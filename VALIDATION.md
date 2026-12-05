@@ -3,6 +3,18 @@
 Evidence per tier. `static`, `build`, `package` are proven by the forge; `load` and `gameplay` only by an in-game
 look (`mrforge check-load --confirm`). "live" = run on the build machine against the installed game and tools.
 
+## v1.7.2 / v1.7.3 - 2026-12-05 (external edits validated; released together as 1.7.3)
+
+| Check | Result | How |
+|---|---|---|
+| Gate | pass: 152 tests, CLI contract (56 commands), wheel (67 files), release archive, doctor + texture/physics selftests | `python tools/verify.py --live` @ 9b4b115 exit=0 |
+| `mrforge selftest mesh --lobby` | exit 0, 323.6 s: import_mesh rename path, cook, V-MESH pass (also covers the interrupted 1.7.2 validation) | live @ 9b4b115 |
+| UE auto-naming premise (1.7.2) | import at a probe destination created `/Game/MrforgeProbe/SK_ProbeMesh_Skeleton` and `..._PhysicsAsset` beside the mesh -- the self-rename case is real; `build_postprocess.py` tmp path cannot collide | live UE probe |
+| Normals coverage (1.7.3) | denominator is the `a[::7]` sample in mesh_tool; absent key keeps old behaviour; review fix: `sampled: 0` no longer skips, 25% boundary still runs | code read + `Normals` tests |
+| `mrforge conflicts --project` | exit 0 live against the installed set (overlaps listed, read-only) | live |
+| Lessons | five Angela-round lessons folded (conflicts/preview workflow, surface-pin, .co write-back, cleft spike as known unresolved defect) | @ 9b4b115 |
+| Not run | load / gameplay tiers; the Angela donor-swap build itself (mod project, owner session) | owner |
+
 ## v1.7.1 - 2026-12-05 (lessons round 2 folded in; game build 1.1.4159728)
 
 | Check | Result | How |
