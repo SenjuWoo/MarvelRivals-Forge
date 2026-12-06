@@ -297,6 +297,50 @@
       ]
     },
     {
+      "id": "galacta",
+      "summary": "Project Galacta (NexusMods 12806): a runtime mod loader plus in-game Skin Swapper and Skin VFX framework that other mods plug into, not a skin itself. Detect it, check conflicts, then build a normal replacer with the texture/material/mesh/physics/sound kinds or a swapper-compatible version (own mesh under Marvel/ProjectGalacta/Meshes/<hero>/<skin>/<mod>/ plus a GAL_ModSkinConfig, or a Skin VFX mod built by the Companion App from a VFX Lab export).",
+      "release": "v1.7.4",
+      "keywords": [
+        "project galacta",
+        "galacta",
+        "skin swapper",
+        "mesh swapper",
+        "skinswapper",
+        "skin vfx",
+        "galacta wheel",
+        "vfx lab",
+        "gal_modskinconfig",
+        "modskinconfig",
+        "gal_modvfxconfig",
+        "modvfxconfig",
+        "skinconfig",
+        "skeleton relay",
+        "companion app"
+      ],
+      "commands": [
+        "mrforge knowledge project-galacta   (what Galacta is, its config assets, the authoring rules)",
+        "mrforge doctor   (the project_galacta check: installed or not)",
+        "mrforge mods list --packages   (find the !ProjectGalacta container and any swapper/VFX config packages)",
+        "mrforge skin inspect <skinId>   (which mods already override this skin)",
+        "mrforge conflicts   (Galacta overrides 3 login/settings packages; nothing else may override them too)",
+        "mrforge new \"<Mod Name>\" --skin <skinId> --kind texture,material,mesh,physics,sound   (a normal replacer; swapper-compatible authoring is in the knowledge doc)",
+        "mrforge build",
+        "mrforge validate",
+        "mrforge package"
+      ],
+      "docs": [
+        "project-galacta",
+        "packaging",
+        "loading-and-anticheat"
+      ],
+      "avoid": [
+        "shipping a vanilla mesh or material override in the same container as a swapper mesh (Default in the swapper would show your mesh)",
+        "editing Galacta's own packages in the mods folder or shipping its assets in an mrforge mod",
+        "encrypted/obfuscated/stripped containers (both the game and Galacta's loader reject them)",
+        "claiming an mrforge build emitted a GAL_ModSkinConfig or GAL_ModVFXConfig (no mrforge command authors those yet: UE template or Companion App Convert/Build)"
+      ]
+    },
+    {
       "id": "unsupported",
       "summary": "UI, maps and gameplay changes are outside this forge (skin mods only).",
       "release": "none",

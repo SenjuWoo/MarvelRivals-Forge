@@ -1,7 +1,7 @@
 # STATE
 
-Version: 1.7.3 (bind-pose normals comparison skipped below 25% corner-match coverage — replaced-topology donor swaps (Angela 1056) have almost no vanilla corners to match; 1.7.2 import_mesh: skip the skeleton/physics rename when UE's auto-created asset is already at its vanilla target path; 1.7.1 per-process fmcp configs + resolved view dir; knowledge: UJP-compatible omission builds, variant-build mesh-state warning, numpy-python texture steps; child-process lifetime: Windows job + tree kill so a child cannot outlive a hard-killed parent, variant entry hashes + stale-default warning, deterministic scope, deploy-vanish note; 1.7.0: mrforge variant: one deterministic zip, default triple at root + options/<name>/ swap-in; 1.6.2: mesh check catches joined parts with foreign vertex colours; 1.6.1: second field round: stale texture sources re-captured, bump keeps a hand-written entry, nude-body recipes; 1.6.0: field lessons from a body mod: quality knowledge, seam test, posed previews, donor export, phys limits, mat --add; 1.5.0 audit release: doctor truth, plain installs, one gate, 24 reviewed defects; 1.4.0: springs --new-lobby)
-Updated: 2026-12-05
+Version: 1.7.4 (Project Galacta integrated: `knowledge project-galacta`, six `galacta.*` facts, `galacta` plan route, doctor `project_galacta` check; mrforge still builds normal replacers - no command authors GAL_ModSkinConfig/GAL_ModVFXConfig yet); 1.7.3 bind-pose normals comparison skipped below 25% corner-match coverage — replaced-topology donor swaps (Angela 1056) have almost no vanilla corners to match; 1.7.2 import_mesh: skip the skeleton/physics rename when UE's auto-created asset is already at its vanilla target path; 1.7.1 per-process fmcp configs + resolved view dir; knowledge: UJP-compatible omission builds, variant-build mesh-state warning, numpy-python texture steps; child-process lifetime: Windows job + tree kill so a child cannot outlive a hard-killed parent, variant entry hashes + stale-default warning, deterministic scope, deploy-vanish note; 1.7.0: mrforge variant: one deterministic zip, default triple at root + options/<name>/ swap-in; 1.6.2: mesh check catches joined parts with foreign vertex colours; 1.6.1: second field round: stale texture sources re-captured, bump keeps a hand-written entry, nude-body recipes; 1.6.0: field lessons from a body mod: quality knowledge, seam test, posed previews, donor export, phys limits, mat --add; 1.5.0 audit release: doctor truth, plain installs, one gate, 24 reviewed defects; 1.4.0: springs --new-lobby)
+Updated: 2026-12-06
 Last known-good release: v1.7.3 (tag on 171c8f9; CI + CodeQL green on the tagged commit; asset sha256 e77a01cc verified); previous v1.7.1
 Game build verified: 1.1.4159728 (mapping + index synced 2026-12-03)
 
@@ -81,6 +81,15 @@ pinned tools, facts from the installed game, build -> validate -> package -> dep
   reports per-entry sha256 and warns when `--default` differs from `dist/`; deterministic claims scoped to zip
   assembly (retoc pack of an unchanged stage verified byte-identical; the UE cook is the varying layer); deploy-vanish
   note (low confidence). Tests 152.
+- v1.7.4 (Project Galacta integration, 2026-12-06): the installed Galacta container (`!ProjectGalacta_9999999_P`,
+  v1.5.0, 103 packages: loader + Skin Swapper + Skin VFX, 3 vanilla login/settings overrides) was listed with
+  `mods list --packages`, extracted to scratch with the pinned retoc, and its structs read back with UAssetTool;
+  upstream docs (projectgalacta.dev, NexusMods 12806) supplied the modder rules. Landed as: knowledge doc
+  `project-galacta`, six tiered `galacta.*` facts, a `galacta` route in `routes.json` (before this, plan sent
+  Galacta requests to texture), a doctor `project_galacta` check, skill/AGENTS sections, plan-table entries and a
+  doctor test. Boundary stated everywhere: mrforge detects Galacta and builds normal replacers; authoring
+  `GAL_ModSkinConfig`/`GAL_ModVFXConfig` is still the upstream UE template / Companion App route, not a build kind.
+
 - v1.7.2 + v1.7.3 (external edits from the Angela 1056 donor-swap session, validated and released together):
   import_mesh skips the skeleton/physics rename when UE's auto-created asset is already at the vanilla target path
   (live UE probe: auto-names are `<Mesh>_Skeleton` / `<Mesh>_PhysicsAsset` beside the mesh; build_postprocess needs
@@ -98,6 +107,9 @@ pinned tools, facts from the installed game, build -> validate -> package -> dep
 - Wwise metadata-FX stride (6 bytes) in the bank parent parser is unverified: no sample bank had metadata FX.
 - Skin names: the upstream table stops at 447 of the 833 skin folders in the build; newer skins show their id only.
 - Cooked meshes have LOD0 only (vanilla 4); LOD import/generation not built.
+- Galacta authoring in mrforge (emitting `GAL_ModSkinConfig`/`GAL_ModVFXConfig` instances from `build`, so a
+  project ships swapper-compatible without the UE template or the Companion App) not built; 1.7.4 integrates
+  detection, routing and knowledge only. No Companion App was found on this machine during the 1.7.4 pass.
 - Animation route (per-skin lobby/MVP animations through UE 5.3.2 import + cook) not built.
 - `Install.ps1` refuses to run from a shell started by a packaged desktop app (decision D33); it does not yet
   create the real AppData folder through an outside process as the forge standard describes.
@@ -158,3 +170,4 @@ None required. After the next game patch: `mrforge doctor` (fails with DOCTOR_US
 - 2026-12-05 external edits from the Angela mod session landed on main unreleased: 13a2998 import_mesh self-rename guard (validated: live UE naming probe, gate --live pass; mesh selftest interrupted by an owner-requested pause while that agent was still editing), 58ae280 + ba5dcaa v1.7.3 normals coverage skip + version mirrors.
 - 2026-12-05 reviewed both edits, fixed the sampled=0 edge, folded five Angela-round lessons (conflicts, preview iteration, surface-pin, .co write-back, cleft spike known defect) -> 9b4b115; gate --live + mesh --lobby selftest (323.6 s) + live conflicts pass @ 9b4b115.
 - 2026-12-05 v1.7.3 released (includes 1.7.2; tag on 171c8f9, CI + CodeQL green, asset sha256 e77a01cc verified, doctor exit 0, lessons folder holds README only).
+- 2026-12-06 Project Galacta integration -> v1.7.4: installed container inspected (v1.5.0, 103 packages, 3 vanilla overrides), structs read back with UAssetTool, upstream modder docs folded into knowledge `project-galacta` + six facts + `galacta` plan route + doctor `project_galacta` check. Pre-change defect: `mrforge plan "make this skin work with Project Galacta skin swapper"` routed to texture.

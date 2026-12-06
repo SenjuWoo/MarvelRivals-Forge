@@ -468,6 +468,48 @@
       "tier": "verified-local",
       "source": "extracted physics JSON + mrforge build/validate V-PHYS, build 4159728",
       "date": "2026-12-04"
+    },
+    {
+      "id": "galacta.identity",
+      "statement": "Project Galacta (NexusMods 12806, by Saturno) is a runtime mod loader plus an in-game Skin Swapper and Skin VFX framework that other mods plug into; it is not a skin mod. Mods mount after login with no game files changed on disk, the toggle key defaults to F7 and the wheel/swapper key to P (both rebindable under Settings - Others - Project Galacta), and the loader blocks encrypted mods and mods that fail the game's integrity check.",
+      "tier": "upstream-doc",
+      "source": "NexusMods 12806 description + projectgalacta.dev docs, retrieved 2026-12-06",
+      "date": "2026-12-06"
+    },
+    {
+      "id": "galacta.installed_container",
+      "statement": "The Project Galacta container inspected on 2026-12-06 (!ProjectGalacta_9999999_P, v1.5.0) holds 103 packages with flags Compressed and Indexed: 100 under Marvel/Content/Marvel/ProjectGalacta/ plus overrides of SettingPageLayoutTable, WBP_Login_Panel_Warn and WBP_UIDPanel, so any other mod overriding those three packages conflicts with it. `mrforge doctor` reports it as the project_galacta check and `mrforge check-load` scans Galacta.log for mount failures.",
+      "tier": "verified-local",
+      "source": "installed container listed with mrforge mods list --packages (263 mods), unpacked with the pinned retoc-rivals-cli, structs read back with UAssetTool, 2026-12-06",
+      "date": "2026-12-06"
+    },
+    {
+      "id": "galacta.config_structs",
+      "statement": "In the inspected container: S_MeshEntry has SkinName and Author (Str) and MeshRef (SkeletalMesh); S_VFXEntry has EntryName (Str), System (Object), Bone (Name), Form (Int), Location and Scale (Vector), Rotation (Rotator), bLoop (Bool); GAL_ModVFXConfig is a PrimaryDataAsset with Author, Version, VFXName, TargetHeroID, TargetSkinID, TargetMesh and Entries (S_VFXEntry array); GAL_SaveGame holds SkinChoices, MorphSets, Accessory and HiddenMesh key/value maps and the bAutoApply/bFormsFollowBase/bMenuVFX flags.",
+      "tier": "verified-local",
+      "source": "UAssetTool to_json of the unpacked v1.5.0 container with the build 4159728 mapping, 2026-12-06",
+      "date": "2026-12-06"
+    },
+    {
+      "id": "galacta.skin_swapper_config",
+      "statement": "A skin mod appears in the Skin Swapper only with a direct GAL_ModSkinConfig instance (TargetHeroID, TargetSkinID, SkinName, Author, MeshToSwap, and TargetSculptID in the current template) whose mesh sits in the same folder under /Game/Marvel/ProjectGalacta/Meshes/{HeroID}/{SkinID}/{ModFolder}/; MeshToSwap pointing at a vanilla asset is blocked, and shipping a vanilla mesh/material override in the same container makes the swapper's Default entry show the custom mesh instead. The Companion App scans these configs into the skins.txt manifest the swapper reads.",
+      "tier": "upstream-doc",
+      "source": "projectgalacta.dev/docs/skin-swapping (for modders) + docs/companion-app, retrieved 2026-12-06",
+      "date": "2026-12-06"
+    },
+    {
+      "id": "galacta.skin_vfx_build",
+      "statement": "A Skin VFX mod is built from a VFX Lab in-game export (%LOCALAPPDATA%\\Marvel\\Saved\\GalactaVFX\\GalactaVFX_{name}.json, up to 16 entries) by the Companion App, which writes PG_VFX_{SkinID}_{Name}_9999999_P into the mods folder's GalactaConverted subfolder; no Unreal Engine is needed unless the Niagara System itself is custom (cooked under /Content/Marvel/ProjectGalacta/VFX/{HeroID}/{SkinID}/{ModFolder}/).",
+      "tier": "upstream-doc",
+      "source": "projectgalacta.dev/docs/skin-vfx, retrieved 2026-12-06",
+      "date": "2026-12-06"
+    },
+    {
+      "id": "galacta.forge_boundary",
+      "statement": "mrforge builds normal replacer mods (texture/material/mesh/physics/sound kinds) and detects Project Galacta via doctor/mods/conflicts, but no mrforge command authors a GAL_ModSkinConfig or GAL_ModVFXConfig instance yet: swapper-compatible versions are authored with the upstream UE SkinConfig template or produced by the Companion App's Convert tab, which repackages a replacer's in-match mesh with its referenced materials/textures and deliberately leaves out lobby models.",
+      "tier": "verified-local",
+      "source": "this forge's routes/knowledge (mrforge plan routed a Galacta request to texture before the galacta route was added), 2026-12-06",
+      "date": "2026-12-06"
     }
   ]
 }

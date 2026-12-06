@@ -103,6 +103,12 @@ def game_checks(game_arg, flagged_scan: bool = True) -> tuple[list[dict], dict]:
                           f"{len(flagged)} encrypted/obfuscated/stripped mods: " + ", ".join(m["name"] for m in flagged[:10])
                           if flagged else f"{len(mods)} mods scanned, none encrypted/obfuscated/stripped",
                           "since Season 11 the game reports such mods; remove or replace them" if flagged else ""))
+            galacta = [m for m in mods if "projectgalacta" in m.get("name", "").lower()
+                       or "project galacta" in m.get("folder", "").lower()]
+            out.append(_c("project_galacta", "ok" if galacta else "warn",
+                          f"Project Galacta installed: {galacta[0]['name']} (mod loader + Skin Swapper; mrforge knowledge project-galacta)"
+                          if galacta else "Project Galacta not found in the mods folder (optional: runtime loader + Skin Swapper)",
+                          "" if galacta else "see mrforge knowledge project-galacta"))
         except ForgeError as e:
             out.append(_c("flagged_mods", "skip", e.message, e.fix))
     return out, info
