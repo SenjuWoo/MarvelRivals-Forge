@@ -3,6 +3,19 @@
 Evidence per tier. `static`, `build`, `package` are proven by the forge; `load` and `gameplay` only by an in-game
 look (`mrforge check-load --confirm`). "live" = run on the build machine against the installed game and tools.
 
+## v1.7.4 - 2026-12-06 (Project Galacta integration; game build 1.1.4159728)
+
+| Check | Result | How |
+|---|---|---|
+| Installed Galacta inspected | container `!ProjectGalacta_9999999_P` v1.5.0, 103 packages (100 own + 3 vanilla login/settings overrides), flags Compressed + Indexed; extracted 103/103 to scratch with the pinned retoc (needs `--game-paks-dir`) | `mrforge mods list --packages` + retoc unpack, live |
+| Structs read back | `S_MeshEntry`, `S_VFXEntry`, `S_MorphSet`/`S_MorphValue`, `GAL_ModVFXConfig`, `GAL_SaveGame`, `GAL_Other_Additions`/`Composite` fields via UAssetTool `to_json` with the build 4159728 mapping; `GAL_ModSkinConfig` is not in the container (separate template download) | live |
+| Upstream modder rules | Skin Swapper config fields/folder/hard rules, multi-form `TargetSculptID`, validation errors; Skin VFX Lab export -> Companion Build -> `PG_VFX_...` in `GalactaConverted`; Convert-tab limits (no lobby) | projectgalacta.dev docs + NexusMods 12806, retrieved 2026-12-06 |
+| Pre-change defect | `mrforge plan "make this skin work with Project Galacta skin swapper"` routed to **texture** | live @ 1.7.3 |
+| Routing after | same request routes to `galacta` (matched) with docs `[project-galacta, packaging, loading-and-anticheat]`; plan-table entries pass incl. the `GAL_ModSkinConfig` tie fix (`modskinconfig`/`modvfxconfig` keywords) | tests + live @ e323581 |
+| Doctor | `project_galacta` ok live, naming `!ProjectGalacta_9999999_P`; absent = warn (fake-container test both ways) | live + tests @ e323581 |
+| Gate | pass: 153 tests in 9 modules, CLI contract (56 commands), wheel (67 files), release archive, doctor + texture/physics selftests | `python tools/verify.py --live` @ e323581 exit=0 |
+| Not run | load / gameplay tiers; any Galacta authoring flow (mrforge emits no SkinConfig/VFXConfig by design this release); Companion App Convert/Build (no Companion App on this machine - documented from upstream docs, not exercised); installed Galacta v1.5.0 vs newer upstream (Nexus page showed 1.6.0 on 2026-12-06) | owner / future route |
+
 ## v1.7.2 / v1.7.3 - 2026-12-05 (external edits validated; released together as 1.7.3)
 
 | Check | Result | How |
