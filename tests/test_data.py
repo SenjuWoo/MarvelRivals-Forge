@@ -76,6 +76,10 @@ class Knowledge(ForgeCase):
             "curvier hips and thicker thighs": "mesh",
             "new hud icon": "unsupported",
             "change ability cooldown": "unsupported",
+            "make this skin work with Project Galacta": "galacta",
+            "add it to the skin swapper": "galacta",
+            "give her a Skin VFX aura from the VFX Lab": "galacta",
+            "author a GAL_ModSkinConfig for this mesh": "galacta",
         }
         bad = {req: plan(req)["route"] for req, want in table.items() if plan(req)["route"] != want}
         self.assertEqual(bad, {})
@@ -219,6 +223,20 @@ class Doctor(ForgeCase):
         self.assertEqual(routes["texture"], "available")
         tool_ids = {c["id"]: c["status"] for c in d["sections"]["toolchain"]}
         self.assertEqual(tool_ids["uassettool"], "ok")
+
+    def test_project_galacta_check(self):
+        from mrforge.doctor import run_doctor
+        self.ready()
+        d, _ = run_doctor()
+        ids = {c["id"]: c["status"] for s in d["sections"].values() for c in s}
+        self.assertEqual(ids["project_galacta"], "warn")  # absent from the fake mods folder
+        fake_mod(self.mods_dir, "AAP-Project Galacta Mod 1 2026-01-01T00-00Z x", "!ProjectGalacta_9999999_P",
+                 ["Marvel/Content/Marvel/ProjectGalacta/Blueprints/GAL_ModLoader.uasset"])
+        d, _ = run_doctor()
+        ids = {c["id"]: c["status"] for s in d["sections"].values() for c in s}
+        self.assertEqual(ids["project_galacta"], "ok")
+        detail = next(c["detail"] for s in d["sections"].values() for c in s if c["id"] == "project_galacta")
+        self.assertIn("!ProjectGalacta_9999999_P", detail)
 
     def test_missing_game(self):
         from mrforge.doctor import run_doctor

@@ -28,6 +28,7 @@ Wwise; mesh edits and lobby jiggle run Blender and Unreal Engine 5.3.2 headless.
 - **Sounds without Wwise.** Replace a skin's weapon, ability and hero-select sounds with any audio file; the skin's own sound banks get the new audio in place and everything else in them stays byte for byte.
 - **One mod, every route.** A project can combine texture, material, physics, mesh and sound edits; `build` packs them into one container and `validate` reads each one back out of it.
 - **Evidence tiers.** `validate` proves the static, build and package tiers (including extracting the edited texture back out of the built mod); load and gameplay are recorded only from an in-game look.
+- **Project Galacta aware.** If the Project Galacta loader/skin swapper is installed, `mrforge doctor` reports it, `mrforge conflicts` covers its package overrides, and `mrforge knowledge project-galacta` documents how swapper-compatible skins and Skin VFX mods are authored (mrforge itself builds normal replacers; it does not author Galacta config assets).
 
 ![Terminal: mrforge doctor reports game build 1.1.4066382, the ASI loader with the UTOC signature bypass, the matching 5.3.2-4066382 mapping file, a stored AES key and the package index, then every route (texture, material, mesh-export with Blender 5.3.0, mesh-build with Unreal 5.3.2, physics, physics-lobby with MSVC 14.36, sound) as available](docs/presentation/screenshot-doctor.png)
 

@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.7.4 - 2026-12-06
+
+- Knowledge: Project Galacta (NexusMods 12806 - runtime mod loader, in-game Skin Swapper and Skin VFX) is now
+  documented for agents (`mrforge knowledge project-galacta`): what is installed, its runtime keys/mounting,
+  its three vanilla package overrides, the config structures read from the inspected v1.5.0 container
+  (`S_MeshEntry`, `S_VFXEntry`, `GAL_ModVFXConfig`, `GAL_SaveGame`), and the authoring rules for
+  swapper-compatible skins (`GAL_ModSkinConfig` in the ProjectGalacta mesh folder, no vanilla override in the
+  same container, per-form configs) and Skin VFX mods (VFX Lab export built by the Companion App). Six `galacta.*`
+  facts carry the same claims with tiers and sources.
+- Routing: `mrforge plan` gains a `galacta` route (project galacta / skin swapper / skin vfx / vfx lab /
+  skinconfig...). Before this, "make this skin work with Project Galacta" fell through to the texture route.
+  The boundary is stated in the route, the doc and the skill: mrforge builds normal replacers and detects
+  Galacta, but no command authors a `GAL_ModSkinConfig` or `GAL_ModVFXConfig` yet (UE template or Companion
+  App Convert/Build).
+- Doctor: new `project_galacta` game check (installed container found in the mods folder = ok with its name,
+  absent = warn pointing at the knowledge doc; optional either way). Covered by a test with a fake container.
+
 ## 1.7.3 - 2026-12-05
 
 - Fixed: the bind-pose normals comparison in mesh check is skipped below 25% corner-match coverage.

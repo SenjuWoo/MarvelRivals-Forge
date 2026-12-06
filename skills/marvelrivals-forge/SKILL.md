@@ -1,10 +1,10 @@
 ---
 name: marvelrivals-forge
-description: Make, check, package and deploy Marvel Rivals skin mods (recolors, retextures, logos, skin tone, material tints and glow, body-shape and outfit mesh edits, jiggle/hair/cloth physics, custom weapon/ability/hero-select sounds) with the mrforge CLI. Use for any Marvel Rivals mod, .pak/.utoc/.ucas, ~mods, skin id, texture, material, mesh, physics or sound edit request.
-version: 1.7.3
+description: Make, check, package and deploy Marvel Rivals skin mods (recolors, retextures, logos, skin tone, material tints and glow, body-shape and outfit mesh edits, jiggle/hair/cloth physics, custom weapon/ability/hero-select sounds) with the mrforge CLI. Use for any Marvel Rivals mod, .pak/.utoc/.ucas, ~mods, skin id, texture, material, mesh, physics or sound edit request, and for Project Galacta, the Skin Swapper, Skin VFX or a GAL_ModSkinConfig request.
+version: 1.7.4
 ---
 
-# MarvelRivals-Forge (mrforge 1.7.3)
+# MarvelRivals-Forge (mrforge 1.7.4)
 
 Every command prints JSON `{ok, data, errors[{code,message,fix}], warnings, gaps}`; exit 0/1/2 (usage)/3
 (environment). Follow `errors[].fix`. If `mrforge` is not on PATH, run `mrforge.cmd` from the forge folder.
@@ -85,6 +85,24 @@ A mod that passes `validate` can still be rejected in game. What the accepted on
 abilities, display_* = hero select), `mrforge sound replace <event> <file.wav|mp3|ogg> [--gain -3]`, then build.
 Every variation gets the sound, stacked layers get 10 ms of silence. Voice lines are hero-wide (`--bank
 bnk_vo_<hero>001`): every skin of the hero changes. Heard only in game: deploy, then check-load --confirm.
+
+## Project Galacta (loader, Skin Swapper, Skin VFX)
+
+Read `mrforge knowledge project-galacta` before touching anything Galacta-shaped; `mrforge plan "<request>"`
+routes Galacta requests to the `galacta` route. Galacta (NexusMods 12806) is a runtime loader plus in-game
+Skin Swapper/Skin VFX framework other mods plug into - not a skin, and not shipped or patched by this forge.
+
+- Detect it: `mrforge doctor` (`project_galacta` check) and `mrforge mods list --packages` (container
+  `!ProjectGalacta_9999999_P`). Absent is fine; every route still works. `mrforge conflicts` covers its
+  3 vanilla overrides (settings-layout table + 2 login UI blueprints).
+- mrforge builds normal replacers. No mrforge command authors a `GAL_ModSkinConfig`/`GAL_ModVFXConfig` yet:
+  swapper-compatible skins need the upstream UE SkinConfig template (own mesh + direct config instance in the
+  same `/Content/Marvel/ProjectGalacta/Meshes/{HeroID}/{SkinID}/{ModFolder}/`, no vanilla override in the same
+  container), Skin VFX mods are built by the Companion App from a VFX Lab export, and existing replacers can
+  be repackaged by the Companion App's Convert tab (in-match mesh only - no lobby). State which route a
+  request needs instead of implying a build emitted a config.
+- Never edit Galacta's packages in `~mods`, never ship its assets, and keep containers plain (its loader and
+  the game reject encrypted/obfuscated/stripped mods). `check-load` already scans `Galacta.log`.
 
 ## Do not
 - edit files under the game folder or `~mods` yourself; `deploy`/`undeploy` do it with receipts.

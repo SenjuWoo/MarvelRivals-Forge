@@ -99,6 +99,21 @@ absent, with one rough edge fixed (`sampled: 0` must not skip). Five Angela-roun
 | X06 | Validate the external edits (import_mesh guard, normals coverage) and fold the five new lessons | complete | - | cmd:python tools/verify.py --live | cmd:python tools/verify.py --live @ 9b4b115 exit=0 (152 tests); mrforge selftest mesh --lobby @ 9b4b115 exit=0 (323.6 s); live UE naming probe (SK_ProbeMesh_Skeleton/_PhysicsAsset); mrforge conflicts --project exit=0 live; lessons closed into AGENTS/packaging/quality/mesh-route @ 9b4b115 |
 | X07 | Release v1.7.3 (includes 1.7.2): gate, push, CI green on the exact commit, tag, assets verified, alerts, install, doctor | complete | X06 | cmd:gh release view v1.7.3 | cmd:gh release view v1.7.3 @ 171c8f9 exit=0 (CI main run 47582179661 + tag run 47582181788 + CodeQL 47582179157 green on 171c8f9; downloaded asset sha256 e77a01cc...11a2 = SHA256SUMS = local build; 0 alerts; Install.ps1 -Skills ok; doctor exit 0; lessons folder holds README only) |
 
+## v1.7.4 (Project Galacta integration, 2026-12-06)
+
+Owner request: integrate Project Galacta into the forge so an agent knows how to work with it. Evidence base:
+the installed container inspected live (`!ProjectGalacta_9999999_P`, v1.5.0, 103 packages - 100 own under
+`Marvel/Content/Marvel/ProjectGalacta/` plus 3 vanilla login/settings overrides; structs read back with
+UAssetTool) and the upstream modder docs (projectgalacta.dev Skin Swapping / Skin VFX / Companion App,
+NexusMods 12806). Scope decision: detection + routing + knowledge (the forge's existing AI-facing surface),
+explicitly not a new build kind - no mrforge command authors `GAL_ModSkinConfig`/`GAL_ModVFXConfig` yet, and
+the doc/route/skill say so instead of implying one.
+
+| ID | Task | Status | Depends on | Verify | Evidence |
+|---|---|---|---|---|---|
+| G01 | Galacta knowledge doc + six facts + `galacta` plan route + doctor `project_galacta` check + skill/AGENTS sections, plan-table entries, doctor test | complete | - | cmd:python tools/verify.py --quick | pending gate run @ implementation commit (filled at release) |
+| G02 | Release v1.7.4: full gate, push, CI green on the exact commit, tag, assets verified, alerts, install, doctor | pending | G01 | cmd:gh release view v1.7.4 | - |
+
 ## Architecture
 
 ```

@@ -48,6 +48,13 @@ Iteration rule: after each model/scene change, re-run the preview (`mesh preview
 work, `tex sheet` for textures), show the PNG, and bake only the approved version — a bake is the last step of an
 iteration, never the response to a change request. Run `mrforge conflicts` again at done, not only before packaging.
 
+Project Galacta (optional third-party loader + Skin Swapper/Skin VFX, NexusMods 12806): read
+`mrforge knowledge project-galacta` before Galacta-shaped work; `mrforge plan` routes it to the `galacta`
+route. Detect it with `mrforge doctor` (`project_galacta`) or `mrforge mods list --packages`. mrforge builds
+normal replacers - no command authors a `GAL_ModSkinConfig`/`GAL_ModVFXConfig` yet (UE template or Companion
+App Convert/Build; knowledge doc has the rules and the compatibility checklist). Never edit its packages in
+`~mods` or ship its assets.
+
 ## Sources of truth
 
 | Question | Where |
