@@ -112,7 +112,7 @@ the doc/route/skill say so instead of implying one.
 | ID | Task | Status | Depends on | Verify | Evidence |
 |---|---|---|---|---|---|
 | G01 | Galacta knowledge doc + six facts + `galacta` plan route + doctor `project_galacta` check + skill/AGENTS sections, plan-table entries, doctor test | complete | - | cmd:python tools/verify.py --quick | cmd:python tools/verify.py --live @ e323581 exit=0 (153 tests, CLI contract, wheel 67 files, release archive, doctor + texture/physics selftests); live: doctor `project_galacta` ok naming `!ProjectGalacta_9999999_P`, plan Galacta request -> `galacta`, `facts --grep galacta` = 6, `knowledge project-galacta` full text; container structs read back with UAssetTool (see VALIDATION v1.7.4) |
-| G02 | Release v1.7.4: full gate, push, CI green on the exact commit, tag, assets verified, alerts, install, doctor | pending | G01 | cmd:gh release view v1.7.4 | - |
+| G02 | Release v1.7.4: full gate, push, CI green on the exact commit, tag, assets verified, alerts, install, doctor | complete | G01 | cmd:gh release view v1.7.4 | cmd:gh release view v1.7.4 @ f620f05 exit=0 (CI main run 47620981227 + tag run 47621123477 + CodeQL 47620980715 green on f620f05; downloaded asset sha256 d9339405...4e9b = SHA256SUMS = local build; 0 alerts; Install.ps1 -Skills ok, installed 1.7.4 doctor exit 0 with `project_galacta` ok and plan -> `galacta`; lessons folder holds README only) |
 
 ## Architecture
 
