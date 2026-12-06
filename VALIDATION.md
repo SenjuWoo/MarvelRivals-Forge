@@ -14,6 +14,7 @@ look (`mrforge check-load --confirm`). "live" = run on the build machine against
 | Routing after | same request routes to `galacta` (matched) with docs `[project-galacta, packaging, loading-and-anticheat]`; plan-table entries pass incl. the `GAL_ModSkinConfig` tie fix (`modskinconfig`/`modvfxconfig` keywords) | tests + live @ e323581 |
 | Doctor | `project_galacta` ok live, naming `!ProjectGalacta_9999999_P`; absent = warn (fake-container test both ways) | live + tests @ e323581 |
 | Gate | pass: 153 tests in 9 modules, CLI contract (56 commands), wheel (67 files), release archive, doctor + texture/physics selftests | `python tools/verify.py --live` @ e323581 exit=0 |
+| Release v1.7.4 | tag on `f620f05`; CI (main + tag) and CodeQL green on that commit; downloaded zip sha256 `d9339405...4e9b` = SHA256SUMS = local build; 0 alerts after; `Install.ps1 -Skills` ok (153 tests); installed 1.7.4 doctor exit 0 with `project_galacta` ok, installed plan routes to `galacta`; lessons folder holds README only | `gh release view v1.7.4` |
 | Not run | load / gameplay tiers; any Galacta authoring flow (mrforge emits no SkinConfig/VFXConfig by design this release); Companion App Convert/Build (no Companion App on this machine - documented from upstream docs, not exercised); installed Galacta v1.5.0 vs newer upstream (Nexus page showed 1.6.0 on 2026-12-06) | owner / future route |
 
 ## v1.7.2 / v1.7.3 - 2026-12-05 (external edits validated; released together as 1.7.3)
