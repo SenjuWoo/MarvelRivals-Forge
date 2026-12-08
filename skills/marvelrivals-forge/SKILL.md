@@ -1,10 +1,10 @@
 ---
 name: marvelrivals-forge
 description: Make, check, package and deploy Marvel Rivals skin mods (recolors, retextures, logos, skin tone, material tints and glow, body-shape and outfit mesh edits, jiggle/hair/cloth physics, custom weapon/ability/hero-select sounds) with the mrforge CLI. Use for any Marvel Rivals mod, .pak/.utoc/.ucas, ~mods, skin id, texture, material, mesh, physics or sound edit request, and for Project Galacta, the Skin Swapper, Skin VFX or a GAL_ModSkinConfig request.
-version: 1.7.4
+version: 1.8.0
 ---
 
-# MarvelRivals-Forge (mrforge 1.7.4)
+# MarvelRivals-Forge (mrforge 1.8.0)
 
 Every command prints JSON `{ok, data, errors[{code,message,fix}], warnings, gaps}`; exit 0/1/2 (usage)/3
 (environment). Follow `errors[].fix`. If `mrforge` is not on PATH, run `mrforge.cmd` from the forge folder.
@@ -16,6 +16,8 @@ Every command prints JSON `{ok, data, errors[{code,message,fix}], warnings, gaps
    releases; `--from <folder>` only for copies kept elsewhere), `mrforge sync`, `mrforge index`.
 3. Existing projects after a patch: `mrforge rebase` in each (re-extracts vanilla for the new build, keeps every
    edit, names what the patch changed), then `mrforge build` + `validate`. `build` refuses a stale project.
+4. Disk: `mrforge clean` reports caches of old game builds and leftovers of exited runs; `--apply` removes them
+   (the installed build and the newest two stay). Ask the user before `--apply`.
 
 ## Make a mod
 1. `mrforge plan "<request>"` - route + exact commands. Routes: `texture`, `material`, `physics` (no editor),
@@ -36,12 +38,15 @@ Every command prints JSON `{ok, data, errors[{code,message,fix}], warnings, gaps
    `build/preview/<mesh>.png`; `mrforge mesh check` must pass (bones, slots, and seams that tear under jiggle;
    `mrforge build` runs it before the cook).
 7. `mrforge build` (one container for every edit; cooks only edited meshes), `mrforge validate` (all
-   static/build/package rules pass: V-TEX, V-MAT, V-PHYS, V-MESH as applicable), `mrforge package`.
+   static/build/package rules pass: V-TEX, V-MAT, V-PHYS, V-MESH as applicable; V-CONFLICT names deployed mods,
+   including other mrforge projects, that ship the same packages or sound banks), `mrforge conflicts --mine`,
+   `mrforge package`.
    Two looks in one mod (e.g. a default and a no-peek neckline): `mrforge variant --option <name>=<folder>` puts the
    default triple at the root and each option under `options/<name>/` (swap-in), one zip byte-identical over the
    same triples (a rebuild's cook can differ; hash-compare zip entries against `dist/`/deployed, per knowledge
    packaging).
 8. Only if the user wants it in game: `mrforge deploy`; after they look: `mrforge check-load --confirm "<note>"`.
+9. Toolchain doubt: `mrforge selftest texture|physics|sound` (temp project, real tools, never deploys).
 
 ## Body shape + jiggle (chest/butt/thighs)
 - Shape: `mrforge mesh export --lobby`, `mrforge mesh blend`, `mrforge mesh inflate --region butt --region thighs
