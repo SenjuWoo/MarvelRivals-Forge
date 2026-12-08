@@ -62,6 +62,10 @@ def save_json(path: Path, value) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     # A unique temp name per writer: two processes saving the same cache must not write into one .tmp file.
     fd, tmp = tempfile.mkstemp(prefix=path.name + ".", suffix=".tmp", dir=path.parent)
+    if os.name != "nt":  # mkstemp makes 0600; keep the umask default a plain open() gave
+        um = os.umask(0)
+        os.umask(um)
+        os.chmod(tmp, 0o666 & ~um)
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
             json.dump(value, f, indent=2, ensure_ascii=False)

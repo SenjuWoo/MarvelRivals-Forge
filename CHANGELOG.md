@@ -2,7 +2,7 @@
 
 ## 1.8.0 - 2026-12-08
 
-Audit release (every change has a regression test or a live run; findings with file:line in PLAN.md).
+Audit release (findings with file:line in PLAN.md; each change is covered by a test, a live run or both).
 
 - Fixed: `mrforge conflicts --mine` read only the lock's texture/material/physics packages, so mesh and lobby
   packages were never compared, and it (plus `validate` V-CONFLICT and the sound-bank scan) skipped every
@@ -12,7 +12,8 @@ Audit release (every change has a regression test or a live run; findings with f
 - Fixed: one unreadable `.pak` in `~mods` turned the whole sound-bank conflict check into `skip`; it is now named
   as not checked and every other pak is still compared. Bank listings are cached per pak (size + mtime).
 - Fixed: `selftest texture` ignored `--game` at its build step.
-- Fixed: `MRFORGE_BLENDER` now wins over `blender` on PATH, and `doctor` honours it (it looked at PATH only).
+- Fixed: `MRFORGE_BLENDER` now wins over `blender` on PATH, and `doctor` honours it (it looked at PATH only). A
+  set but wrong `MRFORGE_BLENDER` fails with BLENDER_MISSING naming it instead of silently using PATH.
 - Fixed: `mrforge plan` reported the texture/material routes available even without a mapping for the installed
   build; it now reads the real mapping state.
 - Fixed: errors without a `fix` (build/mesh V-MESH, selftest steps, MCP_TIMEOUT); Ctrl+C now reports an

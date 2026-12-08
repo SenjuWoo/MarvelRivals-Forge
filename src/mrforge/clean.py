@@ -29,8 +29,9 @@ def _size(p: Path) -> int:
     return sum(f.stat().st_size for f in p.rglob("*") if f.is_file())
 
 
-def _item(p: Path, reason: str, kind: str) -> dict:
-    return {"path": str(p), "kind": kind, "reason": reason, "bytes": _size(p)}
+def _item(p: Path, reason: str, kind: str, links: bool = False) -> dict:
+    """links: a hardlink view - removing it frees only directory entries, never the game files' bytes."""
+    return {"path": str(p), "kind": kind, "reason": reason, "bytes": 0 if links else _size(p)}
 
 
 def _builds(cache: Path) -> dict[int, list[Path]]:
@@ -74,7 +75,7 @@ def plan(keep: int = 2, installed: int | None = None, game_root: Path | None = N
             pid = v.rsplit(VIEW_PREFIX, 1)[-1]
             if pid.isdigit() and not pid_alive(int(pid)):
                 items.append(_item(Path(v), f"hardlink view of exited process {pid} (links only, game files stay)",
-                                   "process-file"))
+                                   "process-file", links=True))
     try:
         lk = T.lock()
     except (OSError, ValueError):

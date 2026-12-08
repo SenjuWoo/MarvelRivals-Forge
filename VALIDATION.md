@@ -3,6 +3,25 @@
 Evidence per tier. `static`, `build`, `package` are proven by the forge; `load` and `gameplay` only by an in-game
 look (`mrforge check-load --confirm`). "live" = run on the build machine against the installed game and tools.
 
+## v1.8.0 - 2026-12-08 (audit release; game build 1.1.4159728)
+
+| Check | Result | How |
+|---|---|---|
+| Baseline (v1.7.4 @ 8c3d4e8) | 153 tests, CLI contract 56 commands, wheel 68 files, release reproducible; live doctor + texture 16.3 s + physics 17.3 s; 0 issues/PRs/alerts | `python tools/verify.py` + `--quick --live`, this session |
+| Conflict scans (V01) | another forge project's deploy folder overlapping the project's texture is now V-CONFLICT warn and listed by `conflicts --mine`; the project's own deploy folder is not; a mesh package named only by `work/mesh/export.json` is compared. Live: `selftest sound` V-CONFLICT names `ZZZ-mrforge-forge-v1-test` (same sfx bank), which 1.7.4 hid | tests + live |
+| Sound bank scan (V05) | an unreadable pak is named "not checked" and the other paks are still compared (was: whole check `skip`); second `selftest sound` 4.1 s vs 45.3 s first (bank lists cached) | tests + live |
+| Interrupt / fixes (V04) | Ctrl+C -> `INTERRUPTED` with a fix, exit 130 | tests |
+| Speed (V06) | median of 9 runs, before -> after: `plan` 644 -> 367 ms, `capabilities` 685 -> 346 ms, `doctor` 1533 -> 588 ms (bare `python -c pass` on this machine: 209 ms) | live timing script, same machine and session |
+| `mrforge clean` (V09) | report on this machine: 50 items, 121.6 MB (index/vanilla/mapping of builds 4042190 + 4066382, 44 fmodel-mcp files of exited processes, unpinned `repak-gui` folder); not applied. Test: keeps installed + newest 2 builds and live-process files, `--apply` removes exactly the report | live report + tests |
+| `selftest sound` (V10) | pass 45.3 s: 2 banks, event `sfx_1061303_left_release2_play` 3 media replaced + 2 layers silenced, pak-only build, validate static/build/package pass, package | live |
+| Gate | pass: 159 tests in 9 modules, CLI contract 57 commands, wheel 69 files, release archive reproducible | `python tools/verify.py` on the tree committed as 01768c3 (run before the commit, no change after), exit 0 |
+| Live gate | pass: doctor build 4159728, selftest texture 67.4 s, physics 34.8 s, sound 4.1 s (texture time from machine load by other sessions) | `python tools/verify.py --quick --live` @ 01768c3 exit=0 |
+| `mrforge selftest mesh --lobby` | pass 1353.8 s (export 148.5 s, cook 908.4 s - slow from other sessions' load on the machine; 323-414 s before), V-MESH and validate static/build/package pass; afterwards no `UnrealEditor-Cmd` running and no new per-process fmodel-mcp file in `cache/fmcp` (the 1.8.0 cleanup) | live @ 01768c3 |
+| Independent verifier | FAIL on 01768c3: the Windows-only skip had moved from `ProcessLifetime` to `Clean` (Ubuntu CI would have failed), view size counted hardlinked game bytes, no tests for the V06-V08 helpers, mkstemp 0600 mode on POSIX. All fixed with 5 new helper tests (164 tests) | verifier + `python tools/verify.py --quick` exit 0 |
+| Correction | the v1.7.3 row "`mrforge conflicts --project` exit 0" cannot be the bare form: `--project` is the global option and needs a folder; the project form is `mrforge conflicts --mine` | live usage error reproduced in tests |
+| Second opinion | local backroom model (Qwen3-14B) on the ranked findings: agreed, nothing new | consult, this session |
+| Not run | load / gameplay tiers; Python 3.11 and 3.15 locally (CI only); `mrforge clean --apply` on this machine (owner decides) | owner / CI |
+
 ## v1.7.4 - 2026-12-06 (Project Galacta integration; game build 1.1.4159728)
 
 | Check | Result | How |
