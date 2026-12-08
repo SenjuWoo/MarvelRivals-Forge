@@ -45,7 +45,7 @@
    "gui": false
   },
   "requires": [
-   "python 3.10+",
+   "python 3.11+",
    "Marvel Rivals (Steam) with the ASI loader and UTOC signature bypass",
    "Blender 4.2+ and Unreal Engine 5.3.2 for the mesh route; Visual Studio 2022 MSVC v143 for lobby springs; ffmpeg for audio other than 16-bit WAV"
   ],

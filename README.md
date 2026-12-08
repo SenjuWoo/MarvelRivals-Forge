@@ -4,7 +4,7 @@
 
 [![CI](https://github.com/SenjuWoo/MarvelRivals-Forge/actions/workflows/ci.yml/badge.svg)](https://github.com/SenjuWoo/MarvelRivals-Forge/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/SenjuWoo/MarvelRivals-Forge?color=ff2b45)](https://github.com/SenjuWoo/MarvelRivals-Forge/releases)
-[![Python](https://img.shields.io/badge/python-3.10%2B-4d8dff)](pyproject.toml)
+[![Python](https://img.shields.io/badge/python-3.11%2B-4d8dff)](pyproject.toml)
 [![Dependencies](https://img.shields.io/badge/runtime%20deps-Pillow-ff7a8a)](pyproject.toml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-9aa0b8)](LICENSE)
 
@@ -34,7 +34,7 @@ Wwise; mesh edits and lobby jiggle run Blender and Unreal Engine 5.3.2 headless.
 
 ## Install
 
-Requirements: Windows, Python 3.10+, a Steam install of Marvel Rivals, and the ASI loader + UTOC signature bypass
+Requirements: Windows, Python 3.11+, a Steam install of Marvel Rivals, and the ASI loader + UTOC signature bypass
 for loading mods (`mrforge doctor` checks it). Unreal Engine 5.3.2 and Blender 4.2+ are needed only for the mesh
 route; lobby jiggle also needs Visual Studio 2022 Build Tools (MSVC v143) for the forge's small editor plugin.
 
@@ -169,7 +169,7 @@ containers. See [SECURITY.md](SECURITY.md).
 `python tools/verify.py` is the gate: the offline suite (shims for both packing tools, synthetic game fixtures), the
 CLI contract (one JSON object, empty stderr, documented exit codes), the wheel contents and the release archive built
 twice with identical bytes. It ends with a `failures` list; `--quick` runs the first two in about 15 seconds. CI runs
-the gate on Windows and Linux for Python 3.10 and 3.14, installs the package plainly and fetches the pinned tools
+the gate on Windows and Linux for Python 3.11 and 3.15, installs the package plainly and fetches the pinned tools
 from their releases, checks their versions, and runs the installer twice (the second run must converge) and the
 uninstaller.
 The live smoke runs (`mrforge selftest ...`) need the game and run locally.

@@ -15,8 +15,8 @@ def _c(id_, status, detail, fix=""):
 
 def payload_checks() -> list[dict]:
     out = []
-    ok = sys.version_info >= (3, 10)
-    out.append(_c("python", "ok" if ok else "fail", sys.version.split()[0], "" if ok else "install Python 3.10+"))
+    ok = sys.version_info >= (3, 11)
+    out.append(_c("python", "ok" if ok else "fail", sys.version.split()[0], "" if ok else "install Python 3.11+"))
     try:
         import PIL
         out.append(_c("pillow", "ok", PIL.__version__))
