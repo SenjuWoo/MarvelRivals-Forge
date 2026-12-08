@@ -222,6 +222,34 @@ def job_handle(pid: int):
         return None
 
 
+def pid_alive(pid: int) -> bool:
+    """True while a process with this id runs. Windows: OpenProcess + exit code (os.kill(pid, 0) would send Ctrl+C
+    there, signal 0 being CTRL_C_EVENT). Unknown (no permission to ask) counts as alive, so nothing is removed."""
+    if pid <= 0:
+        return False
+    if os.name != "nt":
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return False
+        except PermissionError:
+            return True
+        return True
+    k = _ctypes.windll.kernel32
+    k.OpenProcess.restype = _ctypes.c_void_p
+    k.OpenProcess.argtypes = [_ctypes.c_ulong, _ctypes.c_int, _ctypes.c_ulong]
+    k.GetExitCodeProcess.argtypes = [_ctypes.c_void_p, _ctypes.POINTER(_ctypes.c_ulong)]
+    k.CloseHandle.argtypes = [_ctypes.c_void_p]
+    ph = k.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not ph:
+        return k.GetLastError() == 5  # access denied: it exists but is not ours to ask
+    try:
+        code = _ctypes.c_ulong()
+        return bool(k.GetExitCodeProcess(ph, _ctypes.byref(code))) and code.value == 259  # STILL_ACTIVE
+    finally:
+        k.CloseHandle(ph)
+
+
 def close_job(handle) -> None:
     if handle and os.name == "nt":
         try:
