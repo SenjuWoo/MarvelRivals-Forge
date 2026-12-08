@@ -284,6 +284,18 @@ def cmd_catalog(args, out):
     return sync()
 
 
+def cmd_clean(args, out):
+    from .clean import run
+    if args.keep < 1:
+        raise UsageError("--keep must be 1 or more", "mrforge clean --keep 2")
+    d = run(args.apply, args.keep, args.game)
+    if d["failed"]:
+        out.warn(f"{len(d['failed'])} item(s) could not be removed (in use?): {[f['path'] for f in d['failed'][:5]]}")
+    if not args.apply and d["count"]:
+        d["next"] = "mrforge clean --apply"
+    return d
+
+
 def cmd_index(args, out):
     from .index import build, index_path
     _, lay, ver = _game_info(args)
@@ -900,6 +912,11 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--offline", action="store_true", help="use the cache only")
     s.add_argument("--allow-nearest", action="store_true", help="accept the nearest lower build's mapping")
     add("doctor", cmd_doctor, "check payload, tools, game, data and routes")
+    s = add("clean", cmd_clean, "report (or --apply: remove) forge caches of old game builds, files of exited "
+                                "processes and tool versions the lock no longer pins")
+    s.add_argument("--apply", action="store_true", help="remove what the report lists (default: report only)")
+    s.add_argument("--keep", type=int, default=2, help="newest game builds whose caches stay (default 2; the "
+                                                       "installed build always stays)")
     s = add("capabilities", cmd_capabilities, "all commands (generated from the parser) and route availability")
     s.add_argument("--offline", action="store_true", help="skip tool probes")
     add("guide", cmd_guide, "cold-start runbook and routes")

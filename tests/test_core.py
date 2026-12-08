@@ -406,6 +406,55 @@ _SLEEPER = "import os, sys, time; open(sys.argv[1], 'w').write(str(os.getpid()))
 
 
 @unittest.skipUnless(os.name == "nt", "Windows job-object lifetime")
+class Clean(ForgeCase):
+    """mrforge clean: old build caches, files of exited processes, unpinned tool folders; report first."""
+
+    def test_report_then_apply_keeps_installed_newest_and_live(self):
+        from mrforge.home import home
+        from mrforge.tools import lock
+        h = home()
+        for b in (CL - 300, CL - 200, CL - 100, CL):
+            (h / "cache" / "index" / f"{b}.json").write_text("{}", encoding="utf-8")
+            (h / "cache" / "vanilla" / str(b)).mkdir(parents=True)
+            (h / "cache" / "usmap" / f"5.3.2-{b}+++depot_marvel+S11.0_release-Marvel.usmap").write_bytes(b"U")
+        (h / "cache" / "index" / f"{CL + 50}.json").write_text("{}", encoding="utf-8")  # newer than installed
+        dead = subprocess.run([sys.executable, "-c", "import os; print(os.getpid())"], capture_output=True,
+                              text=True).stdout.strip()
+        fm = h / "cache" / "fmcp"
+        fm.mkdir(parents=True)
+        (fm / f"config-{dead}.json").write_text("{}", encoding="utf-8")
+        (fm / f"config-{os.getpid()}.json").write_text("{}", encoding="utf-8")
+        (h / "tools" / "old-tool").mkdir(parents=True)
+        t = lock()["tools"][0]
+        (h / "tools" / t["name"] / "v0.0.1").mkdir(parents=True)
+        (h / "tools" / t["name"] / t["tag"]).mkdir(parents=True)
+        code, d = self.cli("clean")
+        self.assertEqual(code, 0, d)
+        got = {Path(i["path"]).name for i in d["data"]["items"]}
+        self.assertFalse(d["data"]["applied"])
+        self.assertEqual(d["data"]["next"], "mrforge clean --apply")
+        # keep 2 newest (CL+50, CL) and the installed build CL; CL-100 and older go
+        self.assertIn(f"{CL - 100}.json", got)
+        self.assertIn(str(CL - 300), got)
+        self.assertNotIn(f"{CL}.json", got)
+        self.assertNotIn(f"{CL + 50}.json", got)
+        self.assertIn(f"config-{dead}.json", got)
+        self.assertNotIn(f"config-{os.getpid()}.json", got)  # live process
+        self.assertIn("old-tool", got)
+        self.assertIn("v0.0.1", got)
+        self.assertNotIn(t["tag"], got)
+        self.assertTrue((h / "cache" / "index" / f"{CL - 100}.json").is_file())  # report only removed nothing
+        code, d = self.cli("clean", "--apply")
+        self.assertEqual((code, d["data"]["removed"], d["data"]["failed"]), (0, d["data"]["count"], []), d)
+        self.assertFalse((h / "cache" / "index" / f"{CL - 100}.json").exists())
+        self.assertTrue((h / "cache" / "index" / f"{CL}.json").is_file())
+        self.assertTrue((h / "tools" / t["name"] / t["tag"]).is_dir())
+        self.assertEqual(self.cli("clean")[1]["data"]["count"], 0)
+
+    def test_keep_must_be_positive(self):
+        self.assertEqual(self.cli("clean", "--keep", "0")[0], 2)
+
+
 class ProcessLifetime(ForgeCase):
     """A child of `run` must not outlive a hard-killed parent (orphaned UnrealEditor-Cmd burned CPU for ~90 min)."""
 

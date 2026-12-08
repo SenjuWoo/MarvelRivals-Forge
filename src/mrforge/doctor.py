@@ -90,7 +90,7 @@ def game_checks(game_arg, flagged_scan: bool = True) -> tuple[list[dict], dict]:
         lv = leftover_views(info["root"])
         if lv:
             out.append(_c("vanilla_views", "warn", f"leftover hardlink views: {lv}",
-                          "delete them (they are hardlinks; deleting frees nothing the game needs)"))
+                          "mrforge clean --apply removes the ones whose process has exited (links only; the game files stay)"))
     except OSError:
         pass
     if info["running"]:
