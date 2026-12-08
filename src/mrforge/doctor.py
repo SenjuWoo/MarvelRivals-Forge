@@ -143,7 +143,8 @@ def route_checks(tool_state: dict, data_state: dict) -> list[dict]:
                 "needs": "retoc-rivals-cli + uassettool + exact usmap"})
     out.append({"route": "material", "status": "available" if tex else "unavailable",
                 "needs": "same as texture (UAssetTool to_json/from_json)"})
-    blender = shutil.which("blender")
+    from .mesh import find_blender
+    blender = find_blender()
     bver = None
     if blender:
         try:
@@ -162,7 +163,7 @@ def route_checks(tool_state: dict, data_state: dict) -> list[dict]:
     mx = tool_state.get("fmodel-mcp") and tool_state.get("ueformat-blender") and bok and tool_state.get("oodle")
     out.append({"route": "mesh-export", "status": "available" if mx else "unavailable",
                 "needs": "fmodel-mcp + ueformat-blender + Blender >= 4.2 + Oodle DLL",
-                "blender": bver or "not on PATH", "release": "v0.2"})
+                "blender": bver or ("not found: MRFORGE_BLENDER or PATH" if not blender else f"{blender}: no version"), "release": "v0.2"})
     ue = detect()
     mb = ue["found"] and mx and tool_state.get("rivals-mesh-material-manager") and tool_state.get("uassettool")
     out.append({"route": "mesh-build", "status": "available" if mb else "unavailable",

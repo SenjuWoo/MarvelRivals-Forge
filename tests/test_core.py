@@ -25,6 +25,14 @@ class CliContract(ForgeCase):
         self.assertEqual(set(d), {"ok", "command", "version", "data", "errors", "warnings", "gaps"})
         self.assertEqual(d["data"]["version"], __version__)
 
+    def test_interrupt_is_reported_with_a_fix(self):
+        from unittest import mock
+        with mock.patch("mrforge.cli.cmd_version", side_effect=KeyboardInterrupt):
+            code, d = self.cli("version")
+        self.assertEqual(code, 130)
+        self.assertEqual(d["errors"][0]["code"], "INTERRUPTED")
+        self.assertTrue(d["errors"][0]["fix"])
+
     def test_usage_error_exit_2(self):
         code, d = self.cli("tex", "hue")
         self.assertEqual(code, 2)

@@ -232,10 +232,20 @@ def export(root: Path, lobby: bool = False, game_arg=None) -> dict:
 
 # --- Blender leg --------------------------------------------------------------
 
+def find_blender() -> str | None:
+    """MRFORGE_BLENDER (an explicit choice) wins over blender on PATH; None when neither names a file."""
+    env = os.environ.get("MRFORGE_BLENDER", "").strip().strip('"')
+    if env:
+        return env if Path(env).is_file() else shutil.which(env)
+    return shutil.which("blender")
+
+
 def blender_exe() -> str:
-    exe = shutil.which("blender") or os.environ.get("MRFORGE_BLENDER")
+    exe = find_blender()
     if not exe:
-        raise EnvError("BLENDER_MISSING", "blender is not on PATH", "install Blender 4.2+ or set MRFORGE_BLENDER")
+        env = os.environ.get("MRFORGE_BLENDER")
+        raise EnvError("BLENDER_MISSING", f"MRFORGE_BLENDER={env} is not a file" if env else "blender is not on PATH",
+                       "install Blender 4.2+ and put it on PATH, or set MRFORGE_BLENDER to blender.exe")
     return exe
 
 

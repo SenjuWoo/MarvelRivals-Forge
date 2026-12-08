@@ -685,14 +685,32 @@ def verify_pak(root: Path, pak: Path) -> list[str]:
     return probs
 
 
-def mod_banks(pak: Path) -> list[str]:
-    """Sound files (paths under WwiseAudio, lower case) a mod's .pak carries. A pak that cannot be listed raises
-    MOD_PAK_UNREADABLE naming it (V-CONFLICT then reports skip): it must not look like a mod without banks."""
+def _banks_cache() -> Path:
+    from .home import home
+    return home() / "cache" / "mod_banks.json"
+
+
+def mod_banks(pak: Path, use_cache: bool = True) -> list[str]:
+    """Sound files (paths under WwiseAudio, lower case) a mod's .pak carries, cached by path + size + mtime like the
+    mods scan (a pak is listed once, not on every validate). A pak that cannot be listed raises MOD_PAK_UNREADABLE
+    naming it (V-CONFLICT names it as not checked): it must not look like a mod without banks."""
+    pak = Path(pak)
+    st = pak.stat()
+    key = str(pak)
+    cache = load_json(_banks_cache(), {}) if use_cache else {}
+    hit = cache.get(key)
+    if hit and hit.get("size") == st.st_size and hit.get("mtime") == st.st_mtime_ns:
+        return hit["banks"]
     try:
         mount, entries = _list(pak)
     except ForgeError as e:
         raise ForgeError("MOD_PAK_UNREADABLE", f"{pak.parent.name}/{pak.name} cannot be listed: {e.message}",
                          "check the AES key (mrforge sync) and that the pak is not damaged; disable that mod to "
                          "finish the scan") from e
-    return sorted(fp[len(WWISE):].lower() for fp in (full_path(mount, e) for e in entries)
-                  if fp.lower().startswith(WWISE.lower()) and fp.lower().endswith((".bnk", ".wem")))
+    banks = sorted(fp[len(WWISE):].lower() for fp in (full_path(mount, e) for e in entries)
+                   if fp.lower().startswith(WWISE.lower()) and fp.lower().endswith((".bnk", ".wem")))
+    if use_cache:
+        cache = {k: v for k, v in load_json(_banks_cache(), {}).items() if Path(k).is_file()}
+        cache[key] = {"size": st.st_size, "mtime": st.st_mtime_ns, "banks": banks}
+        save_json(_banks_cache(), cache)
+    return banks

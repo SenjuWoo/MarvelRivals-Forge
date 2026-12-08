@@ -16,11 +16,11 @@ from . import project as P
 from .build import built_files, triple
 from .extract import load_lock
 from .game import find_game, layout, version
-from .mods import conflicts, parse_filters, parse_info, scan
+from .mods import conflicts, is_own_deploy, parse_filters, parse_info, scan
 from .sync import require_usmap
 from .tools import run_tool
 from .uat import extract_vanilla, parse_extract_texture, pattern_for
-from .util import fwd, load_json, sha256_file
+from .util import ForgeError, fwd, load_json, sha256_file
 
 LEAK_CLASSES = ("skeleton", "physics")
 
@@ -94,8 +94,9 @@ def run(root: Path, game_arg=None, deep: bool = True) -> tuple[dict, bool]:
         if "sound" in receipt.get("routes", []):
             res.append(_sound_rule(root, tr[".pak"]))
     try:
-        # The forge's own deploy folders are excluded: redeploying a project is not a conflict.
-        mods = [x for x in scan(layout(groot)["mods_dir"]) if "-mrforge-" not in x["folder"]]
+        # Only this project's own deploy folder is excluded: redeploying it is not a conflict, another
+        # forge project's deployed mod is.
+        mods = [x for x in scan(layout(groot)["mods_dir"]) if not is_own_deploy(x["folder"], m["id"])]
         cf = conflicts(mods, pkgs)
         res.append(_r("V-CONFLICT", "warn" if cf else "pass",
                       f"deployed mods also provide: {cf[:5]}" if cf else "no deployed mod touches these packages", "static"))
@@ -103,7 +104,7 @@ def run(root: Path, game_arg=None, deep: bool = True) -> tuple[dict, bool]:
         res.append(_r("V-CONFLICT", "skip", f"mods scan failed: {e}", "static"))
     if "sound" in receipt.get("routes", []):
         try:
-            res.append(_sound_conflicts(root, groot))
+            res.append(_sound_conflicts(root, groot, m["id"]))
         except Exception as e:
             res.append(_r("V-CONFLICT", "skip", f"sound bank scan failed: {e}", "static"))
     ok = not any(r["status"] == "fail" for r in res)
@@ -119,20 +120,29 @@ def _sound_rule(root: Path, pak: Path) -> dict:
               "media kept, replaced media equal the new sounds", "package")
 
 
-def _sound_conflicts(root: Path, groot: Path) -> dict:
-    """Since the September 2026 update the game loads one copy of a bank: another mod carrying it is a conflict."""
+def _sound_conflicts(root: Path, groot: Path, mod_id: str) -> dict:
+    """Since the September 2026 update the game loads one copy of a bank: another mod carrying it is a conflict.
+    A pak that cannot be listed is named in a warning; the other paks are still checked."""
     from . import snd as SN
     mine = {f"{r.lower()}" for r in SN.changed(root)}
-    hits = []
-    for pak in sorted(layout(groot)["mods_dir"].rglob("*.pak")):
-        if "-mrforge-" in str(pak.parent):
+    mods_dir = layout(groot)["mods_dir"]
+    hits, unreadable = [], []
+    for pak in sorted(mods_dir.rglob("*.pak")):
+        if is_own_deploy(pak.parent.relative_to(mods_dir).as_posix(), mod_id):
             continue
-        both = sorted(mine & set(SN.mod_banks(pak)))
+        try:
+            banks = SN.mod_banks(pak)
+        except ForgeError as e:
+            unreadable.append(f"{pak.parent.name}/{pak.name} ({e.code})")
+            continue
+        both = sorted(mine & set(banks))
         if both:
             hits.append(f"{pak.parent.name}/{pak.name}: {both[:3]}")
-    return _r("V-CONFLICT", "warn" if hits else "pass",
-              f"deployed mods also carry these sound banks (only one loads): {hits[:5]}" if hits
-              else "no deployed mod carries these sound banks", "static")
+    detail = (f"deployed mods also carry these sound banks (only one loads): {hits[:5]}" if hits
+              else "no readable deployed mod carries these sound banks")
+    if unreadable:
+        detail += f"; not checked (cannot be listed: check the AES key with mrforge sync, or the pak is damaged): {unreadable[:5]}"
+    return _r("V-CONFLICT", "warn" if hits or unreadable else "pass", detail, "static")
 
 
 def _pak_only(root: Path, m: dict, receipt: dict, pak: Path, game_arg, res: list) -> tuple[dict, bool]:
@@ -147,7 +157,7 @@ def _pak_only(root: Path, m: dict, receipt: dict, pak: Path, game_arg, res: list
                   "receipt matches the built files" if out_ok else "dist files differ from receipt.json (rebuild)", "build"))
     res.append(_sound_rule(root, pak))
     try:
-        res.append(_sound_conflicts(root, groot))
+        res.append(_sound_conflicts(root, groot, m["id"]))
     except Exception as e:  # conflict scan is advisory
         res.append(_r("V-CONFLICT", "skip", f"mods scan failed: {e}", "static"))
     ok = not any(r["status"] == "fail" for r in res)
