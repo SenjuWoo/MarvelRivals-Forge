@@ -114,6 +114,28 @@ the doc/route/skill say so instead of implying one.
 | G01 | Galacta knowledge doc + six facts + `galacta` plan route + doctor `project_galacta` check + skill/AGENTS sections, plan-table entries, doctor test | complete | - | cmd:python tools/verify.py --quick | cmd:python tools/verify.py --live @ e323581 exit=0 (153 tests, CLI contract, wheel 67 files, release archive, doctor + texture/physics selftests); live: doctor `project_galacta` ok naming `!ProjectGalacta_9999999_P`, plan Galacta request -> `galacta`, `facts --grep galacta` = 6, `knowledge project-galacta` full text; container structs read back with UAssetTool (see VALIDATION v1.7.4) |
 | G02 | Release v1.7.4: full gate, push, CI green on the exact commit, tag, assets verified, alerts, install, doctor | complete | G01 | cmd:gh release view v1.7.4 | cmd:gh release view v1.7.4 @ f620f05 exit=0 (CI main run 47620981227 + tag run 47621123477 + CodeQL 47620980715 green on f620f05; downloaded asset sha256 d9339405...4e9b = SHA256SUMS = local build; 0 alerts; Install.ps1 -Skills ok, installed 1.7.4 doctor exit 0 with `project_galacta` ok and plan -> `galacta`; lessons folder holds README only) |
 
+## v1.8.0 (upgrade audit 2026-12-08, v1.7.4 @ 8c3d4e8, game build 1.1.4159728)
+
+Ranked by cost to the owner: broken or untrue, fragile, slow or wasteful, untidy, then features. Findings with
+file:line and numbers: "Audit findings 2026-12-08" under Decisions. Second opinion: local backroom model agreed
+with the ranking (moved V05 up), found nothing new.
+
+| ID | Task | Status | Depends on | Verify | Evidence |
+|---|---|---|---|---|---|
+| V01 | `conflicts --mine` and V-CONFLICT miss mesh/lobby packages and hide every other forge project's deploy folder: packages from the build receipt (else lock + mesh export), exclude only this project's own `*-mrforge-<id>` folder | pending | - | cmd:python tools/verify.py --quick | - |
+| V02 | `selftest texture` ignores `--game` at its build step | pending | - | cmd:python tools/verify.py --quick | - |
+| V03 | Blender lookup: PATH beat `MRFORGE_BLENDER`; doctor ignored `MRFORGE_BLENDER` | pending | - | cmd:python tools/verify.py --quick | - |
+| V04 | Error contract: V-MESH errors without `fix`, empty selftest/MCP_TIMEOUT fixes, Ctrl+C leaves `errors[]` empty | pending | - | cmd:python tools/verify.py --quick | - |
+| V05 | Sound bank conflict scan: one unreadable pak skipped the whole check; bank lists uncached | pending | - | cmd:python tools/verify.py --quick | - |
+| V06 | `plan` claimed the texture route available with no mapping for the installed build; tool probes re-run on every `plan`/`capabilities` (cache keyed on exe size+mtime) | pending | - | cmd:python tools/verify.py --quick | - |
+| V07 | Atomic writes: `save_json` fixed `.tmp` name collides across processes; tool download written in place | pending | - | cmd:python tools/verify.py --quick | - |
+| V08 | Untidy: dead `SOFT_FALLBACK`, duplicated deterministic zip writer, per-process fmodel-mcp configs never deleted, sheet images left open, broken line continuation | pending | - | cmd:python tools/verify.py --quick | - |
+| V09 | `mrforge clean`: report (default) / `--apply` caches of superseded game builds (keep current + previous), dead per-process files, tool folders not in the lock | pending | V08 | cmd:python tools/verify.py --quick | - |
+| V10 | `mrforge selftest sound` (extract banks, replace one event, build, validate, package) in `verify --live` | pending | V05 | cmd:python tools/verify.py --quick --live | - |
+| V11 | Python: 3.10 is end-of-life, 3.15 is out: `requires-python >=3.11`, CI on 3.11 + 3.15 | pending | - | cmd:python tools/verify.py | - |
+| V12 | Docs, version 1.8.0, CHANGELOG, STATE, SKILL, AGENTS, VALIDATION | pending | V01-V11 | cmd:python tools/verify.py | - |
+| V13 | Release v1.8.0: gate, push, CI green on the exact commit, tag, assets verified, alerts, install, doctor | pending | V12 | cmd:gh release view v1.8.0 | - |
+
 ## Architecture
 
 ```
@@ -301,6 +323,34 @@ Blender/Unreal scripts; "reproduced" = the failing input was run):
   offsets and padding, hardlink view cleanup in `finally`.
 - Left as is (suspected better, not proven): `mesh.export` / `export_from_mod` and the two Unreal scripts repeat
   their session setup; a shared helper would touch the live mesh route for no behaviour change.
+
+### Audit findings 2026-12-08 (v1.7.4 @ 8c3d4e8, game build 1.1.4159728)
+
+Baseline: `verify.py` 153 tests 9.5 s, CLI contract 56 commands, wheel 68 files, release reproducible; `--quick
+--live` doctor + selftest texture 16.3 s + physics 17.3 s; CI + CodeQL green on 8c3d4e8; 0 issues, PRs and alerts.
+Pins all equal upstream latest (retoc v3.11.1, UAssetTool v1.5.9, fmodel-mcp v1.2.0, UEFormat v10, RMMM v1.2.0,
+KawaiiPhysics v2.1.0); CI actions on current majors (checkout v7.0.1, setup-python v7.1.0, upload-artifact v7.0.2);
+Pillow 13.0.0 in use; Python 3.15.2 released, 3.10 end-of-life (October 2026).
+
+- V01 `cli.py:302-312` package list from lock textures/materials/physics only; `"-mrforge-" not in folder` drops
+  every forge deploy, same at `validate.py:98` (V-CONFLICT) and `validate.py:128` (sound banks).
+- V02 `selftest.py:82` `build.run(root)` without `game_arg` (physics at :130 passes it).
+- V03 `mesh.py:236` `shutil.which("blender") or MRFORGE_BLENDER`; `doctor.py:146` `shutil.which("blender")` only.
+- V04 `cli.py:725`, `cli.py:748` V-MESH errors with no `fix`; `cli.py:826` `fix: ""` fallback; `fmcp.py:71`
+  MCP_TIMEOUT fix = stderr tail (may be empty); `cli.py:1148` KeyboardInterrupt -> exit 130, `errors: []`.
+- V05 `validate.py:122-136` `snd.mod_banks` raising on one pak turns V-CONFLICT into skip; one UAssetTool list per
+  pak on every validate.
+- V06 `cli.py:232` passes `{"usmap": True}` to `route_checks`; `plan` 0.7-4.2 s (median of runs ~1.2 s) vs 0.19 s
+  `--offline`; profile: tool probes + blender/vswhere/UE scan are the whole difference.
+- V07 `util.py:62` fixed `<name>.tmp`; `tools.py:135-141` streams the download to its final name.
+- V08 `mesh.py:335` empty `SOFT_FALLBACK` + branch; `package.py:12-34` and `variant.py:19-116` duplicate the zip
+  writer; `mesh.py:142` per-process configs never removed (46 in cache/fmcp); `tex.py:399` images not closed;
+  `cli.py:576` line continuation lost (code works, reads as a bug).
+- V09 `.mrforge/cache`: index 4 builds x 36-40 MB, vanilla 4 builds, 4 mappings; `tools/repak-gui-*` not in the
+  lock (20 MB); nothing removes them.
+- V10 sound route has unit tests but no live smoke in `verify --live`.
+- Checked and fine: tool download hash + size checks, job-object child cleanup, release determinism, wheel
+  contents, version mirrors, error-signature table, machine-path guard test.
 
 ## Assumptions (each with its fastest check)
 

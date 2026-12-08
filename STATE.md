@@ -118,8 +118,7 @@ pinned tools, facts from the installed game, build -> validate -> package -> dep
 
 ## NEXT ACTION
 
-None required. After the next game patch: `mrforge doctor` (fails with DOCTOR_USMAP), `mrforge sync`, `mrforge index`,
-`mrforge rebase` in each project, `python tools/verify.py --live`. Optional: owner look at the rebuilt test mod.
+v1.8.0 audit (PLAN.md v1.8.0 table V01-V13): fix V01-V11 in order, then docs and release.
 
 ## Build / run
 

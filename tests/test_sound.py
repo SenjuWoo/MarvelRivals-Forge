@@ -290,11 +290,16 @@ class SoundPipeline(ForgeCase):
         b[-1] ^= 0xFF  # inside HIRC
         pak["files"][key] = base64.b64encode(bytes(b)).decode()
         pak_file.write_text(json.dumps(pak), encoding="utf-8")
+        broken = self.mods_dir / "Broken Mod"
+        broken.mkdir()
+        (broken / "Broken_9999999_P.pak").write_bytes(b"not a pak")
         code, d = self.cli("validate", cwd=self.root)
         rules = {r["rule"]: r for r in d["data"]["rules"]}
         self.assertEqual(rules["V-SND"]["status"], "fail")
         self.assertEqual(rules["V-CONFLICT"]["status"], "warn")
+        # one unreadable pak is named; the other paks are still checked
         self.assertIn("Other Sound Mod", rules["V-CONFLICT"]["detail"])
+        self.assertIn("Broken Mod/Broken_9999999_P.pak", rules["V-CONFLICT"]["detail"])
 
     def test_mixed_with_texture_is_one_iostore_container(self):
         self.cli("extract", "--sounds", "--textures", f"T_{SKIN}_Body_01_D", cwd=self.root)

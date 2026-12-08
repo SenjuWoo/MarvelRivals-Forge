@@ -79,7 +79,7 @@ def texture(skin: str = DEFAULT_SKIN, texture_name: str | None = None, keep: boo
         steps.append({"step": "tex hue 120", "ok": True})
         tex.sheet(root, lk, [name])
         steps.append({"step": "tex sheet", "ok": True})
-        b = build.run(root)
+        b = build.run(root, game_arg)
         steps.append({"step": "build", "ok": True, "packages": b["packages"], "seconds": b["seconds"]})
         v, vok = validate.run(root, game_arg)
         steps.append({"step": "validate", "ok": vok, "tiers": v["tiers"],

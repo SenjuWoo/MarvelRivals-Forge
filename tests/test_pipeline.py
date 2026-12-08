@@ -117,6 +117,30 @@ class Pipeline(ForgeCase):
         self.assertEqual(code, 0)
         self.assertEqual(r["V-CONFLICT"]["status"], "warn")
 
+    def test_conflict_with_another_forge_project_and_not_with_itself(self):
+        self._built()
+        from mrforge import deploy as D
+        D.deploy(self.root, running=False)
+        code, r = self._rules()
+        self.assertEqual(r["V-CONFLICT"]["status"], "pass", r["V-CONFLICT"])  # own deploy folder is not a conflict
+        fake_mod(self.mods_dir, "ZZZ-mrforge-other-project", "Other_9999999_P",
+                 [f"Marvel/Content/Marvel/Characters/1061/{SKIN}/Textures/T_{SKIN}_Body_01_D.uasset"])
+        code, r = self._rules()
+        self.assertEqual(r["V-CONFLICT"]["status"], "warn")
+        self.assertIn("ZZZ-mrforge-other-project", r["V-CONFLICT"]["detail"])
+        code, d = self.run_cli("conflicts", "--mine")
+        self.assertEqual(code, 0, d)
+        self.assertEqual([c["mods"] for c in d["data"]["conflicts"]], [["ZZZ-mrforge-other-project/Other_9999999_P"]])
+
+    def test_conflicts_project_counts_mesh_and_built_packages(self):
+        mesh_pkg = f"Marvel/Content/Marvel/Characters/1061/{SKIN}/Meshes/SK_1061_{SKIN}.uasset"
+        from mrforge.util import save_json
+        save_json(self.root / "work" / "mesh" / "export.json", {"meshes": [{"package": mesh_pkg}]})
+        fake_mod(self.mods_dir, "AAA-body", "Body_9999999_P", [mesh_pkg])
+        code, d = self.run_cli("conflicts", "--mine")
+        self.assertEqual(code, 0, d)
+        self.assertEqual([c["package"] for c in d["data"]["conflicts"]], [mesh_pkg])
+
     def test_deploy_undeploy_exact(self):
         self._built()
         foreign = fake_mod(self.mods_dir, "AAA-keep", "Keep_9999999_P", ["Marvel/Content/a.uasset"])

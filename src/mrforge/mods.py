@@ -123,6 +123,13 @@ def scan(mods_dir, use_cache: bool = True) -> list[dict]:
     return out
 
 
+def is_own_deploy(folder: str, mod_id: str) -> bool:
+    """True for this project's own deploy folder (`<prefix>-mrforge-<id>`, any prefix): redeploying a project is not
+    a conflict with itself. Other forge projects' deploy folders are real mods and stay in every conflict scan."""
+    suffix = f"-mrforge-{mod_id}".lower()
+    return any(part.lower().endswith(suffix) for part in Path(folder).parts)
+
+
 def package_owners(mods: list[dict]) -> dict[str, list[str]]:
     owners: dict[str, list[str]] = {}
     for m in mods:

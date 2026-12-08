@@ -299,16 +299,35 @@ def cmd_mods(args, out):
     return {"mods_dir": str(lay["mods_dir"]), "count": len(mods), "mods": mods}
 
 
+def _project_packages(root: Path) -> list[str]:
+    """Every package the project ships or will ship: the last build's staged list plus what the lock and the mesh
+    export name now (edits made after the build count too)."""
+    from .extract import load_lock
+    from .util import load_json
+    pk = set(load_json(root / "dist" / "receipt.json", {}).get("staged_packages", []))
+    lk = load_lock(root, required=False)
+    pk |= {x["package"] for sec in ("textures", "materials", "physics") for x in lk.get(sec, {}).values()}
+    pk |= {x["package"] for x in load_json(root / "work" / "mesh" / "export.json", {}).get("meshes", [])}
+    return sorted(pk)
+
+
 def cmd_conflicts(args, out):
-    from .mods import conflicts, scan
+    from . import project as P
+    from .mods import conflicts, is_own_deploy, scan
     _, lay, _ = _game_info(args)
     mods = scan(lay["mods_dir"])
+    legacy = [f"{m['folder']}/{m['name']}" for m in mods if m["kind"] == "legacy-pak"]
+    if legacy:
+        out.warn(f"{len(legacy)} legacy .pak mod(s) list no packages and are not in this scan (sound-bank overlaps: "
+                 f"mrforge validate): {legacy[:5]}")
     if args.project or args.mine:
         root = _project(args)
-        lk = _lock(root)
-        pk = [x["package"] for sec in ("textures", "materials", "physics") for x in lk.get(sec, {}).values()]
-        mods = [m for m in mods if "-mrforge-" not in m["folder"]]
-        return {"project": str(root), "conflicts": conflicts(mods, pk)}
+        mid = P.manifest(root)["id"]
+        pk = _project_packages(root)
+        if not pk:
+            out.warn("the project names no packages yet (nothing extracted or built)")
+        mods = [m for m in mods if not is_own_deploy(m["folder"], mid)]
+        return {"project": str(root), "packages": len(pk), "conflicts": conflicts(mods, pk)}
     return {"conflicts": conflicts(mods)}
 
 
@@ -720,9 +739,7 @@ def cmd_mesh(args, out):
         d = build(root, args.game)
         out.warn(d.pop("warnings"))
         d["next"] = "mrforge validate"
-        for pkg, c in d["mesh_checks"].items():
-            for prob in c["problems"]:
-                out.errors.append({"code": "V-MESH", "message": f"{pkg}: {prob}"})
+        _mesh_errors(out, d["mesh_checks"])
         out.gaps.append("load tier: mesh mods must be looked at in game (lobby and a match) before they count as working")
         return d
     elif a == "check":
@@ -739,13 +756,22 @@ def cmd_mesh(args, out):
     return d
 
 
+V_MESH_FIX = ("keep the vanilla skeleton (no moved or scaled bones, root scale 1), material slot names/order and tags; "
+              "mrforge mesh check names each difference before the cook; mrforge knowledge mesh-route")
+
+
+def _mesh_errors(out, checks: dict) -> None:
+    """Mesh read-back problems from a build, one V-MESH error each, all with the same fix."""
+    for pkg, c in checks.items():
+        for prob in c["problems"]:
+            out.errors.append({"code": "V-MESH", "message": f"{pkg}: {prob}", "fix": V_MESH_FIX})
+
+
 def cmd_build(args, out):
     from .build import run
     d = run(_project(args), args.game, mesh_check=not args.no_mesh_check)
     out.warn(d.pop("warnings"))
-    for pkg, c in d["mesh_checks"].items():
-        for prob in c["problems"]:
-            out.errors.append({"code": "V-MESH", "message": f"{pkg}: {prob}"})
+    _mesh_errors(out, d["mesh_checks"])
     if "mesh" in d["routes"] or "physics" in d["routes"]:
         out.gaps.append("load tier: mesh and physics edits must be looked at in game before they count as working")
     d["next"] = "mrforge validate"
@@ -824,7 +850,8 @@ def cmd_selftest(args, out):
         for s in d["steps"]:
             if not s.get("ok"):
                 out.errors.append({"code": s.get("code", "SELFTEST_STEP_FAILED"), "message": s.get("message", s["step"]),
-                                   "fix": s.get("fix", "")})
+                                   "fix": s.get("fix") or "rerun with --keep and inspect the kept project; "
+                                                          "mrforge doctor names a missing tool or mapping"})
     out.gaps.append("selftest never deploys: load/gameplay not_run")
     return d
 
@@ -1146,6 +1173,8 @@ def main(argv: list[str] | None = None) -> int:
         data = e.data or None
         code = e.exit_code
     except KeyboardInterrupt:
+        out.errors.append({"code": "INTERRUPTED", "message": "stopped by Ctrl+C; child processes were ended",
+                           "fix": "rerun the command; a build or extract restarts from its inputs"})
         code = 130
     except SystemExit as e:  # --help
         return int(e.code or 0)

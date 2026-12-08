@@ -68,7 +68,9 @@ class McpClient:
         while True:
             left = deadline - time.time()
             if left <= 0:
-                raise ForgeError("MCP_TIMEOUT", f"{method} got no answer in {timeout or self.timeout}s", self.stderr_tail())
+                raise ForgeError("MCP_TIMEOUT", f"{method} got no answer in {timeout or self.timeout}s"
+                                 + (f"; fmodel-mcp stderr: {tail}" if (tail := self.stderr_tail()) else ""),
+                                 "retry; if it repeats, close other programs reading the game files and run mrforge doctor")
             try:
                 msg = self._q.get(timeout=left)
             except queue.Empty:
