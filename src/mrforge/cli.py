@@ -854,11 +854,13 @@ def cmd_undeploy(args, out):
 
 
 def cmd_selftest(args, out):
-    from .selftest import mesh, physics, texture
+    from .selftest import mesh, physics, sound, texture
     if args.route == "mesh":
         d, ok = mesh(args.skin, args.keep, args.game, args.lobby)
     elif args.route == "physics":
         d, ok = physics(args.skin, args.keep, args.game)
+    elif args.route == "sound":
+        d, ok = sound(args.skin, args.event, args.keep, args.game)
     else:
         d, ok = texture(args.skin, args.texture, args.keep, args.game)
     for r in d.get("rules", []):
@@ -1147,10 +1149,11 @@ def parser() -> argparse.ArgumentParser:
     s = add("undeploy", cmd_undeploy, "remove a deployed forge mod (receipt-listed files only)")
     s.add_argument("id", nargs="?")
     s = add("selftest", cmd_selftest, "real-toolchain smoke run (no deploy)")
-    s.add_argument("route", choices=["texture", "mesh", "physics"])
+    s.add_argument("route", choices=["texture", "mesh", "physics", "sound"])
     s.add_argument("--lobby", action="store_true", help="mesh: also round-trip the lobby mesh")
     s.add_argument("--skin", default="1061303")
     s.add_argument("--texture")
+    s.add_argument("--event", help="sound: event to replace (default sfx_<skin>_left_release2_play)")
     s.add_argument("--keep", action="store_true")
     s = add("check-load", cmd_checkload, "after an in-game look: deploy state, loader, log signatures; --confirm records it")
     s.add_argument("id", nargs="?")

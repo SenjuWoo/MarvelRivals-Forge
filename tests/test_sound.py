@@ -275,6 +275,18 @@ class SoundPipeline(ForgeCase):
         new = SN.load_ops(self.root)["replace"][rel]
         self.assertEqual((new["1001"]["for"], new["1001"]["kind"], new["1003"]["kind"]), (eid, "event", "media"))
 
+    def test_selftest_sound(self):
+        code, d = self.cli("selftest", "sound", "--event", EVENT)
+        self.assertEqual(code, 0, d)
+        self.assertEqual(d["data"]["event"], EVENT)
+        steps = [x["step"] for x in d["data"]["steps"]]
+        self.assertEqual(steps, ["extract --sounds", "sound replace", "build", "validate", "package"])
+        self.assertEqual(d["data"]["project"], "(removed)")
+        code, d = self.cli("selftest", "sound")  # default event absent here: the first event with media is used
+        self.assertEqual(code, 0, d)
+        code, d = self.cli("selftest", "sound", "--event", "nope_play")
+        self.assertEqual((code, d["errors"][0]["code"]), (1, "SELFTEST_EVENT_MISSING"), d)
+
     def test_tampered_pak_and_bank_conflict(self):
         self.cli("extract", "--sounds", cwd=self.root)
         self.cli("sound", "replace", EVENT, str(wav(self.tmp / "a.wav")), cwd=self.root)

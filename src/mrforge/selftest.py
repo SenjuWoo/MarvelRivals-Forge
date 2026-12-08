@@ -1,4 +1,5 @@
-"""mrforge selftest texture: the real-toolchain smoke run. Temp project -> extract -> hue -> build -> validate -> package.
+"""mrforge selftest texture|physics|sound|mesh: real-toolchain smoke runs. Temp project -> extract -> edit -> build ->
+validate -> package.
 
 Never deploys. Leaves nothing behind unless --keep.
 """
@@ -136,6 +137,74 @@ def physics(skin: str = DEFAULT_SKIN, keep: bool = False, game_arg=None) -> tupl
         p = package.run(root)
         steps.append({"step": "package", "ok": True, "sha256": p["sha256"]})
         return {"skin": s["skin_id"], "asset": key, "changelist": cl, "tiers": v["tiers"], "rules": v["rules"],
+                "steps": steps, "seconds": round(time.time() - t0, 1),
+                "project": str(root) if keep else "(removed)"}, vok
+    except ForgeError as e:
+        steps.append({"step": "error", "ok": False, **e.as_dict()})
+        return {"steps": steps, "seconds": round(time.time() - t0, 1),
+                "project": str(root) if keep and root else "(removed)"}, False
+    finally:
+        if not keep:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
+DEFAULT_EVENT = "sfx_{skin}_left_release2_play"
+
+
+def _tone(path: Path, seconds: float = 0.4, hz: float = 660.0, rate: int = 48000) -> Path:
+    """A short 16-bit stereo sine WAV: the sound route takes 16-bit PCM WAV without ffmpeg."""
+    import math
+    import struct
+    import wave
+    n = int(seconds * rate)
+    frames = b"".join(struct.pack("<hh", v, v) for v in
+                      (int(12000 * math.sin(2 * math.pi * hz * i / rate) * min(1.0, (n - i) / 2400)) for i in range(n)))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(2)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(frames)
+    return path
+
+
+def sound(skin: str = DEFAULT_SKIN, event: str | None = None, keep: bool = False, game_arg=None) -> tuple[dict, bool]:
+    """Sound route smoke run: extract the skin's banks -> replace one event with a generated tone -> build (pak-only,
+    read back) -> validate (V-SND) -> package. Never deploys."""
+    from . import snd as SN
+    t0 = time.time()
+    steps = []
+    tmp = Path(tempfile.mkdtemp(prefix="mrf-selftest-snd-"))
+    root = None
+    try:
+        s = resolve_skin(skin)
+        groot, _ = find_game(game_arg)
+        cl = version(groot)["changelist"]
+        root = project.new("Selftest Sound", s, ["sound"], cl, out=str(tmp / "selftest-sound"))
+        r = SN.extract_banks(root, groot, cl, s["skin_id"])
+        steps.append({"step": "extract --sounds", "ok": True, "banks": len(r["banks"]), "warnings": r["warnings"]})
+        events = SN.listing(root)
+        name = event or DEFAULT_EVENT.format(skin=s["skin_id"])
+        if not any(e["event"].lower() == name.lower() for e in events):
+            if event:
+                raise ForgeError("SELFTEST_EVENT_MISSING", f"{name} is not in the extracted banks",
+                                 "pick one from mrforge sound list, or drop --event")
+            name = next((e["event"] for e in events if e["primary"]), None)
+            if not name:
+                raise ForgeError("SELFTEST_NO_SOUND_EVENT", f"skin {s['skin_id']} banks have no event with media",
+                                 "pass --skin with a skin that has its own sound bank")
+        rep = SN.replace(root, name, _tone(tmp / "tone.wav"))
+        steps.append({"step": "sound replace", "ok": True, "event": name, "replaced": len(rep["replaced"]),
+                      "silenced": len(rep["silenced"])})
+        b = build.run(root, game_arg)
+        steps.append({"step": "build", "ok": True, "container": b.get("container"), "sounds": b.get("sounds"),
+                      "seconds": b["seconds"]})
+        v, vok = validate.run(root, game_arg)
+        steps.append({"step": "validate", "ok": vok, "tiers": v["tiers"],
+                      "failed": [x for x in v["rules"] if x["status"] == "fail"]})
+        p = package.run(root)
+        steps.append({"step": "package", "ok": True, "sha256": p["sha256"]})
+        return {"skin": s["skin_id"], "event": name, "changelist": cl, "tiers": v["tiers"], "rules": v["rules"],
                 "steps": steps, "seconds": round(time.time() - t0, 1),
                 "project": str(root) if keep else "(removed)"}, vok
     except ForgeError as e:

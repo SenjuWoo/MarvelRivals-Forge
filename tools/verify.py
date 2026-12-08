@@ -169,7 +169,7 @@ def check_live(fail):
         fail("mrforge doctor", f"{e['code']}: {e['message']} -> {e.get('fix', '')}")
     done = [f"doctor build {(d['data'].get('game') or {}).get('changelist')}"]
     if d["ok"]:
-        for route in ("texture", "physics"):
+        for route in ("texture", "physics", "sound"):
             rc, out, _ = sh([sys.executable, "-m", "mrforge", "selftest", route],
                             env=os.environ | {"PYTHONPATH": str(ROOT / "src")})
             s = json.loads(out)

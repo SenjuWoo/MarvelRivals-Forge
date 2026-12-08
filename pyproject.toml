@@ -7,7 +7,7 @@ name = "marvelrivals-forge"
 dynamic = ["version"]
 description = "Agent-facing toolkit for making Marvel Rivals skin mods: extract, edit, build, validate, package, deploy"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE", "THIRD-PARTY.md"]
 authors = [{name = "MarvelRivals-Forge contributors"}]

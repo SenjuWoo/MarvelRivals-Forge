@@ -33,9 +33,9 @@ if ($DryRun) {
 }
 
 $py = Get-Command python -ErrorAction SilentlyContinue
-if (-not $py) { throw 'Python 3.10+ was not found on PATH. Install it from python.org and run this again.' }
-& $py.Source -c "import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)"
-if ($LASTEXITCODE -ne 0) { throw 'Python 3.10 or newer is required.' }
+if (-not $py) { throw 'Python 3.11+ was not found on PATH. Install it from python.org and run this again.' }
+& $py.Source -c "import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)"
+if ($LASTEXITCODE -ne 0) { throw 'Python 3.11 or newer is required.' }
 
 $venv = Join-Path $root '.venv'
 $vpy = Join-Path $venv 'Scripts\python.exe'
