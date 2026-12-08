@@ -405,7 +405,81 @@ def _wait_dead(pid: int, seconds: float = 6.0) -> bool:
 _SLEEPER = "import os, sys, time; open(sys.argv[1], 'w').write(str(os.getpid())); time.sleep(180)"
 
 
-@unittest.skipUnless(os.name == "nt", "Windows job-object lifetime")
+class Helpers(ForgeCase):
+    """Small shared helpers the 1.8.0 audit added or changed."""
+    with_game = False
+
+    def test_is_own_deploy(self):
+        from mrforge.mods import is_own_deploy
+        self.assertTrue(is_own_deploy("ZZZ-mrforge-x", "x"))
+        self.assertTrue(is_own_deploy("sub/ZZZ-MRFORGE-X", "x"))
+        self.assertFalse(is_own_deploy("ZZZ-mrforge-foo-x", "x"))  # another project whose id ends in -x
+        self.assertFalse(is_own_deploy("ZZZ-mrforge-x2", "x"))
+        self.assertFalse(is_own_deploy(".", "x"))
+
+    def test_remembered_caches_ok_per_file_state(self):
+        from mrforge.tools import remembered
+        exe = self.tmp / "tool.exe"
+        exe.write_bytes(b"v1")
+        calls = []
+
+        def ok():
+            calls.append(1)
+            return {"ok": True, "output": "v1"}
+        self.assertEqual(remembered(exe, "t", ok)["output"], "v1")
+        remembered(exe, "t", ok)
+        self.assertEqual(len(calls), 1)  # second call from the cache
+        exe.write_bytes(b"v2-longer")  # size changes: probed again
+        remembered(exe, "t", ok)
+        self.assertEqual(len(calls), 2)
+        bad = []
+        for _ in range(2):
+            remembered(exe, "u", lambda: bad.append(1) or {"ok": False})
+        self.assertEqual(len(bad), 2)  # a failing probe is never cached
+
+    def test_save_json_leaves_no_temp_and_keeps_old_file_on_failure(self):
+        from unittest import mock
+        from mrforge.util import load_json, save_json
+        f = self.tmp / "d" / "x.json"
+        save_json(f, {"a": 1})
+        save_json(f, {"a": 2})
+        self.assertEqual(load_json(f), {"a": 2})
+        with mock.patch("mrforge.util.os.replace", side_effect=OSError("locked")):
+            with self.assertRaises(OSError):
+                save_json(f, {"a": 3})
+        self.assertEqual(load_json(f), {"a": 2})
+        self.assertEqual(sorted(x.name for x in f.parent.iterdir()), ["x.json"])
+
+    def test_download_goes_through_part_file(self):
+        from mrforge.tools import _download
+        dest = self.tmp / "asset.zip"
+        _download("u", dest, fetch=lambda url: b"DATA")
+        self.assertEqual(dest.read_bytes(), b"DATA")
+
+        def broken(url):
+            raise OSError("connection reset")
+        dest2 = self.tmp / "other.zip"
+        with self.assertRaises(OSError):
+            _download("u", dest2, fetch=broken)
+        self.assertEqual(sorted(x.name for x in self.tmp.glob("*.zip*")), ["asset.zip"])
+
+    def test_write_zip_matches_the_1_7_writer(self):
+        from mrforge.util import write_zip
+        entries = [("M/a.pak", b"A" * 10), ("M/b.txt", b"hello" + bytes([10]))]
+        old = self.tmp / "old.zip"
+        with zipfile.ZipFile(old, "w", compression=zipfile.ZIP_STORED) as zf:  # package.py/variant.py up to 1.7.4
+            for name, data in entries:
+                zi = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+                zi.compress_type = zipfile.ZIP_STORED
+                zi.external_attr = 0o644 << 16
+                zi.create_system = 0
+                zf.writestr(zi, data)
+        new = self.tmp / "out" / "new.zip"
+        write_zip(new, entries)
+        self.assertEqual(new.read_bytes(), old.read_bytes())
+        self.assertFalse((self.tmp / "out" / "new.zip.tmp").exists())
+
+
 class Clean(ForgeCase):
     """mrforge clean: old build caches, files of exited processes, unpinned tool folders; report first."""
 
@@ -455,6 +529,7 @@ class Clean(ForgeCase):
         self.assertEqual(self.cli("clean", "--keep", "0")[0], 2)
 
 
+@unittest.skipUnless(os.name == "nt", "Windows job-object lifetime")
 class ProcessLifetime(ForgeCase):
     """A child of `run` must not outlive a hard-killed parent (orphaned UnrealEditor-Cmd burned CPU for ~90 min)."""
 
