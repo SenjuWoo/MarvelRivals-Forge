@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import json
 import re
-import urllib.request
 from pathlib import Path
 
 from .home import home
@@ -21,6 +20,7 @@ NAME_RE = re.compile(r"^(?P<engine>\d+\.\d+\.\d+)-(?P<build>\d+)\+\+\+depot_marv
 
 
 def default_fetch(url: str) -> bytes:
+    import urllib.request  # lazy: only sync downloads
     req = urllib.request.Request(url, headers={"User-Agent": "mrforge", "Accept": "application/vnd.github+json"})
     with urllib.request.urlopen(req, timeout=120) as r:
         return r.read()

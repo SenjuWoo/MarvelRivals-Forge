@@ -229,9 +229,14 @@ def cmd_plan(args, out):
     status = None
     if not args.offline:
         try:
-            from .doctor import route_checks, toolchain_checks
+            from .doctor import data_checks, route_checks, toolchain_checks
+            from .game import find_game, version
             _, ts = toolchain_checks()
-            status = {r["route"]: r["status"] for r in route_checks(ts, {"usmap": True})}
+            try:  # the mapping for the installed build, not assumed
+                _, ds = data_checks({"changelist": version(find_game(args.game)[0])["changelist"]})
+            except ForgeError:
+                ds = {}
+            status = {r["route"]: r["status"] for r in route_checks(ts, ds)}
         except Exception:
             status = None
     d = plan(" ".join(args.request), status)
@@ -592,7 +597,8 @@ def cmd_phys(args, out):
                         "next": "mrforge phys springs --region ... (or --bone ...), then mrforge build"}
         from .mesh import skeleton_names
         from .uepost import mesh_for
-        rig = skeleton_names(root, mesh_for(asset or "Post_Lobby_Physics", P.manifest(root)), args.game)             if args.region else None
+        rig = (skeleton_names(root, mesh_for(asset or "Post_Lobby_Physics", P.manifest(root)), args.game)
+               if args.region else None)
         bones = PH.region_bones(args.region, args.bone, None, rig)
         done = PH.record(root, lk, asset, {"op": "springs", "bones": bones, "params": params})
         out.gaps.append("springs are built in Unreal 5.3.2 at mrforge build (needs VS 2022 MSVC v143); the result is "

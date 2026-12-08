@@ -68,8 +68,16 @@ def check_tests(fail):
         for mod, rc, n, err in ex.map(one, mods):
             total += n
             bad = re.findall(r"^(?:FAIL|ERROR): (\S+) \((\S+?)\)", err, re.M)
-            for test, where in bad:
-                fail(f"tests/{mod}.py", f"{where}.{test}" if not where.endswith(test) else where)
+            # Each failure block ends with the exception line ("AssertionError: ..."): keep it, so the gate says why.
+            whys = []
+            for blk in re.split(r"^={50,}$", err.replace(chr(13), ""), flags=re.M)[1:]:
+                parts = re.split(r"^-{50,}$", blk, flags=re.M)  # header, traceback, [summary of the last block]
+                lines = [ln for ln in (parts[1] if len(parts) > 1 else "").splitlines() if ln.strip()]
+                whys.append(lines[-1].strip() if lines else "")
+            for i, (test, where) in enumerate(bad):
+                name = f"{where}.{test}" if not where.endswith(test) else where
+                why = whys[i] if i < len(whys) else ""
+                fail(f"tests/{mod}.py", f"{name}: {why}" if why else name)
             if rc != 0 and not bad:
                 fail(f"tests/{mod}.py", (err.strip().splitlines() or ["no output"])[-1])
             if rc == 0 and n == 0:

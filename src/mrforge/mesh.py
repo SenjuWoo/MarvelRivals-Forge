@@ -143,18 +143,21 @@ def fmodel_session(groot: Path, usmap: Path, key: str, mods: list[Path] | None =
                                 [view, usmap.parent], out_root,
                                 oodle if oodle.is_file() else None)
         argv = T.argv_for("fmodel-mcp")
-        with fmcp.McpClient(argv + ["--config", str(cfg)], cwd=str(Path(argv[-1]).parent)) as c:
-            c.initialize()
-            sid = c.call("fmodel_open_game", {"options": {"directory": str(view.resolve()), "game": GAME_PROFILE,
-                                                          "mappingsPath": str(usmap), "aesKeys": {"0" * 32: key}}},
-                         timeout=600)["sessionId"]
-            try:
-                yield c, sid
-            finally:
+        try:
+            with fmcp.McpClient(argv + ["--config", str(cfg)], cwd=str(Path(argv[-1]).parent)) as c:
+                c.initialize()
+                sid = c.call("fmodel_open_game", {"options": {"directory": str(view.resolve()), "game": GAME_PROFILE,
+                                                              "mappingsPath": str(usmap), "aesKeys": {"0" * 32: key}}},
+                             timeout=600)["sessionId"]
                 try:
-                    c.call("fmodel_close_game", {"sessionId": sid}, timeout=60)
-                except ForgeError:
-                    pass
+                    yield c, sid
+                finally:
+                    try:
+                        c.call("fmodel_close_game", {"sessionId": sid}, timeout=60)
+                    except ForgeError:
+                        pass
+        finally:
+            cfg.unlink(missing_ok=True)  # per-process config: nothing else reads it once the server is gone
 
 
 def archives_of(c, sid: str, pkg: str) -> list[str]:
@@ -339,32 +342,22 @@ def vanilla_seams(root: Path, um: Path) -> dict:
     return data
 
 
-# Soft-tissue bones the physics region table does not know yet, per region; used only when the table resolves
-# nothing for that region on the rig. Breast-joint rig (1032304): butt jiggle rides L/R_Leg_Fix_05_Jnt (field mod
-# 2026-12-04, knowledge quality rule 7).
-SOFT_FALLBACK: dict[str, list[str]] = {}  # empty: field findings now live in phys.REGION_RIGS
-
-
 def rig_of(van: dict) -> dict[str, str | None]:
     """bone -> parent, from a mesh blend record (<mesh>.vanilla.json)."""
     return {b["name"]: b["parent"] for a in van.get("armatures", []) for b in a.get("bones", [])}
 
 
-def soft_roots(root: Path, rig: dict) -> tuple[dict[str, list[str]], list[str]]:
-    """region -> top soft-tissue/jiggle bones on this rig: the physics region table (chain roots), the fallback above,
-    and every bone the project's physics ops drive (add-chain roots, springs). Second value: notes on fallbacks."""
+def soft_roots(root: Path, rig: dict) -> dict[str, list[str]]:
+    """region -> top soft-tissue/jiggle bones on this rig: the physics region table (chain roots, field rig families
+    included: phys.REGION_RIGS) and every bone the project's physics ops drive (add-chain roots, springs)."""
     from . import phys as PH
     names = set(rig)
     out: dict[str, list[str]] = {}
-    notes = []
     for region in PH.REGION_RIGS:
         try:
             got = PH.region_bones([region], None, PH.CHAIN_REGIONS, names) if names else []
         except (ForgeError, UsageError):
-            got = [b for b in SOFT_FALLBACK.get(region, []) if b in names]
-            if got:
-                notes.append(f"{region}: {', '.join(got)} from the field fallback (the physics region table has no "
-                             f"{region} bones for this rig)")
+            got = []  # this rig has no bones for the region
         if got:
             out[region] = got
     for ops in PH.load_ops(root)["assets"].values():
@@ -373,7 +366,7 @@ def soft_roots(root: Path, rig: dict) -> tuple[dict[str, list[str]], list[str]]:
             for b in bs:
                 if b in names and not any(b in v for v in out.values()):
                     out.setdefault("physics", []).append(b)
-    return out, notes
+    return out
 
 
 def soft_bones(roots: dict[str, list[str]], rig: dict) -> dict[str, str]:
@@ -649,7 +642,7 @@ def preview(root: Path, focus: str | None = None, center=None, size=None, pose: 
             raise ForgeError("NO_BLEND", f"{b.name} or its vanilla summary missing", "mrforge mesh blend")
         rig = rig_of(van)
         slots = [sl for mm in van.get("meshes", []) for sl in mm.get("material_slots", [])]
-        roots, _ = soft_roots(root, rig)
+        roots = soft_roots(root, rig)
         st = preview_settings(rig, slots, roots, focus, center, size, pose, jiggle, only, hide, views, res, tex, root)
         label = "_".join(x for x in (preview_label(st), "" if textured else "flat") if x)
         name = um.stem + (f".{label}" if label else "")
@@ -1049,9 +1042,9 @@ def check(root: Path) -> tuple[dict, bool]:
                  "vanilla_triangles": sum(x["triangles"] for x in van["meshes"])}
         if edited:
             rig = rig_of(van)
-            roots, notes = soft_roots(root, rig)
+            roots = soft_roots(root, rig)
             ev = SEAM.evaluate(cur["seams"], vanilla_seams(root, um), soft_bones(roots, rig))
-            entry["seams"] = {**ev["report"], "soft_bones": roots, "notes": notes, "fix": SEAM_FIX}
+            entry["seams"] = {**ev["report"], "soft_bones": roots, "fix": SEAM_FIX}
             entry["seam_problems"], entry["seam_warnings"] = ev["problems"], ev["warnings"] + cwarns
         else:
             entry["seams"] = "not tested: the .blend is the unedited import"
