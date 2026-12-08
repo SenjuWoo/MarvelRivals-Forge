@@ -7,7 +7,7 @@ every release or any change that touches what is scored here.
 Version: 1.8.0
 Commit: 95af8a2
 Date: 2026-12-08
-Assessor: claude-opus-5-5, from runs in this session (full gate, live gate, four live selftests, timing script, live clean report) plus an independent Sonnet verifier pass; not from memory of building it
+Assessor: maintainer agent session, from runs in this session (full gate, live gate, four live selftests, timing script, live clean report) plus an independent Sonnet verifier pass; not from memory of building it
 Verdict: usable-with-gaps
 Bar: the community Marvel Rivals modding toolchain it wraps and competes with as a workflow: repak-rivals/retoc (packing), UAssetGUI/UAssetToolRivals (asset edits), FModel (export), the Project Galacta companion app, and hand-run Unreal 5.3 cooking - none of which offers a scripted extract -> edit -> build -> validate -> package loop with evidence tiers
 
