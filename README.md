@@ -48,7 +48,7 @@ mrforge doctor
 mrforge setup            # pinned tools into .mrforge\tools (add --from <folder> to adopt existing copies)
 mrforge sync             # mapping (.usmap) for the installed build + AES key
 mrforge index            # vanilla package index for this build (about 5 s)
-mrforge selftest texture # end-to-end smoke run, never deploys
+mrforge selftest texture # end-to-end smoke run, never deploys (also physics, sound, mesh)
 ```
 
 `Install.ps1 -Skills` also copies the agent skill into the AI tools it finds, `-DryRun` shows what it would do,
@@ -127,13 +127,14 @@ skeleton, and `--new-lobby` builds the lobby blueprint for skins that have none.
 | Knowledge docs and verified facts | `mrforge knowledge [topic]` · `mrforge facts [--grep x]` |
 | Tools, mapping, index | `mrforge setup` · `mrforge sync` · `mrforge index` |
 | Heroes, skins, what a skin contains | `mrforge hero list` · `mrforge skin find\|list\|inspect` · `mrforge catalog sync` |
-| Installed mods and overlaps (read-only) | `mrforge mods` · `mrforge conflicts` |
+| Installed mods and overlaps (read-only) | `mrforge mods` · `mrforge conflicts [--mine]` |
 | New project, version bump | `mrforge new <name> --skin <id> --kind texture,material,mesh,physics,sound` · `mrforge bump` |
 | Vanilla assets of the skin | `mrforge extract --textures <glob> \| --materials \| --physics \| --sounds \| --all` |
 | Edits | `mrforge tex ...` · `mrforge mat ...` · `mrforge phys ...` · `mrforge mesh ...` · `mrforge sound ...` |
 | Release loop | `mrforge build` · `validate` · `package` · `variant` · `deploy` · `undeploy` |
 | After a game patch (per project) | `mrforge rebase` |
-| Smoke runs on the real toolchain | `mrforge selftest texture\|physics\|mesh [--lobby]` |
+| Smoke runs on the real toolchain | `mrforge selftest texture\|physics\|sound\|mesh [--lobby]` |
+| Old caches and leftovers | `mrforge clean` (report) · `mrforge clean --apply` |
 | After an in-game look | `mrforge check-load [--confirm "<what you saw>"]` |
 
 Global options anywhere on the line: `--game <folder>`, `--project <folder>`, `--pretty`.

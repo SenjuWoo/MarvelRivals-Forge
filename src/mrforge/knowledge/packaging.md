@@ -30,7 +30,10 @@
   receipt in `.mrforge/receipts/`. `mrforge undeploy` removes only receipt-listed files whose hash still matches.
   Both refuse while the game runs. No other folder in `~mods` is touched.
 - Run `mrforge conflicts` before packaging and again at done: it scans the whole installed set for packages
-  provided by more than one mod (with a project it also pits the project against the installed mods). Without it,
+  provided by more than one mod (`--mine` pits the project against the installed mods: every package its last build
+staged plus what its lock and mesh export name now). Another forge project's deploy folder counts like any mod;
+only the project's own `*-mrforge-<id>` folder is skipped. Legacy `.pak` mods list no packages and are named in a
+warning (their sound-bank overlaps are in `validate`). Without it,
   duplicates accumulate unnoticed -- the same mod installed twice under different folders (a mod-manager copy plus
   ZZZ-mrforge-*), or a leftover test deploy colliding with a real mod. `validate`'s V-CONFLICT covers only the
   mod being built.

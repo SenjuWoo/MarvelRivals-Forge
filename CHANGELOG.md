@@ -1,5 +1,38 @@
 # Changelog
 
+## 1.8.0 - 2026-12-08
+
+Audit release (every change has a regression test or a live run; findings with file:line in PLAN.md).
+
+- Fixed: `mrforge conflicts --mine` read only the lock's texture/material/physics packages, so mesh and lobby
+  packages were never compared, and it (plus `validate` V-CONFLICT and the sound-bank scan) skipped every
+  `*-mrforge-*` folder, hiding another forge project's deployed mod that overrides the same packages. Now the
+  project's packages are its last build's staged list plus what its lock and mesh export name, and only the
+  project's own deploy folder is skipped. Legacy `.pak` mods (no package list) are named in a warning.
+- Fixed: one unreadable `.pak` in `~mods` turned the whole sound-bank conflict check into `skip`; it is now named
+  as not checked and every other pak is still compared. Bank listings are cached per pak (size + mtime).
+- Fixed: `selftest texture` ignored `--game` at its build step.
+- Fixed: `MRFORGE_BLENDER` now wins over `blender` on PATH, and `doctor` honours it (it looked at PATH only).
+- Fixed: `mrforge plan` reported the texture/material routes available even without a mapping for the installed
+  build; it now reads the real mapping state.
+- Fixed: errors without a `fix` (build/mesh V-MESH, selftest steps, MCP_TIMEOUT); Ctrl+C now reports an
+  `INTERRUPTED` error instead of an empty `errors[]` (exit 130).
+- Faster: tool version probes and the Blender version are cached per executable (path + size + mtime; failures are
+  not cached), pin hashes are remembered per process, and `urllib` is imported only to download. Median of 9 runs:
+  `plan` 644 -> 367 ms, `capabilities` 685 -> 346 ms, `doctor` 1533 -> 588 ms.
+- Sturdier: `save_json` writes through a unique temp file (two processes saving one cache collided on `<name>.tmp`);
+  tool downloads go to `<asset>.part` and are renamed when complete; fmodel-mcp per-process config files are
+  removed when the session ends.
+- New: `mrforge clean` reports caches of superseded game builds (the installed build and the newest two stay),
+  files and hardlink views of exited processes, and tool folders/downloads the lock no longer pins; `--apply`
+  removes them. Never touches projects, receipts, logs, keys or config.
+- New: `mrforge selftest sound` (extract the skin's banks, replace one event with a generated tone, build,
+  validate, package; never deploys), part of `python tools/verify.py --live`.
+- Gate: a failing test's exception line is now in `failures[].cause`.
+- Python 3.11+ (3.10 reached end of life); CI runs 3.11 and 3.15.
+- Tidy: one deterministic zip writer for `package` and `variant`; dead soft-bone fallback removed (`mesh check`
+  seam output loses its always-empty `notes`); preview sheet closes its images.
+
 ## 1.7.4 - 2026-12-06
 
 - Knowledge: Project Galacta (NexusMods 12806 - runtime mod loader, in-game Skin Swapper and Skin VFX) is now

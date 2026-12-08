@@ -12,6 +12,7 @@ mrforge setup                  # pinned tools into .mrforge/tools (add --from <f
 mrforge sync                   # mapping (.usmap) for the installed build + AES key
 mrforge index                  # vanilla package index for this build (~5 s)
 mrforge rebase                 # in each existing project: vanilla for the new build, edits kept
+mrforge clean                  # report caches of old builds and leftovers; --apply removes them (keeps the newest 2)
 ```
 
 Not installed? `mrforge.cmd <command>` runs from the checkout, or run `Install.ps1` once for a PATH launcher. A plain
@@ -38,7 +39,7 @@ mrforge mesh preview --pose 35 --jiggle 15 --focus chest --res 800   # body/outf
 mrforge mesh check                         # mesh kind
 mrforge build                              # one container for every edit
 mrforge validate             # static/build/package tiers; fix every fail
-mrforge conflicts            # installed-set package overlaps (incl. this project with --project); resolve duplicates before packaging
+mrforge conflicts [--mine]   # installed-set package overlaps (--mine: this project against them); resolve before packaging
 mrforge package              # zip for a mod manager
 mrforge deploy               # only when the user wants it in game
 mrforge check-load           # after the user looked in game; --confirm "<what they saw>"
@@ -72,13 +73,15 @@ cli (parser, JSON contract) - home (forge home, config, log) - game (Steam disco
 (lock, setup, run) - sync (usmap, key) - index (vanilla listing) - catalog (names) - skin (inspect) - mods
 (installed mods, conflicts) - project (new, bump) - extract - tex (Pillow ops) - mat (material JSON) - phys (KawaiiPhysics chains in Post_*_Physics JSON) - snd (Wwise banks: events, in-place PCM media) - rebase (move a project to a new game build) - build (every route,
 one container) -
-validate - package - deploy - checkload - selftest - doctor - knowledge (facts, routes, plan) - ue (UE 5.3.2
+validate - package - deploy - checkload - selftest (texture, physics, sound, mesh) - doctor - clean (old caches,
+leftovers) - knowledge (facts, routes, plan) - ue (UE 5.3.2
 detection) - uat (UAssetTool output parsers) - mesh (export, Blender, inflate, preview, check) - uebuild (UE import +
 cook) - fmcp (fmodel-mcp client) - blender/mesh_tool.py, unreal/import_mesh.py (headless scripts).
 
 ## Boundaries
 
-- Read-only: the game folder, everything in `~mods` except `*-mrforge-*` folders, mod-manager staging, tool copies
+- Read-only: the game folder, everything in `~mods` except `*-mrforge-*` folders (another project's deploy folder is a
+  real mod in every conflict scan; only the project's own folder is skipped), mod-manager staging, tool copies
   adopted with `--from`. The only game write is `mrforge deploy` into its own folder, with a receipt.
 - Vanilla always comes from the game containers (never from installed mods).
 - Never obfuscate, strip or encrypt a mod (the game reports those since Season 11).
@@ -89,8 +92,8 @@ cook) - fmcp (fmodel-mcp client) - blender/mesh_tool.py, unreal/import_mesh.py (
 
 - Gate: `python tools/verify.py --quick` while iterating (tests in parallel + CLI contract, ~15 s); `python
   tools/verify.py` before a release (adds wheel contents and the reproducible release archive); `--live` adds
-  doctor and the selftests against the installed game. It prints one JSON report ending in `failures[]`
-  (check, file, cause). `python tests/run_tests.py` runs the suite alone. A bug fix starts with a failing test.
+  doctor and the texture/physics/sound selftests against the installed game. It prints one JSON report ending in
+  `failures[]` (check, file, cause: a failing test names its exception line). `python tests/run_tests.py` runs the suite alone. A bug fix starts with a failing test.
 - Read real tool output before coding against it; record what you verified in `knowledge/facts.json` with a tier.
 - Version lives in `src/mrforge/__init__.py`; mirrors: `CHANGELOG.md` top entry, `STATE.md`, the skill file.
 - Releases: `python tools/verify.py`, push, CI green on the exact SHA, tag, `python tools/build_release.py`, release
