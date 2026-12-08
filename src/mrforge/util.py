@@ -8,6 +8,7 @@ import re
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -59,11 +60,36 @@ def save_json(path: Path, value) -> None:
     """Atomic write: a crash never leaves a half-written JSON file behind."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    with open(tmp, "w", encoding="utf-8", newline="\n") as f:
-        json.dump(value, f, indent=2, ensure_ascii=False)
-        f.write("\n")
-    os.replace(tmp, path)
+    # A unique temp name per writer: two processes saving the same cache must not write into one .tmp file.
+    fd, tmp = tempfile.mkstemp(prefix=path.name + ".", suffix=".tmp", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
+            json.dump(value, f, indent=2, ensure_ascii=False)
+            f.write("\n")
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+
+
+ZIP_TIME = (1980, 1, 1, 0, 0, 0)
+
+
+def write_zip(out: Path, entries: list[tuple[str, bytes]]) -> None:
+    """Deterministic zip: entries in the given order, fixed timestamps and attributes, stored (identical bytes on every
+    OS and zlib build; game containers are already Oodle-compressed). Written to a temp name, then renamed."""
+    import zipfile
+    out = Path(out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tmp = out.with_name(out.name + ".tmp")
+    with zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_STORED) as zf:
+        for name, data in entries:
+            zi = zipfile.ZipInfo(name, date_time=ZIP_TIME)
+            zi.compress_type = zipfile.ZIP_STORED
+            zi.external_attr = 0o644 << 16
+            zi.create_system = 0
+            zf.writestr(zi, data)
+    tmp.replace(out)
 
 
 def sha256_file(path: Path) -> str:

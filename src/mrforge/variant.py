@@ -9,14 +9,11 @@ hash for comparison against the folders that fed it.
 """
 from __future__ import annotations
 
-import zipfile
 from pathlib import Path
 
 from . import project as P
 from .build import built_files
-from .util import ForgeError, sha256_bytes, sha256_file
-
-FIXED_TIME = (1980, 1, 1, 0, 0, 0)
+from .util import ForgeError, sha256_bytes, sha256_file, write_zip
 TRIPLE_EXT = (".pak", ".utoc", ".ucas")
 
 
@@ -109,16 +106,7 @@ def run(root: Path, default: str | None, options: list[str], description: str | 
     entries.sort(key=lambda e: e[0])
 
     out = root / "dist" / f"{m['pak_name']}-{m['version']}-variant.zip"
-    out.parent.mkdir(parents=True, exist_ok=True)
-    tmp = out.with_name(out.name + ".tmp")
-    with zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_STORED) as zf:
-        for name, data in entries:
-            zi = zipfile.ZipInfo(name, date_time=FIXED_TIME)
-            zi.compress_type = zipfile.ZIP_STORED  # identical bytes on every OS; the containers are already compressed
-            zi.external_attr = 0o644 << 16
-            zi.create_system = 0
-            zf.writestr(zi, data)
-    tmp.replace(out)
+    write_zip(out, entries)
     by_name = dict(entries)
     return {"zip": str(out), "sha256": sha256_file(out), "entries": [e[0] for e in entries],
             "files": {name: sha256_bytes(by_name[name]) for name in triple_entries},

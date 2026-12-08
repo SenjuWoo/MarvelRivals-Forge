@@ -396,7 +396,8 @@ def sheet(root: Path, lock: dict, names: list[str] | None = None, thumb: int = 5
     for n in names:
         t = lock["textures"][n]
         for col, rel_ in enumerate((t["vanilla_png"], t["work_png"])):
-            im = Image.open(Path(root) / rel_).convert("RGBA")
+            with Image.open(Path(root) / rel_) as src:
+                im = src.convert("RGBA")
             im.thumbnail((thumb, thumb))
             bg = Image.new("RGBA", im.size, (128, 128, 128, 255))
             bg.alpha_composite(im)

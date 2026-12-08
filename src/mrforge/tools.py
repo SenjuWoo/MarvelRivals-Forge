@@ -9,12 +9,11 @@ import os
 import shutil
 import sys
 import tempfile
-import urllib.request
 import zipfile
 from pathlib import Path
 
 from .home import home
-from .util import PKG_DIR, EnvError, ForgeError, load_json, run, sha256_file
+from .util import PKG_DIR, EnvError, ForgeError, load_json, run, save_json, sha256_file
 
 USER_AGENT = "mrforge"
 
@@ -57,8 +56,43 @@ def status(t: dict) -> dict:
     p = exe_path(t)
     if not p.is_file():
         return {"name": t["name"], "tag": t["tag"], "installed": False, "hash_ok": False, "path": str(p)}
-    ok = sha256_file(p) == t["exe_sha256"]
+    ok = _exe_hash(p) == t["exe_sha256"]
     return {"name": t["name"], "tag": t["tag"], "installed": True, "hash_ok": ok, "path": str(p)}
+
+
+_HASHES: dict[tuple, str] = {}
+
+
+def _exe_hash(p: Path) -> str:
+    """sha256 of a tool executable, remembered per process by path + size + mtime: a mods scan runs one tool process
+    per container and each run_tool checks the pin, so the same file was hashed hundreds of times per command."""
+    st = p.stat()
+    k = (str(p), st.st_size, st.st_mtime_ns)
+    if k not in _HASHES:
+        _HASHES[k] = sha256_file(p)
+    return _HASHES[k]
+
+
+def _probe_cache() -> Path:
+    return home() / "cache" / "probes.json"
+
+
+def remembered(exe: Path, label: str, compute) -> dict:
+    """compute() for one executable, stored in cache/probes.json under its path + size + mtime + label. A version
+    probe answers the same for the same file, so plan/capabilities/doctor stop spawning every tool on every call.
+    Only results with ok=True are stored: a failing probe runs again next time."""
+    st = Path(exe).stat()
+    key = f"{label}|{exe}|{st.st_size}|{st.st_mtime_ns}"
+    hit = load_json(_probe_cache(), {}).get(key)
+    if hit:
+        return hit
+    res = compute()
+    if res.get("ok"):
+        cache = load_json(_probe_cache(), {})
+        cache = {k: v for k, v in cache.items() if Path(k.split("|")[1]).is_file()}  # drop removed tools
+        cache[key] = res
+        save_json(_probe_cache(), cache)
+    return res
 
 
 def require(name: str) -> dict:
@@ -93,6 +127,12 @@ def probe(t: dict) -> dict:
     if not t.get("probe"):
         st = status(t)
         return {"ok": st["installed"] and st["hash_ok"], "output": "file check only"}
+    if not _shim(t["name"]) and exe_path(t).is_file():
+        return remembered(exe_path(t), f"{t['name']}:{t['tag']}:{t['exe_sha256']}", lambda: _probe(t))
+    return _probe(t)
+
+
+def _probe(t: dict) -> dict:
     try:
         res = run_tool(t["name"], t["probe"], timeout=60)
     except ForgeError as e:
@@ -133,12 +173,19 @@ def _find_in(dirs: list[Path], t: dict, depth: int = 4) -> Path | None:
 
 
 def _download(url: str, dest: Path, fetch=None) -> None:
-    if fetch:
-        dest.write_bytes(fetch(url))
-        return
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(req, timeout=300) as r, open(dest, "wb") as f:
-        shutil.copyfileobj(r, f)
+    """Written to <dest>.part and renamed, so an interrupted download never sits at the final name."""
+    part = dest.with_name(dest.name + ".part")
+    try:
+        if fetch:
+            part.write_bytes(fetch(url))
+        else:
+            import urllib.request  # lazy: ~80 ms of imports most commands never use
+            req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+            with urllib.request.urlopen(req, timeout=300) as r, open(part, "wb") as f:
+                shutil.copyfileobj(r, f)
+        os.replace(part, dest)
+    finally:
+        part.unlink(missing_ok=True)
 
 
 def _safe_extract(zf: zipfile.ZipFile, dest: Path) -> None:

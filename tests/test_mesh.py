@@ -188,10 +188,9 @@ class Seams(ForgeCase):
                "L_Leg_Fix_05_Jnt": "pelvis", "Tail_01": "pelvis", "Tail_02": "Tail_01"}
         save_json(self.tmp / "work" / "phys_ops.json", {"assets": {"Post_X_Physics": [
             {"op": "add_chain", "root": "Tail_01"}, {"op": "limits", "bone": "pelvis", "scale": 1.2}]}})
-        roots, notes = soft_roots(self.tmp, rig)
+        roots = soft_roots(self.tmp, rig)
         self.assertEqual(roots["chest"], ["L_Breast_01_Jnt"])
         self.assertEqual(roots["butt"], ["L_Leg_Fix_05_Jnt"])  # rig without ButtScale: the region table's second family
-        self.assertEqual(notes, [])
         self.assertEqual(roots["physics"], ["Tail_01"])  # a chain the project adds; collider limits are not soft
         soft = soft_bones(roots, rig)
         self.assertEqual(soft["L_Breast_02_Jnt"], "chest")

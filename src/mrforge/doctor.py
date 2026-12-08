@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import shutil
 import sys
+from pathlib import Path
 
 from . import tools as T
 from .util import ForgeError, KNOWLEDGE_DIR, run
@@ -147,12 +148,14 @@ def route_checks(tool_state: dict, data_state: dict) -> list[dict]:
     blender = find_blender()
     bver = None
     if blender:
-        try:
-            r = run([blender, "--version"], timeout=60)
+        def _bv() -> dict:
+            try:
+                r = run([blender, "--version"], timeout=60)
+            except ForgeError:
+                return {"ok": False}
             first = (r["stdout"].splitlines() or [""])[0]
-            bver = first.replace("Blender", "").strip()
-        except ForgeError:
-            pass
+            return {"ok": r["rc"] == 0 and first.startswith("Blender"), "version": first.replace("Blender", "").strip()}
+        bver = T.remembered(Path(blender), "blender-version", _bv).get("version")
     bok = False
     if bver:
         try:
