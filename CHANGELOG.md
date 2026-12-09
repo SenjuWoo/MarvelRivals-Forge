@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.8.1 - 2026-12-09
+
+- Tidy: the two `--refresh` help texts (`skin inspect`, `mods list`) now say what happens instead of naming
+  the cache to skip. No behaviour change.
+
 ## 1.8.0 - 2026-12-08
 
 Audit release (findings with file:line in PLAN.md; each change is covered by a test, a live run or both).

@@ -1,10 +1,10 @@
 # STATE
 
-Version: 1.8.0 (audit release: conflict scans see mesh packages and other forge projects, `mrforge clean`,
-`mrforge selftest sound`, cached tool probes, Python 3.11+). History: CHANGELOG.md and git tags.
-Updated: 2026-12-08
-Last known-good release: v1.7.4 (tag on f620f05; CI + CodeQL green on the tagged commit; asset sha256 d9339405
-verified); previous v1.7.3. v1.8.0 is in release (PLAN.md V13).
+Version: 1.8.1 (wording tidy in the two `--refresh` help texts; no behaviour change). History: CHANGELOG.md
+and git tags.
+Updated: 2026-12-09
+Last known-good release: v1.8.0 (tag on a4be47a; CI + CodeQL green on the tagged commit; asset sha256
+8c01fb58 verified); previous v1.7.4. v1.8.1 is in release.
 Game build verified: 1.1.4159728 (mapping + index synced 2026-12-03)
 
 ## Goal
@@ -43,7 +43,7 @@ pinned tools, facts from the installed game, build -> validate -> package -> dep
 
 ## NEXT ACTION
 
-v1.8.0 release (PLAN.md V12-V13): full gate, push, CI green on the exact commit, tag, release assets verified,
+v1.8.1 release: full gate, push, CI green on the exact commit, tag, release assets verified,
 alerts, Install.ps1, doctor. After the next game patch: `mrforge doctor` (DOCTOR_USMAP), `mrforge sync`,
 `mrforge index`, `mrforge rebase` in each project, `python tools/verify.py --live`.
 
