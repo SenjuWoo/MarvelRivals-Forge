@@ -44,7 +44,7 @@ command output: "Audit findings 2026-12-03" under Decisions.
 | U11 | Dead code: `mods.scan(exclude_prefix)`, `project.env_project` | complete | - | cmd:python tools/verify.py --quick | cmd:python tools/verify.py @ 9fd7c93 exit=0 (121 tests, cli-contract, wheel 64 files, release reproducible) |
 | U12 | pyproject: deprecated license table, unused `wheel` requirement; CI on Python 3.10 + 3.14 (3.13 was the newest tested, the machine runs 3.14) | complete | U03 | cmd:python tools/verify.py | cmd:python tools/verify.py @ 9fd7c93 exit=0 (121 tests, cli-contract, wheel 64 files, release reproducible) |
 | U13 | `uabs-companion.json` (bundle registration, forge standard) | complete | - | file:uabs-companion.json | file:uabs-companion.json @ 9fd7c93; accepted by the bundle companion_registry --verify (verifier) |
-| U14 | Lessons inbox (2 files): radial warp already in knowledge; inflate failure report | complete | U04 | file:lessons/ | file:lessons/ holds README.md only; both closed with lesson.py done |
+| U14 | Lessons inbox (2 files): radial warp already in knowledge; inflate failure report | complete | U04 | file:lesson-inbox/ | inbox (then named lessons/) held README.md only; both closed with lesson.py done |
 | U15 | Docs in step: AGENTS, README, SKILL, STATE, VALIDATION, CHANGELOG 1.5.0; PLAN history moved to `docs/PLAN-HISTORY.md` (PLAN.md was 48 KB) | complete | U01-U14 | cmd:python tools/verify.py | cmd:python tools/verify.py @ 9fd7c93 exit=0 (121 tests, cli-contract, wheel 64 files, release reproducible) |
 | U16 | Workspace: 10 `artifacts/v*.snapshot.zip` + 2 version folders (prune report, apply after the owner agrees) | complete | - | file:artifacts/ | The bundle `prune_backups.py` report lists 0 items here (it does not match `v*.snapshot.zip`; lesson filed with the bundle). By hand: keep `MarvelRivals-Forge-1.5.1.zip` + `MarvelRivals-Forge-1.5.0.zip` (rollback) and the three receipt files; delete `MarvelRivals-Forge-1.4.0.zip`, the `v0.1.0`..`v1.3.1` snapshot zips and the `v1.3.2`, `v1.4.0` folders (about 9 MB). Done 2026-12-03 with the owner's yes: `artifacts/` holds the 1.5.1 and 1.5.0 zips and the three receipt files (file:artifacts/ @ a09f600) |
 | U17 | Release v1.5.0: gate, push, CI green on the exact commit, tag, release assets, hashes verified, skill copies updated, doctor | complete | U01-U15 | cmd:gh release view v1.5.0 | cmd:gh release view v1.5.0 @ ca2e693 exit=0 (tag v1.5.0 = ca2e693; CI run 47230436283 and CodeQL green on that commit; 0 open Dependabot/code-scanning/secret-scanning alerts; downloaded zip sha256 deb60e53...42d47b4f = SHA256SUMS = local build; skill copies replaced; `mrforge doctor` exit 0 on build 4159728) |
@@ -293,7 +293,7 @@ Blender/Unreal scripts; "reproduced" = the failing input was run):
    MESH_REFS_UNRESOLVED "report this mesh".
 7. `uebuild.py:207-221` `verify_against_vanilla` can pass when the tool crashes on both meshes (plausible).
 8. `mesh.py:189-196` BLENDER_FAILED has no rc/command and a useless fix; `util.py:142-144` drops the output of a
-   timed-out tool (the likely shape of the lessons/ inflate report; an unknown bone does reach the message).
+   timed-out tool (the likely shape of the inbox's inflate report; an unknown bone does reach the message).
 9. `mesh.py:259-265` `inflate` reports success and logs the edit when no vertex moved.
 10. `import_mesh.py:66-76` a failed skeleton rename is only a warning (fatal in `build_postprocess.py:61-63`).
 11. `mesh_tool.py:216-218` the UEFormat import result is not checked: an empty import saves an empty .blend.
