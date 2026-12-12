@@ -1,8 +1,8 @@
 # STATE
 
-Version: 1.8.1 (wording tidy in the two `--refresh` help texts; no behaviour change). History: CHANGELOG.md
+Version: 1.8.2 (wording tidy in the two `--refresh` help texts; no behaviour change). History: CHANGELOG.md
 and git tags.
-Updated: 2026-12-09
+Updated: 2026-12-11
 Last known-good release: v1.8.0 (tag on a4be47a; CI + CodeQL green on the tagged commit; asset sha256
 8c01fb58 verified); previous v1.7.4. v1.8.1 is in release.
 Game build verified: 1.1.4159728 (mapping + index synced 2026-12-03)
