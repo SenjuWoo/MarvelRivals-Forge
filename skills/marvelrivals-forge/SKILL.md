@@ -114,3 +114,10 @@ Skin Swapper/Skin VFX framework other mods plug into - not a skin, and not shipp
 - use obfuscate/strip/encrypt options; report load/gameplay as passed without the user's confirmation.
 - rename bones or material slots in Blender; skip `mrforge mesh check` before building meshes.
 - assume your mod wins over an installed mod for the same skin: V-CONFLICT names them; disable them to test.
+
+## Agent contract (all forges)
+
+- Every command accepts `--json` (JSON on stdout; errors are one JSON envelope on stdout, stderr stays empty, exit 2 = usage). `--version` exits 0.
+- ``mrforge.cmd <cmd>`` — `capabilities` is brief by default (full dump behind its flag); `doctor` and `plan "<task>"` exist on every forge.
+- MCP: opt-in MCP bridge `forge_mcp.py`: tools `plan` / `capabilities` / `doctor` / `run`, stdio, never auto-started.
+- Conformance: this repo's `test_agent_contract.py` runs in its suite/CI.
