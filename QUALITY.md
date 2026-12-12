@@ -4,8 +4,8 @@ How good the current version really is, scored from evidence. "Done" means the
 tasks are finished; this file says whether the result is good. Re-assess after
 every release or any change that touches what is scored here.
 
-Version: 1.8.0
-Commit: 95af8a2
+Version: 1.8.2
+Commit: e1dbe51
 Date: 2026-12-08
 Assessor: maintainer agent session, from runs in this session (full gate, live gate, four live selftests, timing script, live clean report) plus an independent Sonnet verifier pass; not from memory of building it
 Verdict: usable-with-gaps
