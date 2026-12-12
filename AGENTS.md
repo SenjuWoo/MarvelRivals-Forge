@@ -100,3 +100,10 @@ cook) - fmcp (fmodel-mcp client) - blender/mesh_tool.py, unreal/import_mesh.py (
   with `artifacts/` (zip, SHA256SUMS, manifest.json, build-receipt.json), verify the published asset hashes.
 - Log: `.mrforge/logs/mrforge.log`, one JSON line per CLI call (with its error codes and messages) and per tool run
   (a failed run keeps the tool's last output).
+
+## Agent contract (all forges)
+
+- Every command accepts `--json` (JSON on stdout; errors are one JSON envelope on stdout, stderr stays empty, exit 2 = usage). `--version` exits 0.
+- ``mrforge.cmd <cmd>`` — `capabilities` is brief by default (full dump behind its flag); `doctor` and `plan "<task>"` exist on every forge.
+- MCP: opt-in MCP bridge `forge_mcp.py`: tools `plan` / `capabilities` / `doctor` / `run`, stdio, never auto-started.
+- Conformance: this repo's `test_agent_contract.py` runs in its suite/CI.
