@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.8.2 - 2026-12-11
+
+AI-first contract: --json accepted on every command, capabilities and plan on every forge, an opt-in stdio MCP bridge (python forge_mcp.py: plan, capabilities, doctor, run), and an agent-contract test in the suite. `--version` now exits 0 like every other forge.
+
 ## 1.8.1 - 2026-12-09
 
 - Tidy: the two `--refresh` help texts (`skin inspect`, `mods list`) now say what happens instead of naming

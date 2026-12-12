@@ -1174,7 +1174,9 @@ def _log(argv, code, secs, errors=()):
 
 
 def main(argv: list[str] | None = None) -> int:
-    argv = sys.argv[1:] if argv is None else argv
+    argv = [x for x in (sys.argv[1:] if argv is None else argv) if x != "--json"]  # output is always JSON: accept the --json agents pass to every forge
+    if argv[:1] in (["--version"], ["-V"]):  # the flag every CLI answers; same document as `mrforge version`
+        argv = ["version", *argv[1:]]
     try:
         sys.stdout.reconfigure(encoding="utf-8")
     except (AttributeError, ValueError):
