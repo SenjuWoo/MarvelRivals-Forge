@@ -1,9 +1,10 @@
 # STATE
 
-Version: 1.9.0 (source; not released yet). Last release: v1.8.2. History: CHANGELOG.md and git tags.
+Version: 1.9.0. Last release: v1.9.0 (f468bfc). History: CHANGELOG.md and git tags.
 Updated: 2026-12-15
-Last known good: v1.8.2 (e4b7bd7) live gate on game build 1.1.4190311, 2026-12-15: doctor exit 0, selftest
-texture, physics and sound pass; `selftest mesh --lobby` last passed on 1.8.0 (01768c3, build 4159728).
+Last known good: v1.9.0 (f468bfc) on game build 1.1.4190311, 2026-12-15: full gate and live gate (doctor,
+selftest texture, physics, sound) pass, CI + CodeQL green, installed with skills, doctor exit 0;
+`selftest mesh --lobby` last passed on 1.8.0 (01768c3, build 4159728).
 Game build verified: 1.1.4190311 (mapping + index synced).
 
 ## Goal
@@ -20,8 +21,9 @@ pinned tools, facts from the installed game, build -> validate -> package -> dep
 - Agent surface: AGENTS.md is the contract; listings brief under 8 KB with `--full`; usage errors carry `next`;
   doctor reports installed-skill drift by content hash.
 - Seen in game by the owner: texture + mesh (v1.0.1), lobby chest springs (v1.1.0), sound beep (v1.2.0).
-- Gate: `python tools/verify.py` (counts: see its output). CI: Windows + Ubuntu x Python 3.11 + 3.15, toolchain
-  probes, Install/Uninstall, release archive; CodeQL default setup; Dependabot (actions + pip).
+- Gate: `python tools/verify.py` (counts: see its output). CI: Windows + Ubuntu x Python 3.11 + 3.14 + 3.15,
+  toolchain probes, Install (first run under Windows PowerShell 5.1)/Uninstall, release archive; CodeQL default
+  setup; Dependabot (actions + pip).
 
 ## Not done / open limits
 
@@ -32,12 +34,11 @@ pinned tools, facts from the installed game, build -> validate -> package -> dep
   failure paths only success-tested (PLAN ideas F1-F5).
 - `Install.ps1` refuses shells started by a packaged desktop app (decision D33).
 - Python 3.11 and 3.15 are covered by CI only (this PC runs 3.14).
-- Installed skill copies are 1.8.1 until the 1.9.0 release runs `Install.ps1 -Skills` (doctor `skill_copies` warns).
 
 ## NEXT ACTION
 
-The first PLAN.md row whose Status is `pending` (R5: release v1.9.0 by the documented path in AGENTS.md). After
-the next game patch: `mrforge doctor` (DOCTOR_USMAP), `mrforge sync`, `mrforge index`, `mrforge rebase` in each
+No `pending` PLAN row: the open rows need the owner (A3 isolation test, in-game look on 4190311, clean, old
+projects). Take the first `pending` row once one exists. After the next game patch: `mrforge doctor` (DOCTOR_USMAP), `mrforge sync`, `mrforge index`, `mrforge rebase` in each
 project, `python tools/verify.py --live`.
 
 ## Build / run

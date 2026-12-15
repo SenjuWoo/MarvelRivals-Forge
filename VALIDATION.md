@@ -3,7 +3,7 @@
 Evidence per tier. `static`, `build`, `package` are proven by the forge; `load` and `gameplay` only by an in-game
 look (`mrforge check-load --confirm`). "live" = run on the build machine against the installed game and tools.
 
-## v1.9.0 - 2026-12-15 (audit release; game build 1.1.4190311; not released yet)
+## v1.9.0 - 2026-12-15 (audit release; game build 1.1.4190311; released at f468bfc)
 
 | Check | Result | How |
 |---|---|---|
@@ -17,6 +17,11 @@ look (`mrforge check-load --confirm`). "live" = run on the build machine against
 | Installer | `Install.ps1 -DryRun` under Windows PowerShell 5.1 (PSModulePath cleared) exit 0; refuses a redirected LOCALAPPDATA with exit 3 | test_installers_refuse_redirected_appdata |
 | Gate | pass: tests, CLI contract (14 calls incl. `facts`, `phys presets`, a usage error with `next`), wheel 69 files, release archive reproducible | `python tools/verify.py --live` on the final source tree, exit 0 |
 | Live gate | pass: doctor build 4190311, selftest texture, physics and sound | same run (`--live`) |
+| Python 3.15 argparse | CI on a3f8bdd: `test_usage_error_envelope_names_the_next_command` failed on 3.15 (Linux + Windows): argparse now inserts ", maybe you meant 'x'?" so `mrforge doctr` lost its `next`. Fixed in f468bfc; reproduced and passing locally with `suggest_on_error` forced on | CI run 49636586977 (red), test_usage_error_reads_argparse_suggestion_wording |
+| Release gate (f468bfc) | `python tools/verify.py` exit 0 (wheel 69 files, archive reproducible); `--quick --live` exit 0: doctor build 4190311, selftest texture, physics, sound | this PC, 2026-12-15 |
+| CI + CodeQL (f468bfc) | CI 49637555962 green (Windows + Ubuntu x 3.11/3.14/3.15, toolchain, install with the first run under Windows PowerShell 5.1, release archive); tag run 49637949666 green; CodeQL 49637555488 green (python, actions, c-cpp, csharp); open Dependabot / code-scanning / secret-scanning alerts: 0 / 0 / 0 | gh run list --commit, gh api alerts |
+| Release assets | v1.9.0: `MarvelRivals-Forge-1.9.0.zip` (sha256 ddf70bc1...9c4d28), `SHA256SUMS`, `manifest.json`, `build-receipt.json` (commit f468bfc, dirty false); downloaded copies equal SHA256SUMS and the local build; zip matches manifest (113 files, none missing or extra) | gh release download + Get-FileHash |
+| Install on this PC | `Install.ps1 -Skills` under Windows PowerShell 5.1 exit 0 (186 tests); `mrforge doctor` exit 0: payload 6 ok incl. `skill_copies` (2 copies match source by content hash), toolchain 7 ok, game 5 ok + 1 warn (owner's encrypted mods), data 3 ok | this PC |
 | Not run | `selftest mesh --lobby` (UE headless cook ~6 min, GPU/editor process); load / gameplay tiers; Python 3.11 / 3.15 locally (CI only); `mrforge clean --apply` (owner decides) | owner / CI |
 
 ## Field reports
