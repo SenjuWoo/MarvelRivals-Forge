@@ -100,7 +100,11 @@ Lobby / hero select: springs (v1.1, Unreal 5.3.2 headless)
 
 Limits
 - A chain that runs after a rivet leaves rivet-driven accessories following the un-jiggled pose.
-- Installed mods that replace the same `Post_*` asset win or lose by load order; V-CONFLICT names them.
+- Installed mods that replace the same `Post_*` asset win or lose by load order; V-CONFLICT and `conflicts --mine`
+  name them with a `predicted_winner` (later-sorted `~mods` path, assumption A3, unproven in game). Run the isolation
+  test (rival folders out of `~mods`, relaunch) before tuning chain params: retuning a loser changes nothing.
+- Readback: build and V-PHYS compare each chain with the composed result of its recorded ops (an `add_chain`
+  preset value followed by a `set` on the same chain expects the `set` value).
 - Making a mod UJP-compatible (Universal Jiggle Physics or another global jiggle pack that also ships
   `Post_<skin>_Physics`): ship mesh + textures + `Post_<skin>_Lobby_Physics` only, omitting the in-match
   `Post_<skin>_Physics`, so the pack (or vanilla) drives in-match jiggle with no load-order fight; the

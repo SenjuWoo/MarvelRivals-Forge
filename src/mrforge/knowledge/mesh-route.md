@@ -81,6 +81,9 @@ Sculpting beyond `mesh inflate` (field-proven on 1020800 "Perky Mantis", 2026-12
 - Normals: keep vanilla custom normals where nothing moved; for moved/new vertices use area-weighted face normals
   within ~1.6 local edge lengths, skipping faces > 60 deg off; set with normals_split_custom_set.
 - Shape keys: give the basis and every key layer the same offset (morph deltas unchanged).
+- Weights of fitted cloth and new parts: interpolate from the closest body triangle, never copy the nearest vertex;
+  prune influences only on edited regions and leave the head's stock weights untouched (`mrforge knowledge
+  quality`, rule 4).
 - Rebuild from pristine blends by script every run (no compounding across reruns and rebases), and look at textured
   renders of close-ups and a posed test (thighs +/-30-40 deg): the A-pose `mesh preview` misses such defects.
 

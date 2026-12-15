@@ -1,13 +1,14 @@
 ---
 name: marvelrivals-forge
 description: Make, check, package and deploy Marvel Rivals skin mods (recolors, retextures, logos, skin tone, material tints and glow, body-shape and outfit mesh edits, jiggle/hair/cloth physics, custom weapon/ability/hero-select sounds) with the mrforge CLI. Use for any Marvel Rivals mod, .pak/.utoc/.ucas, ~mods, skin id, texture, material, mesh, physics or sound edit request, and for Project Galacta, the Skin Swapper, Skin VFX or a GAL_ModSkinConfig request.
-version: 1.8.2
+version: 1.9.0
 ---
 
-# MarvelRivals-Forge (mrforge 1.8.2)
+# MarvelRivals-Forge (mrforge 1.9.0)
 
 Every command prints JSON `{ok, data, errors[{code,message,fix}], warnings, gaps}`; exit 0/1/2 (usage)/3
-(environment). Follow `errors[].fix`. If `mrforge` is not on PATH, run `mrforge.cmd` from the forge folder.
+(environment). Follow `errors[].fix` (a usage error also names the `next` command). Commands: `mrforge capabilities`
+(brief; `--full` for every option). If `mrforge` is not on PATH, run `mrforge.cmd` from the forge folder.
 
 ## Cold start (and after every game patch)
 1. `mrforge doctor` - exits 1 until every `fail` is fixed; each one is in `errors[]` with its `fix` (a game patch
@@ -39,8 +40,10 @@ Every command prints JSON `{ok, data, errors[{code,message,fix}], warnings, gaps
    `mrforge build` runs it before the cook).
 7. `mrforge build` (one container for every edit; cooks only edited meshes), `mrforge validate` (all
    static/build/package rules pass: V-TEX, V-MAT, V-PHYS, V-MESH as applicable; V-CONFLICT names deployed mods,
-   including other mrforge projects, that ship the same packages or sound banks), `mrforge conflicts --mine`,
-   `mrforge package`.
+   including other mrforge projects, that ship the same packages or sound banks, and the predicted winner),
+   `mrforge conflicts --mine` (not the global `conflicts`: it lists every hero in `~mods`), `mrforge package`.
+   Before the owner tests: sha256 of the zip root vs `dist/` vs the deployed folder (settles "is the old version
+   deployed?" in seconds; V-RECEIPT covers `dist/`).
    Two looks in one mod (e.g. a default and a no-peek neckline): `mrforge variant --option <name>=<folder>` puts the
    default triple at the root and each option under `options/<name>/` (swap-in), one zip byte-identical over the
    same triples (a rebuild's cook can differ; hash-compare zip entries against `dist/`/deployed, per knowledge
@@ -66,14 +69,23 @@ Every command prints JSON `{ok, data, errors[{code,message,fix}], warnings, gaps
   `mesh export --lobby` + `mesh blend`; adds/allow are written for you).
 - No belly bone on these rigs; butt/groin jiggle on a rig without such bones needs added soft weights on a helper
   bone (`mrforge knowledge physics-route`). The build refuses spring bones the skeleton lacks or that move no skin.
+- Physics-only loop: retuning chains or springs needs only `build` + `validate` + `deploy` (no sculpt, no variant).
+  `phys add-chain`/`set` warn on values far outside every preset (`mrforge phys presets`); warn only.
+- Verify the winner before tuning the loser: when `conflicts --mine` shows rival providers of `Post_<skin>_Physics`
+  (`ours_wins: false`, or any rival at all, since the load order is an unproven assumption), have the owner move
+  those folders out of `~mods` and relaunch before any param change.
+- A rest or posed preview that passes is not the in-game shape. When the owner says nothing changed in game, stop
+  sculpting: get an in-game screenshot (side, 3/4, lobby) and isolate mesh vs physics vs conflict first.
 
 ## Quality bar for body / outfit mods (read `mrforge knowledge quality` before the first sculpt)
 A mod that passes `validate` can still be rejected in game. What the accepted ones do:
 - Anatomy (nipples, areolae, vulva, anus) is geometry, never paint: transplant a modeled body with
   `mrforge mesh export --from-mod <installed mod folder>` (-> `work/example/<container>/*.blend` + textures) and join
   its skin slot; do not sculpt skin out of cloth faces.
-- New tops and necklines are generated tubes over the body, not cut-up vanilla cloth; tight cloth copies the weights
-  of the skin under it. `mrforge mesh check` fails on coincident vertices with different jiggle-bone weights.
+- New tops and necklines are generated tubes over the body, not cut-up vanilla cloth; tight cloth takes its weights
+  interpolated from the closest body triangle (not the nearest vertex), influence pruning only on edited regions
+  (never the whole mesh: the head's stock weights must stay), checked posed in both stride directions, facial
+  weights diffed against vanilla. `mrforge mesh check` fails on coincident vertices with different jiggle-bone weights.
 - Thicker body: one warp over every slot, clearance growing toward the hem, and in matches
   `mrforge phys limits --region thighs --scale 1.3` (cloth colliders). `mrforge phys list` shows which asset has
   chains: a hero-select asset with 0 chains animates its skirt, only the mesh helps there.
@@ -83,7 +95,10 @@ A mod that passes `validate` can still be rejected in game. What the accepted on
 - Nude body from a clothed donor (breast rebuild order, shaping vs jiggle weights, hand/foot transplant (give the joined part the slot's vertex colour COL0, else it draws a black outline), neck weld
   and colour match, cleaning baked clothing out of textures): `mrforge knowledge quality`. Judge shape with
   recomputed normals, arms down ~35 deg, in profile.
-- Keep pristine blends and rebuild by script, so an owner correction is a number changed and a rerun.
+- Keep pristine blends and rebuild by script, so an owner correction is a number changed and a rerun. Project
+  build scripts: prefer `pwsh`; under Windows PowerShell 5.1 never wrap a native command whose stderr is piped in
+  `$ErrorActionPreference = "Stop"` (Blender's stderr chatter kills the script); set `MRFORGE_BLENDER` where
+  blender.exe is not on PATH.
 
 ## Sounds (no Wwise)
 `mrforge extract --sounds`, `mrforge sound list "*left*"` (left/right = primary/secondary fire, e/q/shift/f =
@@ -97,7 +112,7 @@ Read `mrforge knowledge project-galacta` before touching anything Galacta-shaped
 routes Galacta requests to the `galacta` route. Galacta (NexusMods 12806) is a runtime loader plus in-game
 Skin Swapper/Skin VFX framework other mods plug into - not a skin, and not shipped or patched by this forge.
 
-- Detect it: `mrforge doctor` (`project_galacta` check) and `mrforge mods list --packages` (container
+- Detect it: `mrforge doctor` (`project_galacta` check) and `mrforge mods list --grep galacta --packages` (container
   `!ProjectGalacta_9999999_P`). Absent is fine; every route still works. `mrforge conflicts` covers its
   3 vanilla overrides (settings-layout table + 2 login UI blueprints).
 - mrforge builds normal replacers. No mrforge command authors a `GAL_ModSkinConfig`/`GAL_ModVFXConfig` yet:
@@ -113,11 +128,5 @@ Skin Swapper/Skin VFX framework other mods plug into - not a skin, and not shipp
 - edit files under the game folder or `~mods` yourself; `deploy`/`undeploy` do it with receipts.
 - use obfuscate/strip/encrypt options; report load/gameplay as passed without the user's confirmation.
 - rename bones or material slots in Blender; skip `mrforge mesh check` before building meshes.
-- assume your mod wins over an installed mod for the same skin: V-CONFLICT names them; disable them to test.
-
-## Agent contract (all forges)
-
-- Every command accepts `--json` (JSON on stdout; errors are one JSON envelope on stdout, stderr stays empty, exit 2 = usage). `--version` exits 0.
-- ``mrforge.cmd <cmd>`` — `capabilities` is brief by default (full dump behind its flag); `doctor` and `plan "<task>"` exist on every forge.
-- MCP: opt-in MCP bridge `forge_mcp.py`: tools `plan` / `capabilities` / `doctor` / `run`, stdio, never auto-started.
-- Conformance: this repo's `test_agent_contract.py` runs in its suite/CI.
+- assume your mod wins over an installed mod for the same skin: V-CONFLICT names them and the predicted winner
+  (later-sorted folder, unproven in game); disable them to test.
