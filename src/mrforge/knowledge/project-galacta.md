@@ -26,7 +26,7 @@ here. Layers, kept apart:
 
 The container inspected when this doc was written (2026-12-06) was **v1.5.0**: `!ProjectGalacta_9999999_P`
 (103 packages, flags Compressed + Indexed) deployed in the mods folder by a mod manager. Upstream may be
-newer. Re-check live instead of quoting this: `mrforge mods list --packages` (the row named
+newer. Re-check live instead of quoting this: `mrforge mods list --grep galacta --packages` (the row named
 `!ProjectGalacta_9999999_P`), `mrforge doctor` (the `project_galacta` check), `mrforge conflicts`.
 
 Its 103 packages are 100 of its own under `Marvel/Content/Marvel/ProjectGalacta/` (blueprints
@@ -130,7 +130,7 @@ convert incompletely. Treat a converted result as a new mod to validate, not as 
 
 ## Working with Galacta from this forge
 
-- Detect: `mrforge doctor` (`project_galacta` check) and `mrforge mods list --packages | grep ProjectGalacta`.
+- Detect: `mrforge doctor` (`project_galacta` check) and `mrforge mods list --grep galacta --packages`.
   Absent is fine - every mrforge route still works; Galacta only adds the swapper/VFX surfaces above.
 - Conflicts: Galacta is a normal row in `mrforge conflicts`; its 3 overrides and its own folder are the only
   collision surface. Its container is plain (Compressed + Indexed), so no flagged-mod warning for it.

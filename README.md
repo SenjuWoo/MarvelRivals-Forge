@@ -121,23 +121,24 @@ skeleton, and `--new-lobby` builds the lobby blueprint for skins that have none.
 | Need | Command |
 |---|---|
 | Health check: payload, tools, game, data, routes | `mrforge doctor` |
-| Every command and option, as JSON | `mrforge capabilities` |
+| Every command, as JSON (brief; `--full` adds every option) | `mrforge capabilities` |
 | Cold-start runbook | `mrforge guide` |
 | Route a request to exact commands | `mrforge plan "<request>"` |
 | Knowledge docs and verified facts | `mrforge knowledge [topic]` · `mrforge facts [--grep x]` |
 | Tools, mapping, index | `mrforge setup` · `mrforge sync` · `mrforge index` |
 | Heroes, skins, what a skin contains | `mrforge hero list` · `mrforge skin find\|list\|inspect` · `mrforge catalog sync` |
-| Installed mods and overlaps (read-only) | `mrforge mods` · `mrforge conflicts [--mine]` |
+| Installed mods and overlaps with the predicted load-order winner (read-only) | `mrforge mods list [--grep x]` · `mrforge conflicts [--mine]` |
 | New project, version bump | `mrforge new <name> --skin <id> --kind texture,material,mesh,physics,sound` · `mrforge bump` |
 | Vanilla assets of the skin | `mrforge extract --textures <glob> \| --materials \| --physics \| --sounds \| --all` |
 | Edits | `mrforge tex ...` · `mrforge mat ...` · `mrforge phys ...` · `mrforge mesh ...` · `mrforge sound ...` |
 | Release loop | `mrforge build` · `validate` · `package` · `variant` · `deploy` · `undeploy` |
 | After a game patch (per project) | `mrforge rebase` |
 | Smoke runs on the real toolchain | `mrforge selftest texture\|physics\|sound\|mesh [--lobby]` |
-| Old caches and leftovers | `mrforge clean` (report) · `mrforge clean --apply` |
+| Old caches, leftovers, Unreal cook output | `mrforge clean` (report) · `mrforge clean --apply` |
 | After an in-game look | `mrforge check-load [--confirm "<what you saw>"]` |
 
-Global options anywhere on the line: `--game <folder>`, `--project <folder>`, `--pretty`.
+Global options anywhere on the line: `--game <folder>`, `--project <folder>`, `--pretty`. Listings stay under 8 KB
+by default; `--full` returns every field and row.
 
 ## How it works
 

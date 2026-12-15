@@ -26,9 +26,15 @@ the files load. It does not prove the mod looks right in motion. The rules below
    and piping remnants. Build a fresh tube instead: a radius field over the body's outer surface on a
    (height, angle) grid, pulled taut across the cleavage, a folded edge at the cut line, UVs tiled from a clean
    panel of the vanilla fabric, weights copied from the skin under it. Remove what the new top replaces.
-4. **Tight cloth moves with the skin.** Corsets, stocking tops, chokers: copy the weights of the nearest skin
-   vertex, so cloth and skin share jiggle. Then delete the skin nobody can see (inside stockings, gloves, tight
-   cloth) so it cannot poke through.
+4. **Tight cloth moves with the skin.** Corsets, stocking tops, chokers, fitted suits: interpolate each cloth
+   vertex's weights from the closest body triangle (barycentric; Blender Data Transfer "Nearest Face Interpolated"),
+   not from the nearest skin vertex, so cloth and skin share jiggle and stride. Nearest-vertex weights passed
+   `mesh check` and still broke through in a stride (Luna 1031, 2026-12-13). Prune influences (the game's 4-per-
+   vertex budget) only on the edited regions: truncating every vertex group of the whole mesh to 4 changed 4441
+   lobby head vertices. Check posed in both stride directions (each leg forward in turn; `mesh preview --pose 35`
+   swings one thigh forward and one back, so look at both sides) and diff the facial weights against vanilla (they
+   must be unchanged). Then delete the skin nobody can see (inside
+   stockings, gloves, tight cloth) so it cannot poke through.
 5. **One spatial warp for body shape.** Thicker thighs, hips and butt are one smooth field applied to every slot
    (dress, fur, bows follow the body). `mesh inflate` moves only weighted skin and leaves loose cloth behind; use it
    for small changes. Push normals through the warp's Jacobian and add the same offsets to every shape key.
@@ -39,7 +45,9 @@ the files load. It does not prove the mod looks right in motion. The rules below
 7. **Jiggle on every soft part the rig can drive.** Breast-joint rig: chest on `L/R_Breast_01_Jnt`, butt on
    `L/R_Leg_Fix_05_Jnt` (field values: Stiffness 0.04, Damping 0.08, Radius 5, LimitAngle 30). Chains for matches,
    springs for hero select, on the same bones (`--region chest --region butt` resolves to them). A region the rig
-   cannot drive needs soft weights on a helper bone.
+   cannot drive needs soft weights on a helper bone. `phys add-chain`/`set` warn (never refuse) outside the preset
+   envelope: Radius over 6, Stiffness under 0.02, GravityScale or DummyBoneLength 0 on an added chain; the field
+   values above stay inside it.
 8. **Know which cloth is simulated.** `mrforge phys list` shows per asset how many chains it has. A hero-select
    asset with 0 chains animates its skirt by keyframes: collider edits do nothing there, only mesh clearance helps.
 9. **Never edit in place.** Keep the imported blends untouched (`work/mesh/pristine`) and rebuild the edited ones
@@ -49,6 +57,22 @@ the files load. It does not prove the mod looks right in motion. The rules below
     (`tex replace --keep-size`; V-TEX warns, which is intended here). Without `--keep-size` a replacement is resized
     to the size the game package declares (some packages declare 2048 and store a 1024 top mip: give a 2048 source
     for real detail).
+11. **Physics-only iteration.** Retuning chains or springs needs only `build` + `validate` + `deploy` (minutes, no
+    sculpt, no variant zip; `package` for a test zip). Before tuning, run `mrforge conflicts --mine`: every rival
+    `Post_<skin>_Physics` provider is a suspect, because which one the game loads is unproven (it reports a
+    predicted winner by folder sort, assumption A3). Isolation test first: the owner moves the rival folders out of
+    `~mods` and relaunches (two minutes), then tune.
+12. **When the owner says nothing changed, stop sculpting.** Rest and posed renders are not the in-game shape: five
+    versions of one mod "fixed" a junction from clay renders while the complaint was the in-game form (Tinsel Tail
+    Acorn 0.6.0-0.6.4, under known limits). Get an in-game screenshot (side, 3/4, lobby) and isolate mesh vs physics vs conflict
+    before the next build; measure the reported artifact (weight-sum histogram, motion-tear metric) instead of
+    re-rendering it.
+13. **Hash sweep before every owner test.** sha256 of the zip root vs `dist/` vs the deployed folder settles "is the
+    old version deployed?" in seconds (three such detours in one field arc). `validate` V-RECEIPT covers `dist/`.
+14. **Project build scripts and PowerShell 5.1.** Under Windows PowerShell 5.1, `$ErrorActionPreference = "Stop"`
+    around a native command whose stderr is piped (`blender ... 2>&1 | Select-String`) dies on the first stderr line
+    (NativeCommandError); Blender with add-ons prints debug chatter there. Prefer `pwsh`, leave `Stop` off around
+    such calls, or capture with `*>` into a log. Set `MRFORGE_BLENDER` in shells where blender.exe is not on PATH.
 
 ## Nude body from a clothed donor (second field round on 1032304, five rejected rounds before this order)
 
@@ -124,8 +148,21 @@ The rest-pose preview hides exactly the faults that get a mod rejected. Before `
 
 - A material parameter the instance does not override needs `mat set --add`; some parents may not accept it.
 - Vanilla leg-raise shape keys are deltas for the vanilla thigh: extreme poses can pinch on a much thicker one.
-- Another installed mod that ships the same physics asset conflicts (V-CONFLICT names it); the later folder name wins
-  by sort order, unconfirmed in game.
+- Another installed mod that ships the same physics asset conflicts (V-CONFLICT and `conflicts --mine` name it and the
+  predicted winner); the later folder name wins by sort order, unconfirmed in game (assumption A3).
+- In-game breast "bump", unsolved (Tinsel Tail Acorn Nude, Squirrel Girl 1032304, 0.6.0-0.6.4, 2026-12-11; the
+  owner accepted 0.6.4 as-is). In game the breasts read as two cones/bumps attached to the chest instead of round
+  breasts. Rest-pose renders of the shipped blend read round from every angle and the measured profile is globe-like
+  (radius peaks at 40-50% of the centroid-to-tip axis, still ~41% of max in the last bin, not a linear cone taper).
+  Pitching the breast bone 22 degrees down renders an elongated cone/teardrop: the Kawaii chain is two bones
+  (`Breast_01` at the chest wall, `Breast_02` mid-mound), so chain bend folds the outer mound at a mid-mound joint.
+  The authored chain was an outlier (Radius 8.0 vs 2.0 everywhere, Stiffness 0.03, GravityScale 0, dummy 0);
+  retuning to the `firm` preset (0.2 / 2.0 / 15 deg / 0.1 / dummy 4) and the lobby springs to firm (120 / 10 / 2.0)
+  changed nothing in game (owner, same day). Open causes, in order: (1) the load-order winner is unknown: three mods
+  ship `Post_1032304_Physics` (AAA-Universal Jiggle Physics zUJP_Base, AFG-FemaleJiggle installed after ours, and
+  ours) and the isolation test was never run; (2) the rest form is taller than wide from the front, which may be the
+  read the owner calls "cones", with physics a bystander. Next session on that project: in-game screenshot (side,
+  3/4, lobby) plus the provider isolation test, not another sculpt or junction pass.
 - Donor-swap cleft/perineum spike, unresolved (Angela 1056, donor root->thigh spacing 17 cm scaled vs Angela
   pelvis->thigh 4 cm): pelvis-regime verts sink ~9-12 cm below the fold curve and a center-back strip shows in
   bind/live views. Measured: warped center-back verts sit at z 0.97-1.08 against a donor-scaled valley floor;

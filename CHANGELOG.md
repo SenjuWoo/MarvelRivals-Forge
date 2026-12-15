@@ -1,5 +1,48 @@
 # Changelog
 
+## 1.9.0 - 2026-12-15
+
+Audit release on game build 1.1.4190311 (field report Tinsel Tail Acorn 0.6.4 and the Luna cloth-weights lesson
+folded in). The CLI contract changed: `capabilities` is brief by default.
+
+- Fixed: `phys add-chain` followed by `phys set` on the same chain (e.g. `--preset jiggle`, then `Radius 5`) built
+  correctly and then stopped with PHYS_READBACK_FAILED, because the readback expected the preset value. Build and
+  V-PHYS now compare each chain with the composed result of its recorded ops in order (a `set` recorded before a
+  chain was added does not count for it). The error's fix no longer sends you to the destructive `phys reset`.
+- Fixed: `rebase` refused when a patch deleted a package the mod never edits (S11.5 removed T_1032304_Head_N).
+  Gone unedited packages are dropped from the lock (and their texture/material/physics records) with a warning and
+  `data.packages.dropped_unedited`; a gone package the mod edits still stops with REBASE_PACKAGE_GONE.
+- New: `conflicts` (global and `--mine`) and `validate` V-CONFLICT name a `predicted_winner` per overlapping package
+  (the later-sorted `~mods` path; labelled as assumption A3, unproven in game), `ours_wins` for the project, a note
+  on physics assets, and a warning naming the folders to move out of `~mods` when ours is predicted to lose.
+- New: warn-only outlier check on `phys add-chain`/`phys set` (Radius over 6, Stiffness under 0.02, GravityScale or
+  DummyBoneLength 0 on an added chain); `phys presets` works outside a project and shows the envelope.
+- Changed (agent contract): `capabilities` lists one line per command by default (about 4.7 KB instead of 20 KB);
+  `--full` returns every option. `facts` lists ids and tiers by default (statements with `--grep` or `--full`).
+  `mods list`, `conflicts` and `clean` stay under 8 KB by default (fields first, then rows, with `truncated`,
+  `shown`, `total` and the `--full` call); `mods list --grep <text>` filters. A usage error (exit 2) also carries
+  top-level `error`, `fix` and `next` (the exact command to run next, e.g. `mrforge capabilities --help`), and an
+  unknown option names its subcommand's usage instead of the whole command list.
+- New: `doctor` reports installed agent-skill copies that differ from the source by content hash (`skill_copies`)
+  and configured paths that no longer exist (`config_paths`), as warnings with a fix.
+- New: `clean` reports Unreal cook output every cook regenerates (`ue/Marvel/Saved`: Cooked, MaterialStats*, older
+  logs) and the plugin build cache size as information only (never removed); a `by_kind` summary.
+- Fixed: a mod container that failed to read during a scan (a file still held by a scanner or the mod manager)
+  was cached as unreadable until it changed; the scan now retries such a container once before recording it.
+- Fixed: on Windows a JSON or zip write failed with PermissionError when a scanner held the target for a moment
+  during the rename; the rename now retries briefly (a lock that stays is still an error).
+- Changed: `tools/build_release.py` keeps the current release zip and one older one in `artifacts/`.
+- Changed: `Install.ps1` builds the venv from the base interpreter (`sys._base_executable`), never from another
+  tool's venv first on PATH.
+- Docs: AGENTS.md is the one home of the agent contract (CLAUDE.md is `@AGENTS.md`; the stamped duplicate with
+  a false `capabilities` claim is gone from CLAUDE.md and the skill). Knowledge quality: fitted cloth takes weights
+  interpolated from the closest body triangle, influence pruning only on edited regions, physics-only iteration,
+  isolate the load-order winner before tuning, hash sweep before owner tests, PowerShell 5.1 and native stderr;
+  the unsolved Tinsel Tail Acorn in-game breast shape and the owner's verdict are recorded.
+- Tests: a public test no longer carries a private account literal (extra tokens via `MRFORGE_PRIVATE_TOKENS`);
+  new tests for every change above, the listing byte ceiling, the usage envelope, files the docs name being in the
+  release archive, and the single contract home.
+
 ## 1.8.2 - 2026-12-11
 
 AI-first contract: --json accepted on every command, capabilities and plan on every forge, an opt-in stdio MCP bridge (python forge_mcp.py: plan, capabilities, doctor, run), and an agent-contract test in the suite. `--version` now exits 0 like every other forge.

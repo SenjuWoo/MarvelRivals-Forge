@@ -3,6 +3,37 @@
 Evidence per tier. `static`, `build`, `package` are proven by the forge; `load` and `gameplay` only by an in-game
 look (`mrforge check-load --confirm`). "live" = run on the build machine against the installed game and tools.
 
+## v1.9.0 - 2026-12-15 (audit release; game build 1.1.4190311; not released yet)
+
+| Check | Result | How |
+|---|---|---|
+| Baseline (v1.8.2 @ e4b7bd7) | gate exit 0 (168 tests in 10 modules, 57 commands, wheel 69 files, release reproducible); live gate exit 0 on build 4190311 (doctor, selftest texture, physics, sound) | audit run, 2026-12-15 |
+| Phys readback (R1) | add-chain `jiggle` + `set Radius 5` builds and V-PHYS passes; a readback that lost the set still fails naming `Radius = 2.0, expected 5.0`; a `set` recorded before a chain was added does not count for it | tests, synthetic Post_X_Physics |
+| Rebase gone package (R2) | patch without an unedited `_N` texture: rebase exit 0, package and texture record dropped, warning, `dropped_unedited`; patch without the tinted `_D`: REBASE_PACKAGE_GONE | tests |
+| Predicted winner (R7) | `conflicts --mine` on forge-v1-test (this PC): 5 packages, rival AFC-BodyReshape folder, predicted winner `ZZZ-mrforge-forge-v1-test/...`, physics note on `Post_1061303_Lobby_Physics`; tests: rival `zzz-zz-later` sorts after ours -> `ours_wins: false` + warning, V-CONFLICT names it | live read-only scan + tests |
+| Listings (R4) | default bytes on this PC: capabilities 4709 (`--full` 21157), facts 4158, guide 6258, doctor 4987, mods list 6791 (263 mods), conflicts 7448 (286 overlaps, 12 shown), clean 6712 | live, measured stdout |
+| Usage envelope | `capabilities --brief` -> exit 2, stderr empty, `next: mrforge capabilities --help`; unknown command with a near match names it | tests + gate CLI contract |
+| Doctor skill drift | `skill_copies` warn on this PC: both installed copies (1.8.1) differ from source by content hash; CRLF-only copies count as equal | live doctor + tests |
+| Installer | `Install.ps1 -DryRun` under Windows PowerShell 5.1 (PSModulePath cleared) exit 0; refuses a redirected LOCALAPPDATA with exit 3 | test_installers_refuse_redirected_appdata |
+| Gate | pass: tests, CLI contract (14 calls incl. `facts`, `phys presets`, a usage error with `next`), wheel 69 files, release archive reproducible | `python tools/verify.py --live` on the final source tree, exit 0 |
+| Live gate | pass: doctor build 4190311, selftest texture, physics and sound | same run (`--live`) |
+| Not run | `selftest mesh --lobby` (UE headless cook ~6 min, GPU/editor process); load / gameplay tiers; Python 3.11 / 3.15 locally (CI only); `mrforge clean --apply` (owner decides) | owner / CI |
+
+## Field reports
+
+### Tinsel Tail Acorn Nude 0.6.2 -> 0.6.4 (Squirrel Girl 1032304, 2026-12-11)
+
+Owner verdict, verbatim:
+
+> "still has the exact same bump model bug ingame. Anyways its good enough for now" / "its ok quality that I deemed so"
+
+The owner accepts the current quality as-is. The in-game breast bump is unsolved, not fixed and not wontfix-by-forge:
+the owner stopped iterating on it. Do not re-derive "maybe it's fixed" from rest-pose renders or the 0.6.3/0.6.4
+changelog lines. Next step on that project: an in-game screenshot (side, 3/4, lobby) plus the rival-physics
+isolation test (move AAA-Universal Jiggle Physics and AFG-FemaleJiggle out of `~mods`, relaunch), not another sculpt
+pass. Details and candidate causes: `mrforge knowledge quality` (known limits). Forge defects from the report were
+fixed in 1.9.0 (readback compose, rebase of gone unedited packages, predicted winner, outlier warning).
+
 ## v1.8.0 - 2026-12-08 (audit release; game build 1.1.4159728)
 
 | Check | Result | How |
