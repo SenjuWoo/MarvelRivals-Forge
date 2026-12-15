@@ -39,7 +39,9 @@ class Parser(argparse.ArgumentParser):
         usage = " ".join(usage.split()).removeprefix("usage: ").replace("[-h] ", "")
         fix = f"{usage}  (details: {self.prog} --help)"
         nxt = f"{self.prog} --help"
-        m = re.search(r"argument ([^:]+): invalid choice: '([^']*)' \(choose from (.*)\)", message)
+        # Python 3.15 argparse inserts ", maybe you meant 'x'?" before the choices (suggest_on_error by default).
+        m = re.search(r"argument ([^:]+): invalid choice: '([^']*)'(?:, maybe you meant '[^']*'\?)? \(choose from (.*)\)",
+                      message)
         if m:
             arg, got, choices = m.group(1), m.group(2), re.findall(r"[\w-]+", m.group(3))
             near = difflib.get_close_matches(got, choices, n=1)

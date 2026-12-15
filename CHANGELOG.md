@@ -31,6 +31,9 @@ folded in). The CLI contract changed: `capabilities` is brief by default.
   was cached as unreadable until it changed; the scan now retries such a container once before recording it.
 - Fixed: on Windows a JSON or zip write failed with PermissionError when a scanner held the target for a moment
   during the rename; the rename now retries briefly (a lock that stays is still an error).
+- Fixed: on Python 3.15 (argparse suggests by default) a mistyped command such as `mrforge doctr` lost its
+  suggestion and `next` fell back to `mrforge --help`; the usage error reads both argparse wordings. CI also runs
+  Python 3.14 and the first `Install.ps1` under Windows PowerShell 5.1.
 - Changed: `tools/build_release.py` keeps the current release zip and one older one in `artifacts/`.
 - Changed: `Install.ps1` builds the venv from the base interpreter (`sys._base_executable`), never from another
   tool's venv first on PATH.
