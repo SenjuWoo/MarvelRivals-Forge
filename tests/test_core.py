@@ -102,6 +102,18 @@ class CliContract(ForgeCase):
         self.assertEqual((p.returncode, p.stderr), (2, b""))
         self.assertEqual(json.loads(p.stdout)["next"], "mrforge capabilities --help")
 
+    def test_usage_error_reads_argparse_suggestion_wording(self):
+        # Python 3.15 argparse suggests by default: "invalid choice: 'x', maybe you meant 'y'? (choose from ...)".
+        from mrforge.cli import Parser
+        from mrforge.util import UsageError
+        for msg in ("argument cmd: invalid choice: 'doctr' (choose from 'doctor', 'plan')",
+                    "argument cmd: invalid choice: 'doctr', maybe you meant 'doctor'? (choose from 'doctor', 'plan')",
+                    "argument cmd: invalid choice: 'doctr' (choose from doctor, plan)"):
+            with self.assertRaises(UsageError) as cm:
+                Parser(prog="mrforge").error(msg)
+            self.assertEqual(cm.exception.next, "mrforge doctor --help", msg)
+            self.assertIn("unknown command 'doctr'", str(cm.exception), msg)
+
     def test_runs_from_awkward_path(self):
         odd = self.tmp / "dir with space ! (x)"
         odd.mkdir()
