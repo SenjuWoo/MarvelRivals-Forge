@@ -72,8 +72,31 @@ def main() -> int:
     (out_dir / "build-receipt.json").write_text(json.dumps({"version": ver, "commit": commit, "dirty": dirty,
                                                             "zip": zpath.name, "sha256": zsha, "files": len(files)},
                                                            indent=1) + "\n", encoding="utf-8", newline="\n")
-    print(json.dumps({"zip": str(zpath), "sha256": zsha, "files": len(files), "commit": commit, "dirty": dirty}))
+    pruned = prune(out_dir, ver)
+    print(json.dumps({"zip": str(zpath), "sha256": zsha, "files": len(files), "commit": commit, "dirty": dirty,
+                      "pruned": pruned}))
     return 0
+
+
+def _vkey(v: str) -> tuple:
+    return tuple(int(x) if x.isdigit() else 0 for x in re.split(r"[.]", v))
+
+
+def prune(out_dir: Path, current: str) -> list[str]:
+    """Keep the current release zip and the newest older one (rollback); remove older zips. Returns removed names."""
+    zips = {}
+    for z in out_dir.glob("MarvelRivals-Forge-*.zip"):
+        m = re.fullmatch(r"MarvelRivals-Forge-(\d+\.\d+\.\d+)\.zip", z.name)
+        if m:
+            zips[m.group(1)] = z
+    older = sorted((v for v in zips if _vkey(v) < _vkey(current)), key=_vkey)
+    keep = {v for v in zips if _vkey(v) >= _vkey(current)} | set(older[-1:])
+    removed = []
+    for v, z in sorted(zips.items()):
+        if v not in keep:
+            z.unlink()
+            removed.append(z.name)
+    return removed
 
 
 if __name__ == "__main__":

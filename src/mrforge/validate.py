@@ -16,7 +16,7 @@ from . import project as P
 from .build import built_files, triple
 from .extract import load_lock
 from .game import find_game, layout, version
-from .mods import conflicts, is_own_deploy, parse_filters, parse_info, scan
+from .mods import WINNER_BASIS, conflicts, is_own_deploy, own_path, parse_filters, parse_info, scan
 from .sync import require_usmap
 from .tools import run_tool
 from .uat import extract_vanilla, parse_extract_texture, pattern_for
@@ -97,9 +97,9 @@ def run(root: Path, game_arg=None, deep: bool = True) -> tuple[dict, bool]:
         # Only this project's own deploy folder is excluded: redeploying it is not a conflict, another
         # forge project's deployed mod is.
         mods = [x for x in scan(layout(groot)["mods_dir"]) if not is_own_deploy(x["folder"], m["id"])]
-        cf = conflicts(mods, pkgs)
-        res.append(_r("V-CONFLICT", "warn" if cf else "pass",
-                      f"deployed mods also provide: {cf[:5]}" if cf else "no deployed mod touches these packages", "static"))
+        cf = conflicts(mods, pkgs, own_path(m["id"], m["pak_name"]))
+        res.append(_r("V-CONFLICT", "warn" if cf else "pass", _conflict_detail(cf) if cf
+                      else "no deployed mod touches these packages", "static"))
     except Exception as e:  # conflict scan is advisory
         res.append(_r("V-CONFLICT", "skip", f"mods scan failed: {e}", "static"))
     if "sound" in receipt.get("routes", []):
@@ -109,6 +109,19 @@ def run(root: Path, game_arg=None, deep: bool = True) -> tuple[dict, bool]:
             res.append(_r("V-CONFLICT", "skip", f"sound bank scan failed: {e}", "static"))
     ok = not any(r["status"] == "fail" for r in res)
     return _summary(res), ok
+
+
+def _conflict_detail(cf: list[dict]) -> str:
+    """Per overlapping package: who else ships it and who is predicted to win (assumption A3, unverified in game)."""
+    parts = []
+    for c in cf[:5]:
+        who = "yours" if c.get("ours_wins") else c["predicted_winner"]
+        parts.append(f"{Path(c['package']).stem}: also in {c['mods'][:3]}, predicted winner {who}"
+                     + (" (physics: the winner's chains deform the mesh)" if c.get("note") else ""))
+    lost = [c for c in cf if c.get("ours_wins") is False]
+    tail = (f"; {len(lost)} predicted to load from another mod: move "
+            f"{sorted({c['predicted_winner'].split('/')[0] for c in lost})[:3]} out of ~mods to test yours" if lost else "")
+    return f"deployed mods also provide {len(cf)} package(s) ({WINNER_BASIS}): " + "; ".join(parts) + tail
 
 
 def _sound_rule(root: Path, pak: Path) -> dict:

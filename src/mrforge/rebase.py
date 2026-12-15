@@ -36,6 +36,47 @@ def stale_parts(root: Path, cl: int) -> dict:
     return _stale(Path(root), cl)
 
 
+def _edited_packages(root: Path, lk: dict) -> tuple[dict[str, str], set[str]]:
+    """(hand-edited package -> its work file, every package an edit touches): recorded ops (textures, materials,
+    physics) plus work files that differ from vanilla."""
+    hand: dict[str, str] = {}
+    edited: set[str] = set()
+    for kind in ("materials", "physics"):
+        for key, rec in lk.get(kind, {}).items():
+            if rec.get("new"):
+                continue  # a new blueprint (phys springs --new-lobby) has no vanilla data to re-extract
+            w = root / rec["work_json"]
+            if w.is_file() and sha256_file(w) != rec["json_sha256"]:
+                hand[rec["package"]] = rec["work_json"]
+    tex_ops = load_json(root / "work" / "ops.json", {"textures": {}}).get("textures", {})
+    for name, rec in lk.get("textures", {}).items():
+        w = root / rec["work_png"]
+        ops = tex_ops.get(name, {})
+        if w.is_file() and sha256_file(w) != rec["png_sha256"] and sha256_file(w) != ops.get("generated_sha256"):
+            hand[rec["package"]] = rec["work_png"]
+        if ops.get("ops") or (w.is_file() and sha256_file(w) != rec["png_sha256"]):
+            edited.add(rec["package"])
+    mat_ops = load_json(root / "work" / "mat_ops.json", {})
+    for key in set(mat_ops.get("materials", {})) | set(mat_ops.get("added", {})):
+        if (mat_ops.get("materials", {}).get(key) or mat_ops.get("added", {}).get(key)) and key in lk.get("materials", {}):
+            edited.add(lk["materials"][key]["package"])
+    phys_ops = load_json(root / "work" / "phys_ops.json", {"assets": {}}).get("assets", {})
+    for key, ops in phys_ops.items():
+        if ops and key in lk.get("physics", {}):
+            edited.add(lk["physics"][key]["package"])
+    edited |= set(hand)
+    return hand, edited
+
+
+def _drop_from_lock(lk: dict, gone: set[str]) -> None:
+    """Remove packages and every record that points at them, so a later extract merge cannot bring them back."""
+    for p in gone:
+        lk.get("packages", {}).pop(p, None)
+    for kind in ("textures", "materials", "physics"):
+        for key in [k for k, rec in lk.get(kind, {}).items() if rec.get("package") in gone]:
+            del lk[kind][key]
+
+
 def _packages(root: Path, cl: int, game_arg, warnings: list[str]) -> dict | None:
     from . import extract as E
     from . import index as I
@@ -44,23 +85,25 @@ def _packages(root: Path, cl: int, game_arg, warnings: list[str]) -> dict | None
     if not before:
         return None
     idx = I.load(cl)
+    hand, edited = _edited_packages(root, lk)
     gone = [p for p in before if not I.exists(idx, p)]
-    if gone:
-        raise ForgeError("REBASE_PACKAGE_GONE", f"not in build {cl} any more: {gone[:10]}",
-                         "the patch removed or renamed these assets; start a new project for the new names")
-    hand = {}
-    for kind in ("materials", "physics"):
-        for key, rec in lk.get(kind, {}).items():
-            if rec.get("new"):
-                continue  # a new blueprint (phys springs --new-lobby) has no vanilla data to re-extract
-            w = root / rec["work_json"]
-            if w.is_file() and sha256_file(w) != rec["json_sha256"]:
-                hand[rec["package"]] = rec["work_json"]
-    for name, rec in lk.get("textures", {}).items():
-        w = root / rec["work_png"]
-        ops = load_json(root / "work" / "ops.json", {"textures": {}}).get("textures", {}).get(name, {})
-        if w.is_file() and sha256_file(w) != rec["png_sha256"] and sha256_file(w) != ops.get("generated_sha256"):
-            hand[rec["package"]] = rec["work_png"]
+    gone_edited = sorted(p for p in gone if p in edited)
+    if gone_edited:
+        raise ForgeError("REBASE_PACKAGE_GONE", f"edited assets not in build {cl} any more: {gone_edited[:10]}",
+                         "the patch removed or renamed assets this mod edits; start a new project for the new names "
+                         "(mrforge skin inspect <id> lists them) and redo those edits there")
+    dropped = sorted(gone)
+    if dropped:
+        # Never edited (field report 2026-12-11, S11.5 removed T_1032304_Head_N): the mod does not need them.
+        _drop_from_lock(lk, set(dropped))
+        from .extract import lock_path
+        save_json(lock_path(root), lk)
+        for p in dropped:
+            before.pop(p)
+        warnings.append(f"{len(dropped)} unedited package(s) are not in build {cl} any more and were dropped from "
+                        f"vanilla.lock.json: {dropped[:10]}")
+        if not before:
+            return {"packages": 0, "changed_in_patch": [], "hand_edits_kept": [], "dropped_unedited": dropped}
     r = E.run(root, extra=list(before), game_arg=game_arg)
     after = load_lock(root)["packages"]
     changed = sorted(p for p in before if after.get(p, {}).get("files") != before[p])
@@ -69,7 +112,8 @@ def _packages(root: Path, cl: int, game_arg, warnings: list[str]) -> dict | None
         if p in hand:
             warnings.append(f"{hand[p]}: hand edit kept, but its vanilla changed in the patch; re-check it "
                             "(or reset it and redo the edit as ops)")
-    return {"packages": len(before), "changed_in_patch": changed, "hand_edits_kept": sorted(hand.values())}
+    return {"packages": len(before), "changed_in_patch": changed, "hand_edits_kept": sorted(hand.values()),
+            "dropped_unedited": dropped}
 
 
 def _replay_inflate(root: Path, stem: str, warnings: list[str]) -> list[dict]:

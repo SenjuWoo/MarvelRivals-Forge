@@ -61,6 +61,47 @@ class CliContract(ForgeCase):
         src = (ROOT / "src" / "mrforge" / "cli.py").read_text(encoding="utf-8")
         self.assertNotIn('"tex hue", "tex tint"', src)  # no hand-kept command list
 
+    def test_default_listings_stay_under_the_ceiling(self):
+        from mrforge.cli import LISTING_CEILING
+        for argv in (("capabilities", "--offline"), ("guide",), ("facts",), ("knowledge",), ("hero", "list"),
+                     ("phys", "presets"), ("plan", "make the suit red", "--offline")):
+            code, d = self.cli(*argv)
+            self.assertEqual(code, 0, (argv, d))
+            size = len(json.dumps(d, ensure_ascii=False).encode("utf-8"))
+            self.assertLess(size, LISTING_CEILING, argv)
+        code, d = self.cli("capabilities", "--offline")
+        self.assertNotIn("args", d["data"]["commands"][0])
+        self.assertIn("--full", d["data"]["next"])
+        code, full = self.cli("capabilities", "--offline", "--full")
+        self.assertEqual(code, 0)
+        self.assertEqual({c["command"] for c in full["data"]["commands"]}, {c["command"] for c in d["data"]["commands"]})
+        self.assertTrue(any(c["args"] for c in full["data"]["commands"]))
+        code, d = self.cli("facts")
+        self.assertEqual(set(d["data"]["facts"][0]), {"id", "tier"})
+        code, d = self.cli("facts", "--grep", "usmap")
+        self.assertIn("statement", d["data"]["facts"][0])
+        code, d = self.cli("facts", "--full")
+        self.assertIn("statement", d["data"]["facts"][0])
+
+    def test_usage_error_envelope_names_the_next_command(self):
+        for argv, nxt in ((("capabilities", "--brief"), "mrforge capabilities --help"),
+                          (("doctr",), "mrforge doctor --help"),
+                          (("no-such-command-xyz",), "mrforge capabilities"),
+                          (("skin", "list"), "mrforge skin list --help"),
+                          (("phys", "add-chain", "--host"), "mrforge phys add-chain --help")):
+            code, d = self.cli(*argv)
+            self.assertEqual(code, 2, (argv, d))
+            self.assertEqual(d["next"], nxt, argv)
+            self.assertTrue(d["error"] and d["fix"], argv)
+            self.assertEqual(d["error"], d["errors"][0]["message"])
+        code, d = self.cli("version")
+        self.assertNotIn("next", d)
+        env = dict(os.environ, PYTHONPATH=str(ROOT / "src"))
+        p = subprocess.run([sys.executable, "-m", "mrforge", "capabilities", "--brief", "--json"], capture_output=True,
+                           env=env, stdin=subprocess.DEVNULL)
+        self.assertEqual((p.returncode, p.stderr), (2, b""))
+        self.assertEqual(json.loads(p.stdout)["next"], "mrforge capabilities --help")
+
     def test_runs_from_awkward_path(self):
         odd = self.tmp / "dir with space ! (x)"
         odd.mkdir()
@@ -84,7 +125,7 @@ class CliContract(ForgeCase):
         self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
 
     def _installer(self, script, *args, localappdata):
-        env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+        env = {k: v for k, v in os.environ.items() if k.upper() not in ("PYTHONPATH", "PSMODULEPATH")}  # 5.1 child of pwsh 7
         env["LOCALAPPDATA"] = str(localappdata)
         return subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ROOT / script),
                                *args], capture_output=True, text=True, env=env, timeout=120)
@@ -450,6 +491,27 @@ class Helpers(ForgeCase):
         self.assertEqual(load_json(f), {"a": 2})
         self.assertEqual(sorted(x.name for x in f.parent.iterdir()), ["x.json"])
 
+    def test_save_json_retries_a_briefly_held_target(self):
+        """A scanner holding the target for a moment made os.replace fail with PermissionError (Windows)."""
+        from unittest import mock
+        from mrforge.util import load_json, save_json
+        f = self.tmp / "held.json"
+        save_json(f, {"a": 1})
+        real, calls = os.replace, []
+
+        def flaky(src, dst):
+            calls.append(1)
+            if len(calls) < 3:
+                raise PermissionError(5, "Access is denied")
+            return real(src, dst)
+        with mock.patch("mrforge.util.os.replace", side_effect=flaky):
+            save_json(f, {"a": 2})
+        self.assertEqual((load_json(f), len(calls)), ({"a": 2}, 3))
+        with mock.patch("mrforge.util.os.replace", side_effect=PermissionError(5, "Access is denied")):
+            with self.assertRaises(PermissionError):  # a lock that stays is still an error
+                save_json(f, {"a": 3})
+        self.assertEqual(load_json(f), {"a": 2})
+
     def test_download_goes_through_part_file(self):
         from mrforge.tools import _download
         dest = self.tmp / "asset.zip"
@@ -524,6 +586,32 @@ class Clean(ForgeCase):
         self.assertTrue((h / "cache" / "index" / f"{CL}.json").is_file())
         self.assertTrue((h / "tools" / t["name"] / t["tag"]).is_dir())
         self.assertEqual(self.cli("clean")[1]["data"]["count"], 0)
+
+    def test_unreal_cook_output_listed_plugin_cache_kept(self):
+        import time
+        from mrforge.home import home
+        ue = home() / "ue" / "Marvel"
+        for d in ("Saved/Cooked/Windows", "Saved/MaterialStats", "Saved/Logs", "Intermediate/Build/Win64"):
+            (ue / d).mkdir(parents=True)
+        (ue / "Saved" / "Cooked" / "Windows" / "a.uasset").write_bytes(b"C" * 100)
+        (ue / "Intermediate" / "Build" / "Win64" / "p.obj").write_bytes(b"O" * 2_000_000)
+        old, new = ue / "Saved" / "Logs" / "Marvel-backup.log", ue / "Saved" / "Logs" / "Marvel.log"
+        old.write_text("old", encoding="utf-8")
+        new.write_text("new", encoding="utf-8")
+        os.utime(old, (time.time() - 100, time.time() - 100))
+        code, d = self.cli("clean")
+        self.assertEqual(code, 0, d)
+        ue_items = {Path(i["path"]).name for i in d["data"]["items"] if i["kind"] == "ue-output"}
+        self.assertEqual(ue_items, {"Cooked", "MaterialStats", "Marvel-backup.log"})
+        self.assertEqual(d["data"]["by_kind"]["ue-output"]["count"], 3)
+        self.assertEqual(d["data"]["kept"]["ue_intermediate_mb"], 2.0)
+        self.assertNotIn("reason", d["data"]["items"][0])  # brief rows; reasons with --full
+        self.assertIn("reason", self.cli("clean", "--full")[1]["data"]["items"][0])
+        code, d = self.cli("clean", "--apply")
+        self.assertEqual((code, d["data"]["failed"]), (0, []), d)
+        self.assertFalse((ue / "Saved" / "Cooked").exists())
+        self.assertTrue(new.is_file())
+        self.assertTrue((ue / "Intermediate" / "Build" / "Win64" / "p.obj").is_file())
 
     def test_keep_must_be_positive(self):
         self.assertEqual(self.cli("clean", "--keep", "0")[0], 2)

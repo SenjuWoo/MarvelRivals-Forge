@@ -38,6 +38,7 @@ class Parser(argparse.ArgumentParser):
         usage = re.sub(r"\x1b\[[0-9;]*m", "", self.format_usage())  # Python 3.14 colours usage on a terminal
         usage = " ".join(usage.split()).removeprefix("usage: ").replace("[-h] ", "")
         fix = f"{usage}  (details: {self.prog} --help)"
+        nxt = f"{self.prog} --help"
         m = re.search(r"argument ([^:]+): invalid choice: '([^']*)' \(choose from (.*)\)", message)
         if m:
             arg, got, choices = m.group(1), m.group(2), re.findall(r"[\w-]+", m.group(3))
@@ -46,13 +47,18 @@ class Parser(argparse.ArgumentParser):
                 message = f"unknown {'command' if arg == 'cmd' else 'action'} {got!r}; valid: {', '.join(choices)}"
                 if near:
                     fix = f"did you mean: {self.prog} {near[0]}  (then {self.prog} {near[0]} --help)"
+                    nxt = f"{self.prog} {near[0]} --help"
+                elif arg == "cmd":
+                    nxt = "mrforge capabilities"
             else:  # a value of an option or positional: keep the option in the suggestion
                 opt = arg.split("/")[0]
                 message = f"{opt}: {got!r} is not one of {', '.join(choices)}"
                 if near:
                     fix = f"did you mean: {opt} {near[0]}" if opt.startswith("-") else f"did you mean: {near[0]}"
                     fix += f"  ({usage})"
-        raise UsageError(message, fix)
+        e = UsageError(message, fix)
+        e.next = nxt
+        raise e
 
 
 GLOBAL = {"--game": True, "--project": True, "--pretty": False}
@@ -83,6 +89,30 @@ def split_globals(argv: list[str]) -> tuple[list[str], dict]:
 
 
 # --- helpers ----------------------------------------------------------------
+
+# Listing commands stay under this many bytes of JSON by default (small models read the whole answer); --full lifts it.
+LISTING_CEILING = 8000
+_ROWS_BUDGET = 6500  # what the rows may take, leaving room for the envelope, warnings and the counts
+
+
+def _bound(d: dict, key: str, args, full_cmd: str) -> dict:
+    """Cut d[key] (a list) to the rows that fit the listing budget unless --full; say what was cut and how to get it."""
+    rows = d.get(key) or []
+    if getattr(args, "full", False):
+        return d
+    size = lambda x: len(json.dumps(x, ensure_ascii=False, default=str).encode("utf-8"))  # noqa: E731
+    if size(d) <= _ROWS_BUDGET:
+        return d
+    fixed = size({k: v for k, v in d.items() if k != key})
+    keep, used = [], fixed
+    for r in rows:
+        n = size(r) + 1
+        if used + n > _ROWS_BUDGET:
+            break
+        keep.append(r)
+        used += n
+    return {**d, key: keep, "shown": len(keep), "total": len(rows), "truncated": True, "more": full_cmd,
+            "next": d.get("next") or full_cmd}
 
 def _game_info(args):
     from .game import find_game, layout, version
@@ -193,10 +223,20 @@ def cmd_capabilities(args, out):
             routes = {r["route"]: r["status"] for r in route_checks(tool_state, {"usmap": True})}
         except Exception as e:  # capability listing must work on a bare machine
             out.warn(f"route availability unknown: {e}")
+    if not args.full:  # brief: one line per command; options with <command> --help or --full
+        cmds = [{"command": c["command"], "help": _brief(c["help"])} for c in cmds]
     return {"forge": "MarvelRivals-Forge", "version": __version__, "commands": cmds, "routes": routes,
-            "global": ["--game <folder>", "--project <folder>", "--pretty"],
+            "global": ["--game <folder>", "--project <folder>", "--pretty", "--json (accepted; output is always JSON)"],
             "exit_codes": {"0": "ok", "1": "failure", "2": "usage", "3": "environment"},
-            "output": "{ok, command, version, data, errors[], warnings[], gaps[]}"}
+            "output": "{ok, command, version, data, errors[], warnings[], gaps[]}",
+            **({} if args.full else {"next": "mrforge <command> --help for its options, or mrforge capabilities --full"})}
+
+
+def _brief(text: str, limit: int = 60) -> str:
+    """First clause of a help text, at most `limit` characters."""
+    import re
+    s = re.split(r"[;(]|: ", text or "", maxsplit=1)[0].strip().rstrip(",")
+    return s if len(s) <= limit else s[:limit - 3].rstrip() + "..."
 
 
 def cmd_guide(args, out):
@@ -221,7 +261,12 @@ def cmd_knowledge(args, out):
 
 def cmd_facts(args, out):
     from .knowledge import facts
-    return {"facts": facts(args.grep)}
+    rows = facts(args.grep)
+    if not (args.full or args.grep):  # ids and tiers by default; the statements with --grep or --full
+        return {"count": len(rows), "facts": [{"id": f.get("id"), "tier": f.get("tier")} for f in rows],
+                "next": "mrforge facts --grep <text> (statements and sources), or mrforge facts --full"}
+    return _bound({"count": len(rows), "facts": rows}, "facts", args,
+                  f"mrforge facts --full{' --grep ' + args.grep if args.grep else ''}")
 
 
 def cmd_plan(args, out):
@@ -291,9 +336,14 @@ def cmd_clean(args, out):
     d = run(args.apply, args.keep, args.game)
     if d["failed"]:
         out.warn(f"{len(d['failed'])} item(s) could not be removed (in use?): {[f['path'] for f in d['failed'][:5]]}")
+    if not args.full:  # largest first, paths relative to the forge home; reasons and every row with --full
+        from .home import home
+        h = str(home())
+        d["items"] = [{"path": i["path"][len(h) + 1:] if i["path"].startswith(h) else i["path"], "kind": i["kind"],
+                       "bytes": i["bytes"]} for i in sorted(d["items"], key=lambda i: -i["bytes"])]
     if not args.apply and d["count"]:
         d["next"] = "mrforge clean --apply"
-    return d
+    return _bound(d, "items", args, "mrforge clean --full")
 
 
 def cmd_index(args, out):
@@ -311,9 +361,22 @@ def cmd_mods(args, out):
     bad = [m for m in mods if m.get("flags_bad")]
     if bad:
         out.warn(f"{len(bad)} encrypted/obfuscated/stripped mods (reported by the game since Season 11)")
-    if not args.packages:
+    total = len(mods)
+    if args.grep:
+        g = args.grep.lower()
+        mods = [m for m in mods if g in m["name"].lower() or g in m["folder"].lower()
+                or any(g in p.lower() for p in m.get("packages", []))]
+    if not args.full:  # fields first: the full path and flags are in --full
+        keep = ("name", "folder", "package_count", "flags_bad", "error") + (("packages",) if args.packages else ())
+        mods = [{k: m[k] for k in keep if k in m} for m in mods]
+        for m in mods:  # a body pack lists 100+ packages: the first ten, the rest with --full or --grep
+            if len(m.get("packages", [])) > 10:
+                m["packages"] = m["packages"][:10] + [f"... {len(m['packages']) - 10} more (--full)"]
+    elif not args.packages:
         mods = [{k: v for k, v in m.items() if k != "packages"} for m in mods]
-    return {"mods_dir": str(lay["mods_dir"]), "count": len(mods), "mods": mods}
+    return _bound({"mods_dir": str(lay["mods_dir"]), "count": total, "matched": len(mods), "mods": mods}, "mods", args,
+                  "mrforge mods list --full" + (" --packages" if args.packages else "")
+                  + (f" --grep {args.grep}" if args.grep else "") + "  (or narrow it: --grep <text>)")
 
 
 def _project_packages(root: Path) -> list[str]:
@@ -328,9 +391,16 @@ def _project_packages(root: Path) -> list[str]:
     return sorted(pk)
 
 
+def _trim_providers(rows: list[dict], args, keep: int = 5) -> list[dict]:
+    """Default listing: the last `keep` providers per package (the predicted-winner end of the order) and a count."""
+    if getattr(args, "full", False):
+        return rows
+    return [{**r, "mods": r["mods"][-keep:], "providers": len(r["mods"])} if len(r["mods"]) > keep else r for r in rows]
+
+
 def cmd_conflicts(args, out):
     from . import project as P
-    from .mods import conflicts, is_own_deploy, scan
+    from .mods import WINNER_BASIS, conflicts, is_own_deploy, losing, own_path, scan
     _, lay, _ = _game_info(args)
     mods = scan(lay["mods_dir"])
     legacy = [f"{m['folder']}/{m['name']}" for m in mods if m["kind"] == "legacy-pak"]
@@ -339,13 +409,24 @@ def cmd_conflicts(args, out):
                  f"mrforge validate): {legacy[:5]}")
     if args.project or args.mine:
         root = _project(args)
-        mid = P.manifest(root)["id"]
+        m = P.manifest(root)
         pk = _project_packages(root)
         if not pk:
             out.warn("the project names no packages yet (nothing extracted or built)")
-        mods = [m for m in mods if not is_own_deploy(m["folder"], mid)]
-        return {"project": str(root), "packages": len(pk), "conflicts": conflicts(mods, pk)}
-    return {"conflicts": conflicts(mods)}
+        mods = [x for x in mods if not is_own_deploy(x["folder"], m["id"])]
+        mine = own_path(m["id"], m["pak_name"])
+        rows = conflicts(mods, pk, mine)
+        lost = losing(rows)
+        if lost:
+            out.warn(f"{len(lost)} package(s) predicted to load from another mod ({WINNER_BASIS}): "
+                     f"{[r['package'].rsplit('/', 1)[-1] for r in lost[:5]]}; to see yours, move "
+                     f"{sorted({r['predicted_winner'].split('/')[0] for r in lost})[:5]} out of ~mods and relaunch")
+        return _bound({"project": str(root), "packages": len(pk), "ours": mine, "conflicts": _trim_providers(rows, args)},
+                      "conflicts", args, "mrforge conflicts --mine --full")
+    rows = _trim_providers(conflicts(mods), args)
+    return _bound({"count": len(rows), "conflicts": rows,
+                   "hint": "mrforge conflicts --mine lists only this project's packages"}, "conflicts", args,
+                  "mrforge conflicts --full")
 
 
 def cmd_new(args, out):
@@ -546,11 +627,12 @@ def cmd_phys(args, out):
     from . import project as P
     from .extract import load_lock
     from .util import load_json, save_json
-    root = _project(args)
     a = args.action
+    if a == "presets":  # static data: no project needed
+        return {"chain_presets": PH.PRESETS, "chain_params": sorted(PH.PARAMS), "spring_presets": PH.SPRING_PRESETS,
+                "outliers": {"Radius_over": PH.OUTLIER_RADIUS, "Stiffness_under": PH.OUTLIER_STIFFNESS}}
+    root = _project(args)
     lk = load_lock(root, required=not (a == "springs" and args.new_lobby))
-    if a == "presets":
-        return {"chain_presets": PH.PRESETS, "chain_params": sorted(PH.PARAMS), "spring_presets": PH.SPRING_PRESETS}
     if a == "list":
         import fnmatch
         res = []
@@ -577,6 +659,7 @@ def cmd_phys(args, out):
         return {"reset": keys}
     if a == "add-chain":
         params = PH.parse_params(args.param, args.preset)
+        out.warn(PH.outlier_warnings(params, added=True))
         from .mesh import skeleton_names
         from .uepost import mesh_for
         rig = skeleton_names(root, mesh_for("Post_Physics", P.manifest(root)), args.game) if args.region else None
@@ -633,6 +716,7 @@ def cmd_phys(args, out):
             if getattr(args, k) is not None:
                 op[k] = getattr(args, k)
         _warn_no_chains(out, lk, args.asset)
+        out.warn(PH.outlier_warnings({args.param: value}, added=False))
         return {"set": PH.record(root, lk, args.asset, op), "next": "mrforge build"}
     raise UsageError(f"unknown phys action {a}", "mrforge phys --help")
 
@@ -919,13 +1003,17 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--apply", action="store_true", help="remove what the report lists (default: report only)")
     s.add_argument("--keep", type=int, default=2, help="newest game builds whose caches stay (default 2; the "
                                                        "installed build always stays)")
-    s = add("capabilities", cmd_capabilities, "all commands (generated from the parser) and route availability")
+    s.add_argument("--full", action="store_true", help="every item with its full path and reason")
+    s = add("capabilities", cmd_capabilities, "all commands (generated from the parser) and route availability; "
+                                              "brief by default, --full adds every option")
     s.add_argument("--offline", action="store_true", help="skip tool probes")
+    s.add_argument("--full", action="store_true", help="every command with its options (large)")
     add("guide", cmd_guide, "cold-start runbook and routes")
     s = add("knowledge", cmd_knowledge, "list or read knowledge docs")
     s.add_argument("topic", nargs="?", help="doc name")
-    s = add("facts", cmd_facts, "verified facts with tier and source")
+    s = add("facts", cmd_facts, "verified facts with tier and source; ids by default, statements with --grep or --full")
     s.add_argument("--grep", help="filter text")
+    s.add_argument("--full", action="store_true", help="every fact with its statement and source")
     s = add("plan", cmd_plan, "route a request to exact commands")
     s.add_argument("request", nargs="+", help="what the mod should do")
     s.add_argument("--offline", action="store_true", help="skip availability probes")
@@ -941,12 +1029,16 @@ def parser() -> argparse.ArgumentParser:
     s = add("catalog", cmd_catalog, "refresh the skin name table from upstream into an override layer")
     s.add_argument("action", choices=["sync"])
     add("index", cmd_index, "build the vanilla package index for the installed build")
-    s = add("mods", cmd_mods, "installed mods with flags (read-only)")
+    s = add("mods", cmd_mods, "installed mods with flags (read-only); bounded by default, --full for every field and row")
     s.add_argument("action", choices=["list"])
     s.add_argument("--packages", action="store_true", help="include package lists")
+    s.add_argument("--grep", help="only mods whose name, folder or one of whose packages contains this text")
     s.add_argument("--refresh", action="store_true", help="re-scan instead of using the scan cache")
-    s = add("conflicts", cmd_conflicts, "packages provided by more than one mod (or by deployed mods and this project)")
+    s.add_argument("--full", action="store_true", help="every mod with its path and flags (large)")
+    s = add("conflicts", cmd_conflicts, "packages provided by more than one mod (or by deployed mods and this project), "
+                                        "with the predicted load-order winner (assumption A3, unverified in game)")
     s.add_argument("--mine", action="store_true", help="compare the current project with deployed mods")
+    s.add_argument("--full", action="store_true", help="every overlapping package (the global scan can be large)")
 
     s = add("new", cmd_new, "create a mod project")
     s.add_argument("name")
@@ -1173,6 +1265,16 @@ def _log(argv, code, secs, errors=()):
         pass
 
 
+def _leaf(p: argparse.ArgumentParser, args) -> argparse.ArgumentParser:
+    """The deepest subparser the parsed args went through (e.g. `mrforge phys add-chain`)."""
+    for name in (getattr(args, "cmdname", None), getattr(args, "action", None)):
+        sub = next((a for a in p._actions if isinstance(a, argparse._SubParsersAction)), None)
+        if not sub or not isinstance(name, str) or name not in sub.choices:
+            break
+        p = sub.choices[name]
+    return p
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = [x for x in (sys.argv[1:] if argv is None else argv) if x != "--json"]  # output is always JSON: accept the --json agents pass to every forge
     if argv[:1] in (["--version"], ["-V"]):  # the flag every CLI answers; same document as `mrforge version`
@@ -1186,20 +1288,28 @@ def main(argv: list[str] | None = None) -> int:
     command = argv[0] if argv else ""
     data = None
     pretty = "--pretty" in argv
+    usage_next = None
     try:
         rest, g = split_globals(argv)
         pretty = g["pretty"]
         if rest and rest[0] in ("-h", "--help") or (len(rest) > 1 and rest[-1] in ("-h", "--help")):
             parser().parse_args(rest)  # prints help, exits 0
-        args = parser().parse_args(rest)
+        p = parser()
+        args, extra = p.parse_known_args(rest)
+        if extra:  # name the subcommand's own usage, not the top-level listing
+            _leaf(p, args).error(f"unrecognized arguments: {' '.join(extra)}")
         args.game, args.project = g["game"], g["project"]
         command = getattr(args, "cmdname", command)
+        action = getattr(args, "action", None)
+        usage_next = f"mrforge {command}{' ' + action if isinstance(action, str) else ''} --help"
         data = args.fn(args, out)
         code = 1 if out.errors else 0
     except ForgeError as e:
         out.errors.append(e.as_dict())
         data = e.data or None
         code = e.exit_code
+        if code == 2:
+            usage_next = getattr(e, "next", None) or usage_next or "mrforge capabilities"
     except KeyboardInterrupt:
         out.errors.append({"code": "INTERRUPTED", "message": "stopped by Ctrl+C; child processes were ended",
                            "fix": "rerun the command; a build or extract restarts from its inputs"})
@@ -1213,6 +1323,8 @@ def main(argv: list[str] | None = None) -> int:
         code = 1
     res = {"ok": code == 0, "command": command, "version": __version__, "data": data,
            "errors": out.errors, "warnings": out.warnings, "gaps": out.gaps}
+    if code == 2 and out.errors:  # usage error: the fleet envelope fields on top, the exact command to run next
+        res.update(error=out.errors[0].get("message", ""), fix=out.errors[0].get("fix", ""), next=usage_next)
     text = json.dumps(res, indent=2 if pretty else None, ensure_ascii=False, default=str)
     sys.stdout.write(redact(text) + "\n")
     _log(argv, code, round(time.time() - t, 2), out.errors)

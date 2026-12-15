@@ -90,7 +90,8 @@ def check_cli_contract(fail):
     home = tempfile.mkdtemp(prefix="mrf-verify-")
     env = {**ENV, "MRFORGE_HOME": home}
     cases = [(("version",), 0), (("capabilities", "--offline"), 0), (("guide",), 0), (("knowledge",), 0),
-             (("facts", "--grep", "usmap"), 0), (("plan", "make the suit red", "--offline"), 0),
+             (("facts",), 0), (("facts", "--grep", "usmap"), 0), (("plan", "make the suit red", "--offline"), 0),
+             (("phys", "presets"), 0), (("capabilities", "--brief"), 2),
              (("hero", "list"), 0), (("skin", "find", "storm"), 0),
              (("no-such-command",), 2), (("skin", "list"), 2), (("knowledge", "no-such-doc"), 1)]
     slowest = 0.0
@@ -108,8 +109,14 @@ def check_cli_contract(fail):
             fail("src/mrforge/cli.py", f"{label}: exit {rc}, expected {want}")
         if err.strip():
             fail("src/mrforge/cli.py", f"{label}: wrote to stderr: {err.strip()[:120]}")
-        if d.get("ok") != (want == 0) or set(d) != {"ok", "command", "version", "data", "errors", "warnings", "gaps"}:
+        keys = {"ok", "command", "version", "data", "errors", "warnings", "gaps"} | (
+            {"error", "fix", "next"} if want == 2 else set())  # a usage error also says what to run next
+        if d.get("ok") != (want == 0) or set(d) != keys:
             fail("src/mrforge/cli.py", f"{label}: envelope/ok mismatch")
+        if want == 2 and not str(d.get("next", "")).startswith("mrforge "):
+            fail("src/mrforge/cli.py", f"{label}: usage error without a `next` command")
+        if len(out.encode("utf-8")) > 8000 and args[0] in ("capabilities", "guide", "facts", "doctor", "hero"):
+            fail("src/mrforge/cli.py", f"{label}: default listing is {len(out.encode('utf-8'))} bytes (ceiling 8000)")
         if want and not all(e.get("code") and e.get("message") and e.get("fix") for e in d.get("errors", [{}])):
             fail("src/mrforge/cli.py", f"{label}: an error has no code, message or fix")
     rc, out, _ = cli("capabilities", "--offline", env=env)

@@ -104,6 +104,11 @@ def scan(mods_dir, use_cache: bool = True) -> list[dict]:
         from concurrent.futures import ThreadPoolExecutor
         with ThreadPoolExecutor(max_workers=min(8, len(todo))) as ex:
             inspected = {str(p): rec for p, rec in zip(todo, ex.map(_inspect, todo))}
+        # One sequential retry for a container that failed now: a file just written can still be held by a scanner
+        # or the mod manager, and an error record is cached until the file changes.
+        for p in todo:
+            if inspected[str(p)].get("error"):
+                inspected[str(p)] = _inspect(p)
     out, fresh = [], {}
     for p, folder, size, mtime in found:
         key = str(p)
@@ -138,16 +143,61 @@ def package_owners(mods: list[dict]) -> dict[str, list[str]]:
     return owners
 
 
-def conflicts(mods: list[dict], only_packages: list[str] | None = None) -> list[dict]:
+WINNER_BASIS = "later-sorted ~mods path wins (assumption A3, unverified in game)"
+PHYSICS_NOTE = "physics asset: the winner's chain params are what deforms the mesh"
+
+
+def _order_key(provider: str) -> str:
+    return provider.lower()
+
+
+def _is_physics(pkg: str) -> bool:
+    stem = Path(pkg).stem.lower()
+    return stem.startswith("post_") and stem.endswith("_physics")
+
+
+def predicted_order(providers: list[str]) -> list[str]:
+    """Providers of one package in predicted load order (last wins): sorted by their ~mods relative path, case-
+    insensitive, the convention every AAA-/ZZZ- folder name assumes. Not proven in game (PLAN assumption A3)."""
+    return sorted(providers, key=_order_key)
+
+
+def _row(pkg: str, others: list[str], mine: str | None) -> dict:
+    order = predicted_order(others + ([mine] if mine else []))
+    row = {"package": pkg, "mods": predicted_order(others), "predicted_winner": order[-1], "basis": WINNER_BASIS}
+    if mine:
+        row["ours_wins"] = order[-1] == mine
+    if _is_physics(pkg):
+        row["note"] = PHYSICS_NOTE
+    return row
+
+
+def conflicts(mods: list[dict], only_packages: list[str] | None = None, mine: str | None = None) -> list[dict]:
+    """Packages more than one installed mod provides (or, with only_packages, that any installed mod provides).
+    `mine`: this project's deploy path (`<folder>/<container>`), ranked with the others for `predicted_winner`."""
     owners = package_owners(mods)
     out = []
     if only_packages is not None:
         for p in only_packages:
             o = owners.get(p.lower(), [])
             if o:
-                out.append({"package": p, "mods": o})
+                out.append(_row(p, o, mine))
         return out
     for p, o in sorted(owners.items()):
         if len(o) > 1:
-            out.append({"package": p, "mods": o})
+            out.append(_row(p, o, None))
     return out
+
+
+def own_path(mod_id: str, pak_name: str) -> str:
+    """Where this project's container sits (or would sit) in ~mods: its deploy receipt, else the configured prefix."""
+    from .deploy import folder_name, receipt_path
+    from .home import config
+    rec = load_json(receipt_path(mod_id), {})
+    folder = Path(rec["folder"]).name if rec.get("folder") else folder_name(config().get("deploy_prefix") or "ZZZ", mod_id)
+    return f"{folder}/{pak_name}_9999999_P"
+
+
+def losing(rows: list[dict]) -> list[dict]:
+    """Rows whose predicted winner is another mod."""
+    return [r for r in rows if r.get("ours_wins") is False]
