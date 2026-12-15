@@ -192,6 +192,20 @@ with the ranking (moved V05 up), found nothing new.
 | V12 | Docs, version 1.8.0, CHANGELOG, STATE, SKILL, AGENTS, VALIDATION | complete | V01-V11 | cmd:python tools/verify.py | cmd:python tools/verify.py @ 01768c3 tree exit=0 (version mirrors test, wheel 69 files, release reproducible) |
 | V13 | Release v1.8.0: gate, push, CI green on the exact commit, tag, assets verified, alerts, install, doctor | complete | V12 | cmd:gh release view v1.8.0 | cmd:gh release view v1.8.0 (2026-12-15): published 2026-12-08T20:34Z with MarvelRivals-Forge-1.8.0.zip, SHA256SUMS, manifest.json, build-receipt.json; 1.8.1 and 1.8.2 released since |
 
+## Tasks v1.9.0 (audit 2026-12-15; moved from PLAN.md at the v1.9.0 release)
+
+| ID | Task | Status | Verify | Evidence |
+|---|---|---|---|---|
+| R1 | Phys readback composes `set` ops over `add_chain` params (build stopped PHYS_READBACK_FAILED on a legitimate edit; fix text no longer sends users to `phys reset`) | complete | cmd:python tools/verify.py --quick | tests test_set_after_add_chain_verifies_the_composed_value, test_set_after_add_chain_builds; released @ f468bfc |
+| R2 | `rebase` drops gone unedited packages (lock packages + texture/material/physics records, warning, `dropped_unedited`); gone edited ones keep REBASE_PACKAGE_GONE | complete | cmd:python tools/verify.py --quick | tests test_rebase_drops_gone_unedited_package, test_rebase_refuses_gone_edited_package; released @ f468bfc |
+| R3 | Records to current truth: PLAN live rows, STATE, QUALITY | complete | file: PLAN.md, STATE.md, QUALITY.md | quality_record.py check |
+| R4 | Agent contract: brief `capabilities` + `--full`, bounded listings, usage envelope `error`/`fix`/`next`, `phys presets` without a project, doctor skill drift by content hash + vanished config paths, one contract home | complete | cmd:python tools/verify.py | tests test_default_listings_stay_under_the_ceiling, test_usage_error_envelope_names_the_next_command (and its Python 3.15 wording, test_usage_error_reads_argparse_suggestion_wording), test_installed_skill_drift_by_content_hash, test_agent_contract_has_one_home |
+| R6 | Field lessons into knowledge/skill; owner verdict on Tinsel Tail Acorn verbatim (VALIDATION, QUALITY) | complete | file: knowledge/quality.md, SKILL.md, VALIDATION.md | lesson.py done for both inbox files |
+| R7 | `conflicts` and V-CONFLICT name a `predicted_winner` per package (labelled assumption A3) | complete | cmd:python tools/verify.py --quick | tests test_conflicts_name_the_predicted_winner, test_scan_flags_and_conflicts; live `conflicts --mine` on forge-v1-test |
+| R8 | Public test carried a private account literal; extra private tokens now come from `MRFORGE_PRIVATE_TOKENS` | complete | cmd:git grep -i for the old literal (none) | test_no_machine_paths_in_tracked_files |
+| R9 | Warn-only outlier check on `phys add-chain`/`set` | complete | cmd:python tools/verify.py --quick | test_outlier_warnings |
+| R10 | `clean` lists Unreal cook output, reports the plugin cache size only; `build_release.py` keeps the current zip plus one rollback | complete | cmd:python tools/verify.py --quick | test_unreal_cook_output_listed_plugin_cache_kept, test_release_keeps_current_and_one_rollback_zip |
+| R5 | Release v1.9.0 by the documented path | complete | cmd:gh release view v1.9.0 | cmd:python tools/verify.py @ f468bfc exit=0; cmd:python tools/verify.py --quick --live @ f468bfc exit=0; CI 49637555962 + tag CI 49637949666 + CodeQL 49637555488 green on f468bfc; alerts 0/0/0; v1.9.0 published with MarvelRivals-Forge-1.9.0.zip (sha256 ddf70bc1...9c4d28), SHA256SUMS, manifest.json, build-receipt.json, downloads equal SHA256SUMS and the local build; Install.ps1 -Skills (Windows PowerShell 5.1) exit 0; mrforge doctor exit 0, skill_copies ok |
 
 ## Archived planning notes (moved from PLAN.md on 2026-12-15)
 
