@@ -56,6 +56,20 @@ def load_json(path: Path, default=None):
         raise
 
 
+def replace_retry(src, dst, tries: int = 20, wait: float = 0.05) -> None:
+    """os.replace that retries briefly on PermissionError: on Windows a reader (a virus scanner, the indexer, another
+    forge process) holding the target for a moment makes the rename fail."""
+    import time
+    for i in range(tries):
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError:
+            if i == tries - 1:
+                raise
+            time.sleep(wait)
+
+
 def save_json(path: Path, value) -> None:
     """Atomic write: a crash never leaves a half-written JSON file behind."""
     path = Path(path)
@@ -70,7 +84,7 @@ def save_json(path: Path, value) -> None:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
             json.dump(value, f, indent=2, ensure_ascii=False)
             f.write("\n")
-        os.replace(tmp, path)
+        replace_retry(tmp, path)
     finally:
         if os.path.exists(tmp):
             os.unlink(tmp)
@@ -93,7 +107,7 @@ def write_zip(out: Path, entries: list[tuple[str, bytes]]) -> None:
             zi.external_attr = 0o644 << 16
             zi.create_system = 0
             zf.writestr(zi, data)
-    tmp.replace(out)
+    replace_retry(tmp, out)
 
 
 def sha256_file(path: Path) -> str:

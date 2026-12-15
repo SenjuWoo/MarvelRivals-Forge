@@ -218,7 +218,9 @@ def run(root: Path, game_arg=None, force_meshes: bool = False, mesh_check: bool 
         probs = _readback(out, usmap, lambda j, o=all_ops.get(key, []), x=d: PH.verify(j, o, x))
         if probs:
             raise ForgeError("PHYS_READBACK_FAILED", f"{key}: {'; '.join(probs[:6])}",
-                             "the edit did not survive serialization; mrforge phys reset and retry with other values")
+                             "the built asset differs from the recorded edits: compare mrforge phys list (composed "
+                             f"values) with build/physics/{key}.json; if it repeats, report it with work/phys_ops.json "
+                             "(your edits stay recorded)")
         phys_checks[key] = {"ok": True, "ops": len(all_ops.get(key, []))}
         staged.append(rec["package"])
         inputs[P.rel_project(root, jp)] = sha256_file(jp)

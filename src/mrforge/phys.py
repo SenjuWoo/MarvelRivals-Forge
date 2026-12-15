@@ -554,6 +554,33 @@ def add_chain(d: dict, root_bone: str, params: dict, host: str | None = None) ->
     return {"host": host, "chain": int(el["Name"]), "root": root_bone, "params": {k: get_param(el, k) for k in PARAMS}}
 
 
+# Outlier envelope (warn only; authors sometimes mean it). The forge's own guidance (knowledge quality rule 7: Radius 5,
+# Stiffness 0.04) stays inside it. Field report 2026-12-11: Radius 8, Stiffness 0.03, GravityScale 0, DummyBoneLength 0
+# on an added chain went unnoticed, and retuning them to `firm` did not change the in-game shape.
+OUTLIER_RADIUS = 3 * max(p["Radius"] for p in PRESETS.values())            # 6.0
+OUTLIER_STIFFNESS = 0.5 * min(p["Stiffness"] for p in PRESETS.values())    # 0.02
+
+
+def outlier_warnings(params: dict, added: bool) -> list[str]:
+    """Warnings for chain parameters far outside every preset; `added`: the params of a new chain (add-chain)."""
+    out = []
+    r, s = params.get("Radius"), params.get("Stiffness")
+    if isinstance(r, (int, float)) and not isinstance(r, bool) and r > OUTLIER_RADIUS:
+        out.append(f"Radius {r:g} is over 3x every preset ({OUTLIER_RADIUS:g}); a large collision radius pushes the "
+                   "chain off the body")
+    if isinstance(s, (int, float)) and not isinstance(s, bool) and s < OUTLIER_STIFFNESS:
+        out.append(f"Stiffness {s:g} is under half the softest preset ({OUTLIER_STIFFNESS:g}); the bones barely "
+                   "return to the animated pose")
+    if added:
+        for k in ("GravityScale", "DummyBoneLength"):
+            if k in params and isinstance(params[k], (int, float)) and params[k] == 0:
+                out.append(f"{k} 0 on an added chain: every preset sets it (" +
+                           ", ".join(f"{n} {p[k]:g}" for n, p in PRESETS.items()) + ")")
+    if out:
+        out.append("warn only, the edit is recorded; presets: mrforge phys presets")
+    return out
+
+
 def parse_params(pairs: list[str] | None, preset: str | None) -> dict:
     if preset and preset not in PRESETS:
         raise UsageError(f"unknown preset {preset!r}", f"one of: {', '.join(PRESETS)}")
@@ -610,7 +637,10 @@ def apply_ops(d: dict, ops: list[dict]) -> list[dict]:
 
 def verify(d: dict, ops: list[dict], expected: dict | None = None) -> list[str]:
     """Problems: an op whose result is not in d (d = JSON read back from a built asset). Limit scales are relative,
-    so they are checked against `expected` (the edited JSON the asset was built from); without it they are skipped."""
+    so they are checked against `expected` (the edited JSON the asset was built from); without it they are skipped.
+
+    Chain parameters are compared with their final value: the ops are folded in recorded order, so a `set` after an
+    `add_chain` (same chain) wins over the preset value the chain was added with (field report 2026-12-11)."""
     probs = []
     ops = json_ops(ops)
     if not ops:
@@ -621,26 +651,36 @@ def verify(d: dict, ops: list[dict], expected: dict | None = None) -> list[str]:
         return [e.message]
     if expected is not None:
         probs += verify_limits(d, expected, ops)
-    for op in ops:
+    added_at = {op["root"]: i for i, op in enumerate(ops) if op["op"] == "add_chain"}
+    want: dict[tuple[str, int], dict] = {}  # (node, chain index) -> {param: final value}
+    handles: dict[tuple[str, int], dict] = {}
+    for i, op in enumerate(ops):
         if op["op"] == "limits":
             continue
-        params = op.get("params", {}) if op["op"] == "add_chain" else {op["param"]: op["value"]}
         if op["op"] == "add_chain":
             hits = [(n, c, ch) for n, c, ch in chains if op["root"] in roots_of(ch)]
             if not hits:
                 probs.append(f"chain rooted at {op['root']} missing")
                 continue
+            params = op.get("params", {})
         else:
-            hits = select_chains(d, op.get("node"), op.get("bone"), op.get("chain"))
+            # A chain added by a later op did not exist when this set ran at build time: it does not count here.
+            hits = [(n, c, ch) for n, c, ch in select_chains(d, op.get("node"), op.get("bone"), op.get("chain"))
+                    if not any(added_at.get(r, -1) > i for r in roots_of(ch))]
             if not hits:
                 probs.append(f"no chain matches {op.get('node') or ''}{op.get('bone') or ''}")
                 continue
+            params = {op["param"]: op["value"]}
         for n, c, ch in hits:
-            for k, want in params.items():
-                got = get_param(ch, k)
-                ok = (bool(got) == bool(want)) if k in BOOL_PARAMS else (isinstance(got, float) and abs(got - float(want)) < 1e-4)
-                if not ok:
-                    probs.append(f"{n}[{c}].{k} = {got}, expected {want}")
+            want.setdefault((n, c), {}).update(params)
+            handles[(n, c)] = ch
+    for (n, c), params in want.items():
+        ch = handles[(n, c)]
+        for k, value in params.items():
+            got = get_param(ch, k)
+            ok = (bool(got) == bool(value)) if k in BOOL_PARAMS else (isinstance(got, float) and abs(got - float(value)) < 1e-4)
+            if not ok:
+                probs.append(f"{n}[{c}].{k} = {got}, expected {value}")
     return probs
 
 

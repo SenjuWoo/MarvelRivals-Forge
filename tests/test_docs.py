@@ -1,7 +1,12 @@
-"""Release hygiene: version mirrors agree; tracked public files carry no machine paths or personal names."""
+"""Release hygiene: version mirrors agree; tracked public files carry no machine paths or personal names; every file
+the agent docs name ships in the release archive; the agent contract has one home."""
+import importlib.util
+import os
 import re
 import subprocess
+import tempfile
 import unittest
+from pathlib import Path
 
 from helpers import ROOT
 
@@ -23,7 +28,11 @@ class Docs(unittest.TestCase):
         except (OSError, subprocess.CalledProcessError):
             self.skipTest("not a git checkout")
         drive = re.compile(r"(?<![A-Za-z0-9])[A-Za-z]:[\\/](?!/)")
-        personal = re.compile(r"private-name|\\Users\\[A-Za-z]|/Users/[A-Za-z]|SteamLibrary|Vortex Mods", re.I)
+        # Generic home-path shapes; extra private tokens (names, handles other than the public one) come from the
+        # environment so this public file never carries them itself.
+        extra = [re.escape(t.strip()) for t in os.environ.get("MRFORGE_PRIVATE_TOKENS", "").split(",") if t.strip()]
+        personal = re.compile("|".join([r"\\Users\\[A-Za-z]", r"/Users/[A-Za-z]", "SteamLibrary", "Vortex Mods"]
+                                       + extra), re.I)
         bad = []
         for f in files:
             p = ROOT / f
@@ -44,6 +53,57 @@ class Docs(unittest.TestCase):
                 if m and (": " in m.group(2) or m.group(2).rstrip().endswith(":")):
                     bad.append(f"{wf.name}:{n}: {line.strip()}")
         self.assertEqual(bad, [])
+
+    def _builder(self):
+        spec = importlib.util.spec_from_file_location("build_release", ROOT / "tools" / "build_release.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+
+    def test_documented_files_ship_in_the_release_archive(self):
+        """Every repo file AGENTS.md, CLAUDE.md, README.md or the skill names is in the release archive's file list."""
+        try:
+            shipped = set(self._builder().tracked())
+        except (OSError, subprocess.CalledProcessError, SystemExit):
+            self.skipTest("not a git checkout")
+        docs = ["AGENTS.md", "CLAUDE.md", "README.md", "skills/marvelrivals-forge/SKILL.md"]
+        span = re.compile(r"`([^`\n]+)`")
+        token = re.compile(r"(?<![\w/.<>-])([A-Za-z0-9_.\-/]+\.(?:py|md|ps1|cmd|bat|json|toml|yml))(?![\w/])")
+        named = set()
+        for doc in docs:
+            for s in span.findall((ROOT / doc).read_text(encoding="utf-8")):
+                for t in token.findall(s):
+                    t = t.removeprefix("./")
+                    top = "/" not in t and (t.endswith((".py", ".ps1", ".cmd", ".bat")) or t[:1].isupper())
+                    if t.startswith(("tools/", "src/", "tests/", "docs/", "skills/", ".github/")) or top:
+                        named.add(t)
+        named.discard("LOCAL.md")  # private by design, git-ignored
+        self.assertTrue({"forge_mcp.py", "Install.ps1", "tools/verify.py", "tools/build_release.py"} <= named, named)
+        self.assertEqual(sorted(n for n in named if n not in shipped), [])
+
+    def test_release_keeps_current_and_one_rollback_zip(self):
+        b = self._builder()
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            for v in ("1.8.0", "1.8.1", "1.8.2", "1.9.0", "2.0.0"):
+                (out / f"MarvelRivals-Forge-{v}.zip").write_bytes(b"z")
+            (out / "marvelrivals-forge-1.7.0.zip").write_bytes(b"z")  # not the builder's name: left alone
+            self.assertEqual(b.prune(out, "1.9.0"), ["MarvelRivals-Forge-1.8.0.zip", "MarvelRivals-Forge-1.8.1.zip"])
+            self.assertEqual(sorted(p.name for p in out.iterdir()),
+                             ["MarvelRivals-Forge-1.8.2.zip", "MarvelRivals-Forge-1.9.0.zip",
+                              "MarvelRivals-Forge-2.0.0.zip", "marvelrivals-forge-1.7.0.zip"])
+
+    def test_agent_contract_has_one_home(self):
+        """AGENTS.md holds the contract; CLAUDE.md only imports it; the skill points at the CLI instead of copying it."""
+        self.assertEqual((ROOT / "CLAUDE.md").read_text(encoding="utf-8").strip(), "@AGENTS.md")
+        agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
+        self.assertLess(len(agents.encode("utf-8")), 8192)
+        skill = (ROOT / "skills" / "marvelrivals-forge" / "SKILL.md").read_text(encoding="utf-8")
+        self.assertNotIn("Agent contract (all forges)", skill)
+        self.assertIn("mrforge capabilities", skill)
+        self.assertNotIn("``mrforge", agents + skill)  # the stamped block's broken double-backtick markup
+        for claim in ("--full", "error", "next", "capabilities"):
+            self.assertIn(claim, agents)
 
     def test_every_error_has_a_fix(self):
         """An error without a fix leaves the caller guessing: every raise site passes one."""

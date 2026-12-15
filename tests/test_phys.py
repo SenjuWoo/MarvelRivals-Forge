@@ -72,6 +72,35 @@ class PhysJson(ForgeCase):
         with self.assertRaises(ForgeError):
             PH.apply_ops(self.d, [{"op": "set", "bone": "nothing*", "param": "Damping", "value": 1}])
 
+    def test_set_after_add_chain_verifies_the_composed_value(self):
+        """Field report 2026-12-11: add-chain jiggle + set Radius 5 built correctly, then the readback demanded the
+        preset's Radius 2.0 and stopped the build."""
+        ops = [{"op": "set", "bone": "*", "param": "Damping", "value": 0.5},  # before the chain existed: not on it
+               {"op": "add_chain", "root": "L_Breast_01_Jnt", "params": PH.parse_params(None, "jiggle")},
+               {"op": "set", "bone": "*Breast*", "param": "Radius", "value": 5.0},
+               {"op": "set", "bone": "L_Breast_01_Jnt", "param": "Stiffness", "value": 0.1}]
+        PH.apply_ops(self.d, ops)
+        built = copy.deepcopy(self.d)
+        self.assertEqual(PH.verify(built, ops, self.d), [])
+        self.assertEqual(PH.verify(built, ops), [])  # validate's path (no expected JSON) composes too
+        ch = next(c for _, _, c in PH.select_chains(built, bone="L_Breast_01_Jnt"))
+        self.assertEqual((PH.get_param(ch, "Radius"), PH.get_param(ch, "Damping")), (5.0, 0.15))
+        PH.set_param(ch, "Radius", 2.0)  # a readback that lost the set: still caught
+        probs = PH.verify(built, ops, self.d)
+        self.assertEqual(probs, ["AnimGraphNode_KawaiiPhysics_1[1].Radius = 2.0, expected 5.0"])
+
+    def test_outlier_warnings(self):
+        self.assertEqual(PH.outlier_warnings(PH.parse_params(None, "bouncy"), added=True), [])
+        self.assertEqual(PH.outlier_warnings({"Radius": 5.0, "Stiffness": 0.04}, added=True), [],
+                         "knowledge quality rule 7 field values stay quiet")
+        w = PH.outlier_warnings({"Radius": 8.0, "Stiffness": 0.03, "GravityScale": 0.0, "DummyBoneLength": 0.0},
+                                added=True)
+        self.assertEqual(len(w), 4)  # Radius, GravityScale, DummyBoneLength + the "warn only" line
+        self.assertTrue(any("Radius 8" in x for x in w))
+        self.assertFalse(any("Stiffness" in x for x in w), "0.03 is above half the softest preset")
+        self.assertTrue(any("Stiffness 0.01" in x for x in PH.outlier_warnings({"Stiffness": 0.01}, added=False)))
+        self.assertEqual(PH.outlier_warnings({"GravityScale": 0.0}, added=False), [], "a vanilla chain may have 0")
+
     def test_limits_scale_and_verify(self):
         lim = PH.limits_listing(self.d)
         self.assertEqual(lim["driving_bones"]["thigh_l"], {"capsule": 2, "sphere": 1, "radius_min": 0.0, "radius_max": 10.0})
@@ -164,6 +193,26 @@ class PhysPipeline(ForgeCase):
         self.assertEqual(code, 0, d)
         code, d = self.run_cli("build")
         self.assertEqual(d["errors"][0]["code"], "NOTHING_TO_BUILD")
+
+    def test_set_after_add_chain_builds(self):
+        self.run_cli("extract", "--physics")
+        code, d = self.run_cli("phys", "add-chain", "--root", "L_Breast_01_Jnt", "--preset", "jiggle")
+        self.assertEqual(code, 0, d)
+        code, d = self.run_cli("phys", "set", "Radius", "5", "--bone", "*Breast*")
+        self.assertEqual(code, 0, d)
+        self.assertFalse(any("Radius" in w for w in d["warnings"]), d["warnings"])
+        code, d = self.run_cli("phys", "set", "Radius", "8", "--bone", "*Breast*")
+        self.assertEqual(code, 0, d)  # warn only: recorded
+        self.assertTrue(any("Radius 8" in w for w in d["warnings"]), d["warnings"])
+        code, d = self.run_cli("build")
+        self.assertEqual(code, 0, d)
+        code, d = self.run_cli("validate")
+        self.assertEqual({r["rule"]: r["status"] for r in d["data"]["rules"]}["V-PHYS"], "pass", d)
+
+    def test_presets_need_no_project(self):
+        code, d = self.cli("phys", "presets", cwd=self.tmp)
+        self.assertEqual(code, 0, d)
+        self.assertIn("jiggle", d["data"]["chain_presets"])
 
     def test_rebase_after_game_patch(self):
         self.run_cli("extract", "--physics")

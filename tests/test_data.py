@@ -170,8 +170,44 @@ class Mods(ForgeCase):
         c = conflicts(mods)
         self.assertEqual(len(c), 1)
         self.assertEqual(len(c[0]["mods"]), 2)
+        self.assertEqual(c[0]["predicted_winner"], "AAB-two/Two_9999999_P")
+        self.assertNotIn("note", c[0])
         mods2 = scan(self.mods_dir)  # cached path
         self.assertEqual(mods2[0]["packages"], [pkg])
+        phys = f"Marvel/Content/Marvel/Characters/1061/{SKIN}/Post_{SKIN}_Physics.uasset"
+        c = conflicts([{"folder": "ZZZ-a", "name": "A", "packages": [phys]}, {"folder": "AAA-b", "name": "B", "packages": [phys]}])
+        self.assertEqual((c[0]["predicted_winner"], c[0]["mods"][0]), ("ZZZ-a/A", "AAA-b/B"))
+        self.assertIn("deforms the mesh", c[0]["note"])
+
+    def test_listings_stay_under_the_ceiling(self):
+        from mrforge.cli import LISTING_CEILING
+        shared = f"Marvel/Content/Marvel/Characters/1061/{SKIN}/Post_{SKIN}_Physics.uasset"
+        for i in range(150):
+            fake_mod(self.mods_dir, f"Mod folder number {i:03d} with a long name", f"Mod{i:03d}_9999999_P",
+                     [f"Marvel/Content/Marvel/Characters/1061/{SKIN}/Textures/T_x{i}.uasset", shared]
+                     + [f"Marvel/Content/Marvel/Characters/1061/{SKIN}/Textures/T_pair{i // 2}.uasset"])
+        code, full = self.cli("mods", "list", "--full")
+        self.assertEqual([m["error"] for m in full["data"]["mods"] if m.get("error")], [])
+        code, d = self.cli("mods", "list", "--packages")
+        self.assertEqual(code, 0, d)
+        self.assertLess(len(json.dumps(d).encode("utf-8")), LISTING_CEILING)
+        self.assertTrue(d["data"]["truncated"])
+        self.assertEqual((d["data"]["count"], d["data"]["total"]), (150, 150))
+        self.assertIn("--full", d["data"]["next"])
+        code, d = self.cli("mods", "list", "--full")
+        self.assertEqual(len(d["data"]["mods"]), 150)
+        self.assertIn("path", d["data"]["mods"][0])
+        code, d = self.cli("mods", "list", "--grep", "number 007")
+        self.assertEqual([m["name"] for m in d["data"]["mods"]], ["Mod007_9999999_P"])
+        code, d = self.cli("conflicts")
+        self.assertEqual(code, 0, d)
+        self.assertLess(len(json.dumps(d).encode("utf-8")), LISTING_CEILING)
+        self.assertEqual((d["data"]["count"], d["data"]["total"]), (76, 76))  # 75 pairs + the shared asset
+        row = next(r for r in d["data"]["conflicts"] if r["package"].endswith("_physics.uasset"))
+        self.assertEqual((row["providers"], len(row["mods"])), (150, 5))
+        self.assertTrue(row["predicted_winner"].startswith("Mod folder number 149"))
+        code, d = self.cli("conflicts", "--full")
+        self.assertEqual(len(d["data"]["conflicts"]), 76)
 
 
 class Project(ForgeCase):
@@ -237,6 +273,33 @@ class Doctor(ForgeCase):
         self.assertEqual(ids["project_galacta"], "ok")
         detail = next(c["detail"] for s in d["sections"].values() for c in s if c["id"] == "project_galacta")
         self.assertIn("!ProjectGalacta_9999999_P", detail)
+
+    def test_installed_skill_drift_by_content_hash(self):
+        from mrforge.doctor import SKILL, skill_checks
+        src = self.tmp / "src-skill"
+        src.mkdir()
+        (src / "SKILL.md").write_bytes(b"---\nversion: 9.9.9\n---\nbody\n")
+        a, b = self.tmp / "agent-a", self.tmp / "agent-b"
+        for t in (a, b):
+            (t / SKILL).mkdir(parents=True)
+            (t / SKILL / "SKILL.md").write_bytes(b"---\r\nversion: 9.9.9\r\n---\r\nbody\r\n")  # CRLF copy: same content
+        self.assertEqual(skill_checks(src, [a, b])[0]["status"], "ok")
+        (b / SKILL / "SKILL.md").write_bytes(b"---\nversion: 9.9.9\n---\nold body\n")  # same stamp, other text
+        row = skill_checks(src, [a, b])[0]
+        self.assertEqual(row["status"], "warn")
+        self.assertIn(str(b / SKILL), row["detail"])
+        self.assertIn("Install.ps1 -Skills", row["fix"])
+        self.assertEqual(skill_checks(src, [self.tmp / "no-agent"])[0]["detail"], "no agent skill folder on this PC")
+        self.assertEqual(skill_checks(self.tmp / "nothing", [a])[0]["status"], "skip")
+
+    def test_configured_paths_that_vanished(self):
+        from mrforge.doctor import config_checks
+        from mrforge.home import save_config
+        self.assertEqual(config_checks()[0]["status"], "ok")
+        save_config({"ue_root": str(self.tmp / "gone-ue")})
+        row = config_checks()[0]
+        self.assertEqual(row["status"], "warn")
+        self.assertIn("ue_root", row["detail"])
 
     def test_missing_game(self):
         from mrforge.doctor import run_doctor

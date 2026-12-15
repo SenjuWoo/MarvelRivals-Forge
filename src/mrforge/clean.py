@@ -7,7 +7,9 @@ Classes:
 - build caches (index, vanilla extracts, mappings) of game builds older than the newest `keep` builds; the installed
   build is always kept,
 - per-process fmodel-mcp files (`cache/fmcp/<name>-<pid>.json`) and vanilla views whose process has exited,
-- tool folders and downloaded assets that tools.lock.json no longer names.
+- tool folders and downloaded assets that tools.lock.json no longer names,
+- Unreal cook output every cook regenerates (`ue/Marvel/Saved`: Cooked, MaterialStats*, older logs); the plugin
+  build cache under `ue/Marvel/Intermediate` is reported as information only and never removed.
 """
 from __future__ import annotations
 
@@ -52,6 +54,26 @@ def _builds(cache: Path) -> dict[int, list[Path]]:
     return out
 
 
+def ue_output(h: Path) -> list[dict]:
+    """Output of the Unreal cook project that every cook regenerates: Saved/Cooked (wiped before each cook anyway),
+    Saved/MaterialStats*, and every Saved/Logs log but the newest. Intermediate/ (the plugin build cache; deleting it
+    forces a slow plugin rebuild) is never listed: run() reports its size as information only."""
+    saved = h / "ue" / "Marvel" / "Saved"
+    out = []
+    if not saved.is_dir():
+        return out
+    cooked = saved / "Cooked"
+    if cooked.is_dir():
+        out.append(_item(cooked, "Unreal cook output (rebuilt by every mesh/lobby cook)", "ue-output"))
+    for d in sorted(saved.glob("MaterialStats*")):
+        if d.is_dir():
+            out.append(_item(d, "Unreal material statistics (rebuilt by every cook)", "ue-output"))
+    logs = sorted((saved / "Logs").glob("*.log"), key=lambda p: p.stat().st_mtime) if (saved / "Logs").is_dir() else []
+    for f in logs[:-1]:
+        out.append(_item(f, "Unreal log of an earlier run (the newest is kept)", "ue-output"))
+    return out
+
+
 def plan(keep: int = 2, installed: int | None = None, game_root: Path | None = None) -> list[dict]:
     h = home()
     cache = h / "cache"
@@ -76,6 +98,7 @@ def plan(keep: int = 2, installed: int | None = None, game_root: Path | None = N
             if pid.isdigit() and not pid_alive(int(pid)):
                 items.append(_item(Path(v), f"hardlink view of exited process {pid} (links only, game files stay)",
                                    "process-file", links=True))
+    items += ue_output(h)
     try:
         lk = T.lock()
     except (OSError, ValueError):
@@ -121,9 +144,17 @@ def run(apply: bool = False, keep: int = 2, game_arg=None) -> dict:
                 failed.append({"path": it["path"], "error": str(e)})
         _forget_removed_mappings()
     total = sum(i["bytes"] for i in items)
-    return {"applied": apply, "installed_build": installed, "keep_builds": keep, "items": items,
+    by_kind: dict[str, dict] = {}
+    for i in items:
+        k = by_kind.setdefault(i["kind"], {"count": 0, "mb": 0.0})
+        k["count"] += 1
+        k["mb"] = round(k["mb"] + i["bytes"] / 1e6, 1)
+    kept = home() / "ue" / "Marvel" / "Intermediate"
+    info = {"ue_intermediate_mb": round(_size(kept) / 1e6, 1), "note": "Unreal plugin build cache: never removed "
+            "(deleting it forces a slow plugin rebuild at the next lobby cook)"} if kept.is_dir() else None
+    return {"applied": apply, "installed_build": installed, "keep_builds": keep, "by_kind": by_kind, "items": items,
             "count": len(items), "bytes": total, "mb": round(total / 1e6, 1),
-            "removed": len(removed), "failed": failed}
+            "removed": len(removed), "failed": failed, **({"kept": info} if info else {})}
 
 
 def _forget_removed_mappings() -> None:

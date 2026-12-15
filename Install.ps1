@@ -37,10 +37,14 @@ if (-not $py) { throw 'Python 3.11+ was not found on PATH. Install it from pytho
 & $py.Source -c "import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)"
 if ($LASTEXITCODE -ne 0) { throw 'Python 3.11 or newer is required.' }
 
+# Build the venv from the base interpreter, never from another tool's venv that happens to be first on PATH.
+$basePy = (& $py.Source -c "import sys; print(getattr(sys, '_base_executable', sys.executable))" | Select-Object -Last 1)
+if ($LASTEXITCODE -ne 0 -or -not $basePy -or -not (Test-Path -LiteralPath $basePy)) { $basePy = $py.Source }
+
 $venv = Join-Path $root '.venv'
 $vpy = Join-Path $venv 'Scripts\python.exe'
 if (-not (Test-Path $vpy)) {
-  & $py.Source -m venv $venv
+  & $basePy -m venv $venv
   if ($LASTEXITCODE -ne 0) { throw "venv creation failed ($LASTEXITCODE)" }
 }
 & $vpy -m pip install --disable-pip-version-check --quiet -e $root

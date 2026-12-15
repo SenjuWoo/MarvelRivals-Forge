@@ -141,6 +141,54 @@ class Pipeline(ForgeCase):
         self.assertEqual(code, 0, d)
         self.assertEqual([c["package"] for c in d["data"]["conflicts"]], [mesh_pkg])
 
+    def _patch_without(self, *stems):
+        """A game patch that deletes vanilla packages (S11.5 removed T_1032304_Head_N)."""
+        fv_path = self.paks / "fake_vanilla.json"
+        fv = json.loads(fv_path.read_text(encoding="utf-8"))
+        fv["packages"] = {k: v for k, v in fv["packages"].items() if Path(k).stem not in stems}
+        fv_path.write_text(json.dumps(fv), encoding="utf-8")
+        return self.patch_game()
+
+    def test_rebase_drops_gone_unedited_package(self):
+        self._built()  # Body_01_D tinted
+        self.run_cli("extract", "--textures", "T_*_Body_01_N")
+        gone = f"Marvel/Content/Marvel/Characters/1061/{SKIN}/Textures/T_{SKIN}_Body_01_N.uasset"
+        new = self._patch_without(f"T_{SKIN}_Body_01_N")
+        code, d = self.run_cli("rebase")
+        self.assertEqual(code, 0, d)
+        self.assertEqual(d["data"]["packages"]["dropped_unedited"], [gone])
+        self.assertTrue(any(f"T_{SKIN}_Body_01_N" in w for w in d["warnings"] + d["data"].get("warnings", [])), d)
+        lk = json.loads((self.root / "vanilla.lock.json").read_text(encoding="utf-8"))
+        self.assertNotIn(gone, lk["packages"])
+        self.assertNotIn(f"T_{SKIN}_Body_01_N", lk["textures"])
+        self.assertEqual(lk["changelist"], new)
+        code, d = self.run_cli("build")
+        self.assertEqual(code, 0, d)
+
+    def test_rebase_refuses_gone_edited_package(self):
+        self._built()  # Body_01_D tinted
+        self._patch_without(f"T_{SKIN}_Body_01_D")
+        code, d = self.run_cli("rebase")
+        self.assertEqual(d["errors"][0]["code"], "REBASE_PACKAGE_GONE", d)
+        self.assertIn(f"T_{SKIN}_Body_01_D", d["errors"][0]["message"])
+
+    def test_conflicts_name_the_predicted_winner(self):
+        self._built()
+        pkg = f"Marvel/Content/Marvel/Characters/1061/{SKIN}/Textures/T_{SKIN}_Body_01_D.uasset"
+        fake_mod(self.mods_dir, "AAA-other", "Other_9999999_P", [pkg])
+        code, d = self.run_cli("conflicts", "--mine")
+        row = d["data"]["conflicts"][0]
+        self.assertEqual((row["predicted_winner"], row["ours_wins"]), ("ZZZ-mrforge-red-cat/RedCat_9999999_P", True))
+        self.assertIn("assumption A3", row["basis"])
+        fake_mod(self.mods_dir, "zzz-zz-later", "Later_9999999_P", [pkg])  # sorts after ZZZ-mrforge-..., any case
+        code, d = self.run_cli("conflicts", "--mine")
+        row = d["data"]["conflicts"][0]
+        self.assertEqual((row["predicted_winner"], row["ours_wins"]), ("zzz-zz-later/Later_9999999_P", False))
+        self.assertEqual(row["mods"], ["AAA-other/Other_9999999_P", "zzz-zz-later/Later_9999999_P"])
+        self.assertTrue(any("zzz-zz-later" in w and "out of ~mods" in w for w in d["warnings"]), d["warnings"])
+        code, r = self._rules()
+        self.assertIn("predicted winner zzz-zz-later/Later_9999999_P", r["V-CONFLICT"]["detail"])
+
     def test_deploy_undeploy_exact(self):
         self._built()
         foreign = fake_mod(self.mods_dir, "AAA-keep", "Keep_9999999_P", ["Marvel/Content/a.uasset"])

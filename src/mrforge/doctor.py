@@ -31,7 +31,71 @@ def payload_checks() -> list[dict]:
         out.append(_c("tools_lock", "ok", f"{len(lk['tools'])} pinned tools"))
     except (OSError, ValueError) as e:
         out.append(_c("tools_lock", "fail", str(e), "reinstall the forge (src/mrforge/tools.lock.json is missing or unreadable)"))
+    out += skill_checks()
+    out += config_checks()
     return out
+
+
+SKILL = "marvelrivals-forge"
+
+
+def tree_hash(d: Path) -> str | None:
+    """Content hash of a folder: relative paths and file bytes, line endings normalised (a copy keeps its meaning
+    when git or an editor rewrote CRLF/LF). Never a version stamp."""
+    import hashlib
+    if not d.is_dir():
+        return None
+    h = hashlib.sha256()
+    for f in sorted(p for p in d.rglob("*") if p.is_file() and "__pycache__" not in p.parts):
+        h.update(f.relative_to(d).as_posix().encode("utf-8") + b"\0")
+        h.update(f.read_bytes().replace(b"\r\n", b"\n") + b"\0")
+    return h.hexdigest()
+
+
+def skill_targets() -> list[Path]:
+    """Where Install.ps1 -Skills puts the skill (only the agent folders that exist)."""
+    return [Path.home() / ".claude" / "skills", Path.home() / ".agents" / "skills"]
+
+
+def skill_checks(src: Path | None = None, targets: list[Path] | None = None) -> list[dict]:
+    """Installed skill copies compared with the source skill by content hash."""
+    src = src or Path(__file__).resolve().parents[2] / "skills" / SKILL
+    want = tree_hash(src)
+    if want is None:
+        return [_c("skill_copies", "skip", "no source skill next to this install (package install)",
+                   "the skill ships in the release ZIP / checkout: Install.ps1 -Skills from there")]
+    rows, stale, missing, seen = [], [], [], 0
+    for t in targets if targets is not None else skill_targets():
+        if not t.is_dir():
+            continue
+        seen += 1
+        have = tree_hash(t / SKILL)
+        if have is None:
+            missing.append(str(t / SKILL))
+        elif have != want:
+            stale.append(str(t / SKILL))
+    if stale:
+        rows.append(_c("skill_copies", "warn", f"installed skill differs from source: {', '.join(stale)}",
+                       "run Install.ps1 -Skills from a normal terminal (refreshes the copies)"))
+    elif missing:
+        rows.append(_c("skill_copies", "warn", f"skill not installed in: {', '.join(missing)}",
+                       "optional: Install.ps1 -Skills from a normal terminal"))
+    else:
+        rows.append(_c("skill_copies", "ok", f"{seen} installed skill cop{'y matches' if seen == 1 else 'ies match'} "
+                       "the source (content hash)" if seen else "no agent skill folder on this PC"))
+    return rows
+
+
+def config_checks() -> list[dict]:
+    """Paths saved in the forge config (setup --game/--ue/--projects-root) that no longer exist."""
+    from .home import config
+    cfg = config()
+    gone = {k: v for k, v in cfg.items() if k in ("game", "ue_root", "projects_root") and v and not Path(v).exists()}
+    if gone:
+        return [_c("config_paths", "warn", f"configured paths no longer exist: {gone}",
+                   "mrforge setup --game <folder> / --ue <folder> / --projects-root <folder> with the current place, "
+                   "or remove the key from .mrforge/config.json")]
+    return [_c("config_paths", "ok", "every configured path exists")]
 
 
 def toolchain_checks() -> tuple[list[dict], dict]:
