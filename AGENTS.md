@@ -80,9 +80,14 @@ deploy, checkload, selftest, doctor, clean, knowledge, ue, uat, mesh, uebuild, u
 - Vanilla always comes from the game containers. Never obfuscate, strip or encrypt a mod.
 - Load and gameplay are proven only by someone looking in game; report them as `not_run` until confirmed.
 - Never commit game files or anything extracted from them. Tests use synthetic fixtures and tool shims.
+- Anything you learn that the next agent should not have to rediscover, about a tool, forge or skill you are not
+  here to change (this forge too, during mod work), goes to its owner through the bundle's
+  `TOOLS/lesson.py drop <owner>`, never as an edit to its tree. A defect is one case of that, not its scope.
 
 ## Developing the forge
 
+- Before working on the forge, read `lesson-inbox/` and take each lesson on its merits: fix what it proves (a
+  failing test first), apply what holds, reject the rest with the reason; close each with `TOOLS/lesson.py done`.
 - Gate: `python tools/verify.py --quick` while iterating; `python tools/verify.py` before a release (adds wheel
   contents and the reproducible release archive); `--live` adds doctor and the texture/physics/sound selftests
   against the installed game. One JSON report ending in `failures[]`. A bug fix starts with a failing test.
