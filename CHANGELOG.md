@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.9.2 - 2026-12-17
+
+Skill fix on game build 1.1.4228930 (Season 11.5).
+
+- Fixed: the agent skill's heading said `mrforge 1.9.0` while its `version:` line said 1.9.1. The heading now
+  follows the release, and the version-mirror test checks every `mrforge X.Y.Z` in the skill, not only the
+  `version:` line.
+
 ## 1.9.1 - 2026-12-17
 
 Pin update on game build 1.1.4228930 (Season 11.5, patch of 2026-12-17).

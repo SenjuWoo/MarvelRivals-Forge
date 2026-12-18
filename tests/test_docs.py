@@ -19,7 +19,10 @@ class Docs(unittest.TestCase):
         self.assertEqual(top, __version__)
         skill = (ROOT / "skills" / "marvelrivals-forge" / "SKILL.md").read_text(encoding="utf-8")
         self.assertIn(f"version: {__version__}", skill)
-        state = (ROOT / "STATE.md").read_text(encoding="utf-8")
+        # the body heading names the version too: every "mrforge X.Y.Z" in the shipped skill follows the release
+        self.assertEqual(set(re.findall(r"mrforge (\d+\.\d+\.\d+)", skill)) - {__version__}, set())
+        self.assertIn(f"(mrforge {__version__})", skill)
+        state =(ROOT / "STATE.md").read_text(encoding="utf-8")
         self.assertIn(__version__, state)
 
     def test_no_machine_paths_in_tracked_files(self):

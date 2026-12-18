@@ -87,7 +87,7 @@ deploy, checkload, selftest, doctor, clean, knowledge, ue, uat, mesh, uebuild, u
   contents and the reproducible release archive); `--live` adds doctor and the texture/physics/sound selftests
   against the installed game. One JSON report ending in `failures[]`. A bug fix starts with a failing test.
 - Version lives in `src/mrforge/__init__.py`; mirrors: `CHANGELOG.md` top entry (`## X.Y.Z - date`), `STATE.md`,
-  the skill's `version:` line.
+  the skill's `version:` line and heading.
 - Release (the one path): `python tools/verify.py`; push; CI and CodeQL green on the exact SHA; check alerts; tag
   `vX.Y.Z` on that SHA; `python tools/build_release.py` (writes `artifacts/`: `MarvelRivals-Forge-X.Y.Z.zip`,
   `SHA256SUMS`, `manifest.json`, `build-receipt.json`; keeps one older zip); `gh release create` with all four;
