@@ -1,11 +1,12 @@
 # STATE
 
-Version: 1.9.1 (retoc-rivals-cli v4.3.0 pin). Last release: v1.9.0 (f468bfc); v1.9.1 is being released.
-History: CHANGELOG.md and git tags.
+Version: 1.9.1 (retoc-rivals-cli v4.3.0 pin). Last release: v1.9.1 (1357f8e). History: CHANGELOG.md and git
+tags.
 Updated: 2026-12-17
-Last known good: v1.9.0 (f468bfc) on game build 1.1.4190311, 2026-12-15: full gate and live gate (doctor,
-selftest texture, physics, sound) pass, CI + CodeQL green, installed with skills, doctor exit 0;
-`selftest mesh --lobby` last passed on 1.8.0 (01768c3, build 4159728).
+Last known good: v1.9.1 (1357f8e) on game build 1.1.4228930, 2026-12-17: full gate and live gate (doctor,
+selftest texture, physics, sound) pass, CI + CodeQL green, published assets hash-checked, doctor exit 0 through
+the installed launcher; the skill copies still say 1.9.0 until `Install.ps1 -Skills` runs from a normal terminal
+(an agent shell is refused, D33). `selftest mesh --lobby` last passed on 1.8.0 (01768c3, build 4159728).
 Game build verified: 1.1.4228930 (Season 11.5, patch of 2026-12-17; mapping + index synced, live gate passes
 with retoc-rivals-cli 4.3.0).
 
@@ -39,6 +40,7 @@ pinned tools, facts from the installed game, build -> validate -> package -> dep
 
 ## NEXT ACTION
 
+Owner, from a normal terminal: `Install.ps1 -Skills` (refreshes the installed skill copies to 1.9.1).
 No `pending` PLAN row: the open rows need the owner (A3 isolation test, in-game look on the current build,
 clean, old projects; the projects under `projects/` are still on build 4159728 and are rebased only if kept). Take the first `pending` row once one exists. After the next game patch: `mrforge doctor` (DOCTOR_USMAP),
 `mrforge sync`, `mrforge index`, `mrforge rebase` in each project, `python tools/verify.py --live`. Tool pin
