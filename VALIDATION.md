@@ -3,6 +3,23 @@
 Evidence per tier. `static`, `build`, `package` are proven by the forge; `load` and `gameplay` only by an in-game
 look (`mrforge check-load --confirm`). "live" = run on the build machine against the installed game and tools.
 
+## v1.9.1 - 2026-12-17 (pin update; game build 1.1.4228930; released at 1357f8e)
+
+| Check | Result | How |
+|---|---|---|
+| Upstream read | retoc-rivals-cli v3.11.1 -> v4.3.0: release notes 4.0.0, 4.1.1, 4.2.0, 4.3.0 and the 31-commit compare read; CLI changes are `pack --vanilla-reference-dir` and companion-file reporting, the rest is repak-gui | gh release view, gh api compare |
+| New asset | `retoc-rivals-cli-x86_64-pc-windows-msvc.zip` sha256 5a476647...dbc36 equals the release `.sha256` and the GitHub digest; exe sha256 ddb344d3...b5f88; `--version` prints `retoc-rivals-cli 4.3.0`; `info --help` and `manifest --help` identical to 3.11.1, `pack --help` adds one option | download + probe on this PC |
+| Setup | `mrforge setup` exit 0: retoc v4.3.0 downloaded and hash-checked, the other five pins unchanged | this PC |
+| Game patch | doctor found build 4228930 (no mapping); `mrforge sync` exit 0 (exact usmap S11.5 4228930), `mrforge index` exit 0 (333469 packages, 40 containers, 6 s) | this PC |
+| Live tools | `mods list --refresh` exit 0: 263 installed mods read with retoc 4.3.0 `info` + `manifest --filters`, 15 flagged as before | this PC |
+| Skin table | upstream head dd869ddd: `character_data.json` is the same blob (ba46f784) as at the vendored commit 01fdcfd; its 447 skin ids equal `skins.json` | gh api contents, re-read |
+| CI probes | toolchain job reads expected probe output from `tools.lock.json`; new test fails on the old workflow and passes now; CI log: `probes ok: retoc-rivals-cli, uassettool, fmodel-mcp` | test_workflow_probes_follow_the_lock, CI run 50214281688 |
+| Release gate (1357f8e) | `python tools/verify.py --live` exit 0: 187 tests in 10 modules, CLI contract 14 calls, wheel 69 files, archive reproducible (sha256 4516ce8f...0a21), live: doctor build 4228930, selftest texture, physics, sound (packs with retoc 4.3.0) | this PC, 2026-12-17 |
+| CI + CodeQL (1357f8e) | CI 50214281688 green (Windows + Ubuntu x 3.11/3.14/3.15, toolchain, install, release archive); tag run 50214591648 green; CodeQL 50214282005 green (python, actions, c-cpp, csharp); open Dependabot / code-scanning / secret-scanning alerts: 0 / 0 / 0 | gh run list --commit, gh api alerts |
+| Release assets | v1.9.1: `MarvelRivals-Forge-1.9.1.zip` (sha256 4516ce8f...0a21), `SHA256SUMS`, `manifest.json`, `build-receipt.json` (commit 1357f8e, dirty false); downloaded copies equal SHA256SUMS and the local build; zip matches manifest (114 files, none missing or extra, hashes equal) | gh release download + sha256 |
+| Install on this PC | not re-run: `Install.ps1 -Skills` stopped with exit 3 in an agent shell (redirected LOCALAPPDATA, decision D33; nothing changed). The existing launcher runs this checkout's venv: `mrforge version` 1.9.1, `mrforge doctor` exit 0 (toolchain 7 ok, data 3 ok); `skill_copies` warns until the installer re-copies the skill (only the `version:` line differs) | installed launcher |
+| Not run | `selftest mesh --lobby` (UE headless cook); load / gameplay tiers; rebase of the old projects (still on 4159728, owner decides keep or delete, PLAN O2) | owner |
+
 ## v1.9.0 - 2026-12-15 (audit release; game build 1.1.4190311; released at f468bfc)
 
 | Check | Result | How |
