@@ -3,6 +3,18 @@
 Evidence per tier. `static`, `build`, `package` are proven by the forge; `load` and `gameplay` only by an in-game
 look (`mrforge check-load --confirm`). "live" = run on the build machine against the installed game and tools.
 
+## v1.9.2 - 2026-12-17 (skill fix; game build 1.1.4228930; released at df63e65)
+
+| Check | Result | How |
+|---|---|---|
+| Defect | the shipped 1.9.1 skill heading read `mrforge 1.9.0` while its `version:` line read 1.9.1; the extended `test_version_mirrors` failed on it (`'1.9.0'` not the package version) before the fix and passes after | unittest test_docs |
+| Release gate (df63e65) | `python tools/verify.py --live` exit 0: 187 tests in 10 modules, CLI contract 14 calls, wheel 69 files, archive reproducible (sha256 ba82624d...7d56), live: doctor build 4228930, selftest texture, physics, sound | this PC, 2026-12-17 |
+| CI + CodeQL (df63e65) | CI 50217116400 green (Windows + Ubuntu x 3.11/3.14/3.15, toolchain, install, release archive); CodeQL 50217115402 green; open Dependabot / code-scanning / secret-scanning alerts: 0 / 0 / 0 | gh run list --commit, gh api alerts |
+| Release assets | v1.9.2: `MarvelRivals-Forge-1.9.2.zip` (sha256 ba82624d...7d56), `SHA256SUMS`, `manifest.json`, `build-receipt.json` (commit df63e65, dirty false); downloaded copies equal SHA256SUMS and the local build; zip matches manifest (114 files, none missing or extra, hashes equal); the skill in the zip reads `version: 1.9.2` and `(mrforge 1.9.2)` | gh release download + sha256 |
+| Install on this PC | `Install.ps1 -Skills` exit 0 (its tests 187 ok, both skill copies written); installed launcher `mrforge version` 1.9.2, `mrforge doctor` exit 0 with `skill_copies` ok (2 copies match the source by content hash); the one warn is `flagged_mods` (15 installed third-party mods the game reports) | installed launcher |
+| Upstream watch | `upstream_watch.py scan --no-discover --no-catalog`: every marvelrivals-forge row current or manual (retoc-rivals-cli v4.3.0 current), none pending or unknown | this PC |
+| Not run | `selftest mesh --lobby` (UE headless cook); load / gameplay tiers; rebase of the old projects (still on 4159728, PLAN O2) | owner |
+
 ## v1.9.1 - 2026-12-17 (pin update; game build 1.1.4228930; released at 1357f8e)
 
 | Check | Result | How |
