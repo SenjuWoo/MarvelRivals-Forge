@@ -1,23 +1,23 @@
 {
   "schema": 1,
-  "updated": "2026-11-15",
-  "game_build": "1.1.4042190 (Season 11.0)",
+  "updated": "2026-12-17",
+  "game_build": "1.1.4228930 (Season 11.5)",
   "tools": [
     {
       "name": "retoc-rivals-cli",
       "role": "IoStore packer and inspector (pack, info, manifest)",
       "repo": "natimerry/repak-rivals",
-      "tag": "v3.11.1",
+      "tag": "v4.3.0",
       "asset": "retoc-rivals-cli-x86_64-pc-windows-msvc.zip",
-      "asset_sha256": "4d4f06db77b12f53000f082f324ac6e40f47b4f08e126029d70c56e8eaeb12a4",
+      "asset_sha256": "5a476647948c238c7eeaa20f319fd07c03a81263987f67f33de2b508dc5dbc36",
       "exe": "retoc-rivals-cli.exe",
-      "exe_sha256": "b620cb65ded4f1415e511fe275146960b7a817072ddb2a781e0eddf3df0e1772",
+      "exe_sha256": "ddb344d360b0e59dd15b394629895edc3baa7cdc72b909356216c1115a4b5f88",
       "license": "Apache-2.0 / MIT (license files shipped in the release)",
       "platform": "windows",
       "probe": [
         "--version"
       ],
-      "probe_expect": "retoc-rivals-cli 3.11.1",
+      "probe_expect": "retoc-rivals-cli 4.3.0",
       "routes": [
         "texture",
         "material",

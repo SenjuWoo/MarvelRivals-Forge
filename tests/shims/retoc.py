@@ -8,7 +8,7 @@ from pathlib import Path
 
 def main(a):
     if a and a[0] in ("--version", "-V"):
-        print("retoc-rivals-cli 3.11.1")
+        print("retoc-rivals-cli 4.3.0")
         return 0
     cmd = a[0] if a else ""
     if cmd == "info":
