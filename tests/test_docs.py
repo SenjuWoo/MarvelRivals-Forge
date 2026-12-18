@@ -54,6 +54,17 @@ class Docs(unittest.TestCase):
                     bad.append(f"{wf.name}:{n}: {line.strip()}")
         self.assertEqual(bad, [])
 
+    def test_workflow_probes_follow_the_lock(self):
+        """CI reads the expected probe versions from tools.lock.json, so a pin update cannot leave a stale copy."""
+        import json
+        lock = json.loads((ROOT / "src" / "mrforge" / "tools.lock.json").read_text(encoding="utf-8"))
+        ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+        self.assertIn("tools.lock.json", ci)
+        for t in lock["tools"]:
+            for pinned in filter(None, (t.get("tag"), t.get("probe_expect"))):
+                if any(c.isdigit() for c in pinned):
+                    self.assertNotIn(pinned, ci, f"{t['name']}: ci.yml hard-codes {pinned!r}")
+
     def _builder(self):
         spec = importlib.util.spec_from_file_location("build_release", ROOT / "tools" / "build_release.py")
         mod = importlib.util.module_from_spec(spec)

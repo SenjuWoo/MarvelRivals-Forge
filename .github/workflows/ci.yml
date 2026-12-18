@@ -48,17 +48,23 @@ jobs:
         run: |
           mrforge setup > setup.json || true
           python -c "import json,sys; d=json.load(open('setup.json')); print(json.dumps(d, indent=1)); sys.exit(0 if d['ok'] else 1)"
-      - name: Version probes
+      - name: Version probes (expected output read from src/mrforge/tools.lock.json)
         shell: bash
         run: |
           python - <<'EOF'
           import json
           d = json.load(open("setup.json"))
-          probes = {t["name"]: t.get("probe", {}) for t in d["data"]["tools"]}
-          assert "retoc-rivals-cli 3.11.1" in probes["retoc-rivals-cli"]["output"], probes
-          assert "UAssetTool v1.5.9" in probes["uassettool"]["output"], probes
-          assert probes["fmodel-mcp"]["ok"], probes
-          print("probes ok")
+          lock = json.load(open("src/mrforge/tools.lock.json", encoding="utf-8"))
+          probes = {t["name"]: t.get("probe") or {} for t in d["data"]["tools"]}
+          checked = []
+          for t in lock["tools"]:
+              if not t.get("probe"):
+                  continue
+              p = probes.get(t["name"], {})
+              assert p.get("ok") and t["probe_expect"] in p.get("output", ""), (t["name"], t["probe_expect"], p)
+              checked.append(t["name"])
+          assert {"retoc-rivals-cli", "uassettool", "fmodel-mcp"} <= set(checked), checked
+          print("probes ok:", ", ".join(checked))
           EOF
 
   install:

@@ -1,11 +1,13 @@
 # STATE
 
-Version: 1.9.0. Last release: v1.9.0 (f468bfc). History: CHANGELOG.md and git tags.
-Updated: 2026-12-15
+Version: 1.9.1 (retoc-rivals-cli v4.3.0 pin). Last release: v1.9.0 (f468bfc); v1.9.1 is being released.
+History: CHANGELOG.md and git tags.
+Updated: 2026-12-17
 Last known good: v1.9.0 (f468bfc) on game build 1.1.4190311, 2026-12-15: full gate and live gate (doctor,
 selftest texture, physics, sound) pass, CI + CodeQL green, installed with skills, doctor exit 0;
 `selftest mesh --lobby` last passed on 1.8.0 (01768c3, build 4159728).
-Game build verified: 1.1.4190311 (mapping + index synced).
+Game build verified: 1.1.4228930 (Season 11.5, patch of 2026-12-17; mapping + index synced, live gate passes
+with retoc-rivals-cli 4.3.0).
 
 ## Goal
 
@@ -27,7 +29,7 @@ pinned tools, facts from the installed game, build -> validate -> package -> dep
 
 ## Not done / open limits
 
-- In game: nothing built on 4190311 has been looked at; butt/thigh springs and in-match chains never looked at.
+- In game: nothing built on 4190311 or 4228930 has been looked at; butt/thigh springs and in-match chains never looked at.
 - Load-order winner rule (assumption A3) unproven; `conflicts` labels its `predicted_winner` as such.
 - Tinsel Tail Acorn in-game breast "bump" unsolved; owner accepted the mod as-is (VALIDATION.md field reports).
 - LOD0-only cooked meshes, no animation route, no Galacta authoring, Wwise metadata-FX stride unverified, Unreal
@@ -37,9 +39,11 @@ pinned tools, facts from the installed game, build -> validate -> package -> dep
 
 ## NEXT ACTION
 
-No `pending` PLAN row: the open rows need the owner (A3 isolation test, in-game look on 4190311, clean, old
-projects). Take the first `pending` row once one exists. After the next game patch: `mrforge doctor` (DOCTOR_USMAP), `mrforge sync`, `mrforge index`, `mrforge rebase` in each
-project, `python tools/verify.py --live`.
+No `pending` PLAN row: the open rows need the owner (A3 isolation test, in-game look on the current build,
+clean, old projects; the projects under `projects/` are still on build 4159728 and are rebased only if kept). Take the first `pending` row once one exists. After the next game patch: `mrforge doctor` (DOCTOR_USMAP),
+`mrforge sync`, `mrforge index`, `mrforge rebase` in each project, `python tools/verify.py --live`. Tool pin
+updates: `upstreams.json` (checked by the bundle's update watch), then `tools.lock.json` (tag + both hashes),
+`mrforge setup`, `python tools/verify.py --live`.
 
 ## Build / run
 

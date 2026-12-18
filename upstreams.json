@@ -6,7 +6,7 @@
       "id": "retoc-rivals-cli",
       "kind": "github-release",
       "source": "natimerry/repak-rivals",
-      "tested": "v3.11.1",
+      "tested": "v4.3.0",
       "adopt": "src/mrforge/tools.lock.json"
     },
     {
@@ -47,11 +47,11 @@
     },
     {
       "id": "repak-rivals-skins-data",
-      "kind": "github-commit",
-      "source": "natimerry/repak-rivals",
+      "kind": "manual",
+      "source": "https://github.com/natimerry/repak-rivals/commits/main/repak-gui/src/data/character_data.json",
       "tested": "01fdcfd14e9d21589eb844ca161cc475df2faa8c",
       "adopt": "src/mrforge/knowledge/SOURCES.json",
-      "note": "Vendored skin id table (character_data.json), reduced; refresh by re-reducing it from a newer commit."
+      "note": "Vendored skin id table (character_data.json), reduced; refresh by re-reducing it from a newer commit. Only that one file matters, so the version shows in its own commit history (the source URL), not at the repo head, which moves with unrelated GUI/CLI work: at head dd869ddd2eda (2026-12-17) the file is still the 01fdcfd blob ba46f784."
     },
     {
       "id": "rivals-depot",
@@ -73,7 +73,7 @@
       "id": "marvel-rivals-build",
       "kind": "manual",
       "source": "Marvel Rivals (Steam)",
-      "tested": "1.1.4042190 (Season 11.0)",
+      "tested": "1.1.4228930 (Season 11.5)",
       "adopt": "src/mrforge/tools.lock.json",
       "note": "game_build field in tools.lock.json; a game patch needs mrforge sync, index and rebase."
     },

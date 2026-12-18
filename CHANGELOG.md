@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.9.1 - 2026-12-17
+
+Pin update on game build 1.1.4228930 (Season 11.5, patch of 2026-12-17).
+
+- Changed: retoc-rivals-cli pinned to v4.3.0 (was v3.11.1). Upstream 4.0-4.3 is mostly repak-gui work (mod
+  library, conflict view, repair scanner, memory use); for the CLI it adds `pack --vanilla-reference-dir` and
+  companion-file reporting. `info` and `manifest` help is unchanged and `pack` only gains that option, so the
+  forge's calls (`pack <stage> --output`, `info`, `manifest --filters`) are the same. `mrforge setup` fetches the
+  new asset (hash-checked); the old copy stays until `mrforge clean`.
+- Changed: `tools.lock.json` records the game build the pins were last verified on (1.1.4228930, Season 11.5)
+  instead of 1.1.4042190 (Season 11.0).
+- Fixed (CI): the toolchain job's version probes read the expected output from `tools.lock.json` instead of
+  hard-coded versions, so a pin update cannot leave CI checking the old one; a test keeps pinned versions out of
+  the workflow.
+- Docs: `upstreams.json` declares the skin table source as manual (only `character_data.json` matters; its own
+  commit history shows when it changes) and the new retoc and game build values.
+
 ## 1.9.0 - 2026-12-15
 
 Audit release on game build 1.1.4190311 (field report Tinsel Tail Acorn 0.6.4 and the Luna cloth-weights lesson
