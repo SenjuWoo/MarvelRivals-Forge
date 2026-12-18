@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.9.3 - 2026-12-18
+
+Agent docs only; no command, option or route changed.
+
+- `AGENTS.md`: the learning loop. Before working on the forge, read `lesson-inbox/` and take each lesson on its
+  merits; anything learned about a tool, forge or skill an agent is not here to change (this forge too, during mod
+  work) goes to its owner through the bundle's lesson tool instead of an edit to its tree.
+
 ## 1.9.2 - 2026-12-17
 
 Skill fix on game build 1.1.4228930 (Season 11.5).

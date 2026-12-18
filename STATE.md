@@ -1,8 +1,8 @@
 # STATE
 
-Version: 1.9.2 (skill heading follows the release; retoc-rivals-cli v4.3.0 pin since 1.9.1). Last release: v1.9.2
+Version: 1.9.3 (AGENTS.md learning loop; retoc-rivals-cli v4.3.0 pin since 1.9.1). Last release: v1.9.2
 (df63e65). History: CHANGELOG.md and git tags.
-Updated: 2026-12-17
+Updated: 2026-12-18
 Last known good: v1.9.2 (df63e65) on game build 1.1.4228930, 2026-12-17: full gate and live gate (doctor,
 selftest texture, physics, sound) pass, CI + CodeQL green, published assets hash-checked, `Install.ps1 -Skills`
 exit 0 and doctor exit 0 through the installed launcher (skill copies match the source). `selftest mesh --lobby`
