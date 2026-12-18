@@ -5,7 +5,7 @@ tasks are finished; this file says whether the result is good. Re-assess after
 every release or any change that touches what is scored here.
 
 Version: 1.9.3
-Commit: 16a7173 (release v1.9.2 at df63e65; 16a7173 adds only its evidence)
+Commit: 41492d6 (release v1.9.3: AGENTS.md learning-loop rule only; scores and live evidence carried from v1.9.2 at df63e65)
 Date: 2026-12-18
 Assessor: maintainer agent session (release stage), from runs on the release commit: `python tools/verify.py --live` (tests, CLI contract, wheel, reproducible release archive, doctor, selftest texture/physics/sound on build 4228930 with retoc-rivals-cli 4.3.0), CI + CodeQL on df63e65, the published assets downloaded and hash-checked, `Install.ps1 -Skills` and `mrforge doctor` through the installed launcher; `mods list --refresh` over 263 installed mods from the 1.9.1 pass (same retoc pin); listing sizes and `conflicts --mine` carried over from the 1.9.0 audit; not from memory of building it
 Verdict: usable-with-gaps

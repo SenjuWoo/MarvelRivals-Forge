@@ -1,12 +1,14 @@
 # STATE
 
-Version: 1.9.3 (AGENTS.md learning loop; retoc-rivals-cli v4.3.0 pin since 1.9.1). Last release: v1.9.2
-(df63e65). History: CHANGELOG.md and git tags.
+Version: 1.9.3 (AGENTS.md learning loop; retoc-rivals-cli v4.3.0 pin since 1.9.1). Last release: v1.9.3
+(41492d6). History: CHANGELOG.md and git tags.
 Updated: 2026-12-18
-Last known good: v1.9.2 (df63e65) on game build 1.1.4228930, 2026-12-17: full gate and live gate (doctor,
-selftest texture, physics, sound) pass, CI + CodeQL green, published assets hash-checked, `Install.ps1 -Skills`
-exit 0 and doctor exit 0 through the installed launcher (skill copies match the source). `selftest mesh --lobby`
-last passed on 1.8.0 (01768c3, build 4159728).
+Last known good: v1.9.3 (41492d6), an AGENTS.md-only change over 1.9.2, 2026-12-18: `tests/test_docs.py` and
+`tests/test_agent_contract.py` pass locally (12), CI (13 jobs) + CodeQL green on 41492d6, 0 open alerts, published
+zip hash-checked and byte-equal to `artifacts/`, `Install.ps1 -Skills -SkipTests` (from the app's Terminal panel)
+and `mrforge doctor` through the installed launcher exit 0 (1.9.3, skill copies match the source). The last full
+and live gate ran on v1.9.2 (df63e65, build 4228930). `selftest mesh --lobby` last passed on 1.8.0 (01768c3,
+build 4159728).
 Game build verified: 1.1.4228930 (Season 11.5, patch of 2026-12-17; mapping + index synced, live gate passes
 with retoc-rivals-cli 4.3.0).
 
