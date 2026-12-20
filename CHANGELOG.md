@@ -1,5 +1,45 @@
 # Changelog
 
+## 1.10.0 - 2026-12-20
+
+Field lessons from multi-body and patched skins on game build 1.1.4228930 (Season 11.5).
+
+- Mesh export takes every body mesh of the skin: `SK_<hero>[_Part]_<skin>[_Lobby]` in a `Meshes` folder under the
+  skin's own `Characters/<hero>/<skin>` folder (same-named `Environment/IPAsset` copies are left out), so a pilot
+  beside its mech (Peni Parker 1042001: `1042_Girl/Meshes/SK_1042_Girl_1042001`) or a second body is exported, blended,
+  checked and cooked like the main one. New `mesh export --mesh <name|glob>` (repeatable) exports exactly the named
+  skeletal meshes of the skin, weapons and props included. `mesh inflate` skips a mesh that has none of the named
+  bones and reports it under `skipped_no_bones`; `rebase` re-exports exactly the meshes the project had.
+- Fixed: `mesh export` refused a mesh that the game ships in its own `Patch_-Windows_<build>_P` container
+  (VANILLA_VIEW_LEAK on 1062001). An archive counts as vanilla when it is one of the game's own Paks containers.
+- Fixed: `mesh check` never finished on a mesh with a part collapsed to a speck (91k vertices within 0.5 mm: over
+  11 min of Blender CPU). Coincident grouping skips cells already joined and the weight comparison is per bone
+  (range) instead of per vertex pair; the same speck now takes 7 s. Results are unchanged (seam data version 3:
+  cached vanilla baselines are recomputed once).
+- Fixed: a mesh whose game slots repeat a name (SK_1042_1042001_Lobby: two `MI_1042001_Robot_Equip`) failed in
+  Blender ("slot names did not apply") and would have bound the first slot's material twice. The FBX gets unique
+  names, the Unreal step restores the game names and binds materials by slot index.
+- Fixed: textures with one name in different folders (1042001 ships `T_1042001_Weapon_D` three times) collapsed
+  into one `vanilla.lock.json` entry. Such textures are keyed by their path under the skin folder
+  (`Weapons/SpiderMine/Texture/T_1042001_Weapon_D`); `tex` commands take the key, its tail or a glob, and a bare
+  name shared by several stops with TEXTURE_AMBIGUOUS. Existing keys are kept.
+- New `phys springs --new-match`: registers a missing in-match post-process blueprint (`Post_<skin>_Physics`) the
+  way `--new-lobby` does for hero select; the build cooks the in-match mesh with it (NEW_POST_NEEDS_MESH until that
+  mesh is exported).
+- Fixed: two projects building at once shared the generated Unreal project and broke each other's cook. Each mesh
+  cook and post-process build now holds `.mrforge/ue/Marvel.lock`; another build waits (`MRFORGE_UE_LOCK_WAIT`,
+  default 3600 s) and then stops with UE_PROJECT_BUSY naming the holder. A lock left by an exited process is taken
+  over; a waiter that loses that race puts the winner's lock back instead of deleting it.
+- Fixed: after a failed build, `validate` and `package` passed on the older container still in `dist/`. A build
+  that fails after it starts staging leaves `dist/build-state.json` (`failed`); `validate` fails the new V-BUILD
+  rule and `package`, `deploy` and `variant` stop with BUILD_INCOMPLETE until a build succeeds. New V-INPUTS fails
+  when an edited PNG, .blend or replacement audio changed since the build.
+- Fixed: the package README repeated the hero name ("Skin: 1042001 Peni Parker Peni Parker (Default)").
+- Knowledge: COL0 written through a bmesh byte colour layer comes back gamma-shifted (write it with
+  `color_attributes[...].data.foreach_set`); hide a part by deleting it down to one tiny face per slot, not by
+  collapsing it. Public docs reworded: no personal project names, no verbatim session quotes, anatomy prose kept
+  technical.
+
 ## 1.9.3 - 2026-12-18
 
 Agent docs only; no command, option or route changed.
@@ -35,7 +75,7 @@ Pin update on game build 1.1.4228930 (Season 11.5, patch of 2026-12-17).
 
 ## 1.9.0 - 2026-12-15
 
-Audit release on game build 1.1.4190311 (field report Tinsel Tail Acorn 0.6.4 and the Luna cloth-weights lesson
+Audit release on game build 1.1.4190311 (a 1032304 field report and the Luna cloth-weights lesson
 folded in). The CLI contract changed: `capabilities` is brief by default.
 
 - Fixed: `phys add-chain` followed by `phys set` on the same chain (e.g. `--preset jiggle`, then `Radius 5`) built
@@ -74,7 +114,7 @@ folded in). The CLI contract changed: `capabilities` is brief by default.
   a false `capabilities` claim is gone from CLAUDE.md and the skill). Knowledge quality: fitted cloth takes weights
   interpolated from the closest body triangle, influence pruning only on edited regions, physics-only iteration,
   isolate the load-order winner before tuning, hash sweep before owner tests, PowerShell 5.1 and native stderr;
-  the unsolved Tinsel Tail Acorn in-game breast shape and the owner's verdict are recorded.
+  the unsolved in-game chest shape of a 1032304 field mod and the owner's verdict are recorded.
 - Tests: a public test no longer carries a private account literal (extra tokens via `MRFORGE_PRIVATE_TOKENS`);
   new tests for every change above, the listing byte ceiling, the usage envelope, files the docs name being in the
   release archive, and the single contract home.

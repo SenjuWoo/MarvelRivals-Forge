@@ -5,8 +5,16 @@ from __future__ import annotations
 from pathlib import Path
 
 from . import project as P
-from .build import built_files
+from .build import built_files, require_finished
 from .util import ForgeError, sha256_file, write_zip
+
+
+def skin_line(m: dict) -> str:
+    """'<id> <hero> <skin>' without repeating the hero when the skin title already starts with it."""
+    hero, skin = str(m.get("hero") or "").strip(), str(m.get("skin") or "").strip()
+    if hero and (skin.lower() == hero.lower() or skin.lower().startswith(hero.lower() + " ")):
+        hero = ""
+    return " ".join(x for x in (str(m["skin_id"]), hero, skin) if x)
 
 
 def run(root: Path) -> dict:
@@ -16,12 +24,13 @@ def run(root: Path) -> dict:
     missing = [p.name for p in tr.values() if not p.is_file()]
     if missing:
         raise ForgeError("NOT_BUILT", f"missing {missing}", "mrforge build && mrforge validate")
+    require_finished(root)
     entries: list[tuple[str, bytes]] = []
     for p in tr.values():
         # Inside the zip the triple sits in a folder named like the mod, so a mod manager keeps it together.
         entries.append((f"{m['pak_name']}/{p.name}", p.read_bytes()))
     if m.get("description"):
-        text = f"{m['name']} {m['version']}\nSkin: {m['skin_id']} {m.get('hero', '')} {m.get('skin', '')}\n\n{m['description']}\n"
+        text = f"{m['name']} {m['version']}\nSkin: {skin_line(m)}\n\n{m['description']}\n"
         entries.append((f"{m['pak_name']}/README.txt", text.replace("\r\n", "\n").encode("utf-8")))
     entries.sort(key=lambda e: e[0])
     out = root / "dist" / f"{m['pak_name']}-{m['version']}.zip"

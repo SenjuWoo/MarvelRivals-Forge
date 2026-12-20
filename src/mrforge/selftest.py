@@ -31,7 +31,8 @@ def mesh(skin: str = DEFAULT_SKIN, keep: bool = False, game_arg=None, lobby: boo
         groot, _ = find_game(game_arg)
         cl = version(groot)["changelist"]
         root = project.new("Selftest Mesh", s, ["mesh"], cl, out=str(tmp / "selftest-mesh"))
-        r = X.export(root, lobby, game_arg)
+        mm = project.manifest(root)
+        r = X.export(root, lobby, game_arg, names=[X.main_mesh(mm)] + ([X.main_mesh(mm, True)] if lobby else []))
         steps.append({"step": "mesh export", "ok": True, "seconds": r["seconds"]})
         X.blend(root)
         steps.append({"step": "mesh blend", "ok": True})

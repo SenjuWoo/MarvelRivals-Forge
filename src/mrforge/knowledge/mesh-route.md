@@ -7,8 +7,9 @@ still owner-observed: deploy, look in the lobby and in a match, then `mrforge ch
 mrforge doctor                         # mesh-export and mesh-build must be available
 mrforge new "Body Edit" --skin 1061303 --kind mesh
 cd projects/body-edit
-mrforge mesh export --lobby            # vanilla .uemodel + materials + PNG (lobby mesh too)
-mrforge mesh blend                     # work/mesh/SK_<hero>_<skin>.blend (+ _Lobby.blend)
+mrforge mesh export --lobby            # vanilla .uemodel + materials + PNG of every body mesh (lobby too)
+mrforge mesh export --mesh <SK_name>   # or just these skeletal meshes of the skin (name or glob; weapons, props)
+mrforge mesh blend                     # work/mesh/SK_<hero>_<skin>.blend (+ _Lobby.blend, + other bodies)
 # edit the .blend files in Blender: sculpt/move vertices, keep bones, weights and material slots
 mrforge mesh inflate --region chest --factor 1.2   # optional scripted edit (chest|butt|thighs, or --bone <b>)
 mrforge mesh export --from-mod <mod folder>        # optional donor: another mod's meshes/textures into work/example
@@ -19,14 +20,24 @@ mrforge build                          # cooks edited meshes (Unreal 5.3.2) + an
 mrforge validate && mrforge package
 ```
 
+Which meshes: `mesh export` takes every body mesh of the skin, `SK_<hero>[_Part]_<skin>[_Lobby]` in a `Meshes`
+folder (a mech and its pilot: Peni Parker 1042001 has `SK_1042_1042001` and `1042_Girl/Meshes/SK_1042_Girl_1042001`,
+each with its own skeleton; two-body heroes have `SK_10290_..`/`SK_10291_..`). Weapons, emote props and first-person
+arms are skipped; `--mesh <name|glob>` (repeatable) exports exactly the named skeletal meshes instead. `mesh inflate`
+skips a mesh that has none of the named bones (the mech beside the pilot) and reports it under `skipped_no_bones`.
+
 How it works (each step verified)
 1. Export: fmodel-mcp opens a temporary folder of hardlinks to the top-level game containers, so installed mods
-   can never become the base (fmodel-mcp otherwise mounts `~mods` too and exports the modded mesh).
+   can never become the base (fmodel-mcp otherwise mounts `~mods` too and exports the modded mesh). A mesh must
+   resolve to those containers only, the game's own `Patch_-Windows_<build>_P` included; anything else is
+   VANILLA_VIEW_LEAK.
 2. Blender: ueformat-blender imported headless with sockets and virtual bones off; the armature then equals the
    mesh's reference skeleton (481 bones for SK_1061_1061303; with sockets on it gained 7 bones and extra roots).
 3. FBX for Unreal: the armature object is renamed `Armature` (otherwise Unreal adds a root bone) and every slot gets
    its own material named exactly like the game's slot. Blender names materials after the material asset, so two
-   slots sharing one instance would merge into one FBX material and shift every later slot.
+   slots sharing one instance would merge into one FBX material and shift every later slot. A slot name the game
+   repeats (SK_1042_1042001_Lobby has two `MI_1042001_Robot_Equip` slots) goes into the FBX as
+   `<name>__mrfdup<n>`; the Unreal step restores the game name and binds each slot's material by index.
 4. Unreal 5.3.2 (`.mrforge/ue/Marvel`, IoStore off): the FBX is imported at the vanilla package path. Placeholders
    are created at the vanilla paths the cooked mesh must reference: the hero's Skeleton and PhysicsAsset (usually
    under `<hero>001`), the post-process AnimBP (`Post_<skin>_Physics`) and one MaterialInstanceConstant per slot
@@ -60,6 +71,11 @@ and shape-key deltas stay as they are, so `mesh check` passes. Every edit is log
 One container: `mrforge build` puts edited meshes and any texture, material and physics edits into one mod (packed
 with UAssetTool when meshes are present). It cooks only meshes whose `.blend` differs from the import;
 `mrforge mesh build` cooks every exported mesh (unchanged round trip, used by `selftest mesh`).
+
+One Unreal step at a time: every project shares the generated UE project, so a build holds
+`.mrforge/ue/Marvel.lock` for each mesh import/cook and each post-process build. A second build waits (up to
+`MRFORGE_UE_LOCK_WAIT` seconds, default 3600) and then stops with UE_PROJECT_BUSY naming the holder; a lock whose
+process has exited is taken over.
 
 LOD-only slots: a game mesh can list a slot only lower LODs use (SK_1020_1020800: `MI_1020800_LOD2_MAT`); the LOD0
 import lacks it. The FBX step adds each such slot back with one ~0.5 mm triangle (copied from the face nearest the

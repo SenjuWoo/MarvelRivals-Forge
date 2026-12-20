@@ -1,6 +1,6 @@
 # Quality: what separates a mod the owner accepts from one that only validates
 
-Field record: a nude/thicc body + new top + jiggle mod on 1032304 (breast-joint rig), 2026-12-04. Versions 0.1.0 and
+Field record: a body-shape + new top + jiggle mod on 1032304 (breast-joint rig), 2026-12-04. Versions 0.1.0 and
 0.2.0 passed `mesh check`, `build` and `validate` and were rejected in game; 0.3.0 was accepted. `validate` proves
 the files load. It does not prove the mod looks right in motion. The rules below are what changed between them.
 
@@ -8,23 +8,23 @@ the files load. It does not prove the mod looks right in motion. The rules below
 
 | Seen in game | Cause | Fix that held |
 |---|---|---|
-| Areola, nipple, vulva "look painted on" | Anatomy was texture paint plus shallow relief on the vanilla skin | Real geometry: a modeled nude body (donor mesh on the same hero skeleton) replaces the skin slot, with its own skin textures |
-| Breast mesh tears when it jiggles | Cut vanilla cloth and skin shared positions but carried different breast-bone weights; open edges in the skin | One closed skin; cloth over it takes its weights from the skin under it; seam test must report 0 (`mrforge mesh check`) |
+| Surface anatomy "looks painted on" | Anatomical detail was texture paint plus shallow relief on the vanilla skin | Real geometry: a modeled body (donor mesh on the same hero skeleton) replaces the skin slot, with its own skin textures |
+| Chest mesh tears when it jiggles | Cut vanilla cloth and skin shared positions but carried different chest-bone weights; open edges in the skin | One closed skin; cloth over it takes its weights from the skin under it; seam test must report 0 (`mrforge mesh check`) |
 | Thighs through the skirt | Body got thicker, skirt and its colliders did not | Mesh clearance that grows toward the hem, and larger thigh/pelvis collision capsules (`mrforge phys limits`) |
 
 ## Rules
 
-1. **Model anatomy, never paint it.** Nipples, areolae, labia, anus, navel are geometry with their own normal map.
-   Paint alone reads flat from any angle but straight on. If the vanilla body has nothing under the outfit, bring a
-   body in (rule 2) instead of sculpting skin out of cloth faces.
+1. **Model anatomy, never paint it.** Surface anatomy (navel, chest and pelvic detail) is geometry with its own
+   normal map. Paint alone reads flat from any angle but straight on. If the vanilla body has nothing under the
+   outfit, bring a body in (rule 2) instead of sculpting skin out of cloth faces.
 2. **Donor body over stitching.** `mrforge mesh export --from-mod <folder>` turns an installed body mod of the same
    hero (any skin) into .blend files in `work/example/<container>/` with its textures (PNG), material parameters and
    physics (JSON). Join only its skin slot into the project mesh as the skin slot. Before a
    join, give every slot that shares one material its own temporary material copy: Blender merges slots by material
-   and shifts every later slot. Scale parts about their joint (breasts about the breast joint), not about the origin.
+   and shifts every later slot. Scale parts about their joint (the chest about the breast joint), not about the origin.
 3. **New necklines and tops are generated, not cut.** Bisecting a vanilla jacket leaves ragged slivers, open edges
    and piping remnants. Build a fresh tube instead: a radius field over the body's outer surface on a
-   (height, angle) grid, pulled taut across the cleavage, a folded edge at the cut line, UVs tiled from a clean
+   (height, angle) grid, pulled taut across the chest, a folded edge at the cut line, UVs tiled from a clean
    panel of the vanilla fabric, weights copied from the skin under it. Remove what the new top replaces.
 4. **Tight cloth moves with the skin.** Corsets, stocking tops, chokers, fitted suits: interpolate each cloth
    vertex's weights from the closest body triangle (barycentric; Blender Data Transfer "Nearest Face Interpolated"),
@@ -63,30 +63,35 @@ the files load. It does not prove the mod looks right in motion. The rules below
     predicted winner by folder sort, assumption A3). Isolation test first: the owner moves the rival folders out of
     `~mods` and relaunches (two minutes), then tune.
 12. **When the owner says nothing changed, stop sculpting.** Rest and posed renders are not the in-game shape: five
-    versions of one mod "fixed" a junction from clay renders while the complaint was the in-game form (Tinsel Tail
-    Acorn 0.6.0-0.6.4, under known limits). Get an in-game screenshot (side, 3/4, lobby) and isolate mesh vs physics vs conflict
+    versions of one field mod "fixed" a junction from clay renders while the complaint was the in-game form (1032304,
+    under known limits). Get an in-game screenshot (side, 3/4, lobby) and isolate mesh vs physics vs conflict
     before the next build; measure the reported artifact (weight-sum histogram, motion-tear metric) instead of
     re-rendering it.
 13. **Hash sweep before every owner test.** sha256 of the zip root vs `dist/` vs the deployed folder settles "is the
-    old version deployed?" in seconds (three such detours in one field arc). `validate` V-RECEIPT covers `dist/`.
+    old version deployed?" in seconds (three such detours in one field arc). `validate` V-RECEIPT covers `dist/`,
+    V-BUILD a build that failed after an older one, V-INPUTS edits made since the build.
 14. **Project build scripts and PowerShell 5.1.** Under Windows PowerShell 5.1, `$ErrorActionPreference = "Stop"`
     around a native command whose stderr is piped (`blender ... 2>&1 | Select-String`) dies on the first stderr line
     (NativeCommandError); Blender with add-ons prints debug chatter there. Prefer `pwsh`, leave `Stop` off around
     such calls, or capture with `*>` into a log. Set `MRFORGE_BLENDER` in shells where blender.exe is not on PATH.
+15. **Hiding a part: keep one tiny face per slot, do not collapse it.** A hidden part scaled to a speck puts tens of
+    thousands of vertices inside a fraction of a millimetre; `mesh check` handles it (1.10.0+), but the cook still
+    carries the dead geometry. Delete the faces and keep one ~0.5 mm triangle per slot (the slot must keep a face or
+    Unreal drops it), the way the forge itself keeps LOD-only slots.
 
-## Nude body from a clothed donor (second field round on 1032304, five rejected rounds before this order)
+## Uncovered body from a clothed donor (second field round on 1032304, five rejected rounds before this order)
 
-- **Bare breasts from a body modelled under clothes.** The donor's breasts are pressed flat, joined by a forward
-  web of skin, on a coarse mesh. Smoothing alone leaves a block between them; two overlapping balls give a seam on the
-  midline. Order that worked: (1) subdivide the breast faces once, splitting UV-seam copies alike; (2) fit each side
-  as a ball, mirror-symmetric about its own middle; (3) wrap the donor skin within ~6 cm of the midline round the
-  ball so the inner side has skin, the web strip goes onto the sternum line; (4) relax the hidden valley as a
-  membrane; (5) a settle pass over the breast-chest ring; (6) per sagittal slice, lift the skin between chest and
+- **Rebuilding the chest of a body modelled under clothes.** The donor's chest is pressed flat, joined by a forward
+  web of skin, on a coarse mesh. Smoothing alone leaves a block in the middle; two overlapping balls give a seam on
+  the midline. Order that worked: (1) subdivide the chest faces once, splitting UV-seam copies alike; (2) fit each
+  side as a ball, mirror-symmetric about its own middle; (3) wrap the donor skin within ~6 cm of the midline round
+  the ball so the inner side has skin, the web strip goes onto the sternum line; (4) relax the hidden valley as a
+  membrane; (5) a settle pass over the chest ring; (6) per sagittal slice, lift the skin between chest wall and
   ball top onto the slice's convex outline (fill only, displacement diffused, faded toward the armpit) so the profile
   leaves the chest in one line; (7) teardrop sag last.
-- **Shaping weights are not jiggle weights.** Painted donor breast weights taper inside the mound (40-80 % on the
-  lower pole and cleavage) and are lumpy: smooth them before scaling. After shaping, rebuild the motion weights (1 at
-  the core round the nipple, harmonic falloff to the chest wall), or a swing shears a fold into the mound.
+- **Shaping weights are not jiggle weights.** Painted donor chest weights taper inside the volume (40-80 % on the
+  lower pole and the middle) and are lumpy: smooth them before scaling. After shaping, rebuild the motion weights (1
+  at the core round the apex, harmonic falloff to the chest wall), or a swing shears a fold into the volume.
 - **Hands and feet.** A body cut from a gloved/booted skin has none: cut the limb at a plane limited to a radius round
   the limb axis (a bare plane also cuts the hip), take hands/feet from a vanilla skin of the hero with bare limbs,
   bridge the two rings, pack the donor UV islands into free atlas space. Check 0 flipped faces and `mesh check`.
@@ -95,22 +100,27 @@ the files load. It does not prove the mod looks right in motion. The rules below
   G ~0.04 inside a donor body whose COL0 is 0, and drew a black outline the rest of the body did not. After any join,
   fill the joined part with the colour the rest of the slot has. `mrforge mesh check` fails when a channel vanilla
   keeps uniform over a slot is no longer uniform, and warns when a uniform slot moved away from vanilla's value.
+- **Write COL0 through the colour attribute, not a bmesh byte layer.** A value read from
+  `mesh.color_attributes["COL0"].data[i].color` (linear float) and written into `bm.loops.layers.color` (a byte
+  colour layer, stored sRGB-encoded) comes back gamma-shifted: G 0.098 became 0.010 and `mesh check` warned
+  "vertex colour COL0 differs from vanilla". Write it after `bm.to_mesh` with
+  `mesh.color_attributes["COL0"].data.foreach_set("color", values)` (or keep the whole edit in one domain).
 - **Head/body seam on a bare neck.** Weld: snap the body's open neck border onto the nearest head ring vertices and
   copy their normals (else a gap). Colour: per ring vertex gain = head albedo / body albedo sampled at each side's
   UV, smoothed along the ring (~1.5 cm), clamped 0.75-1.35, painted into the body albedo fading out over ~5 cm.
   Apply it once per recipe run: a second pass on a levelled map over-corrects.
-- **Donor textures carry baked clothing.** A body painted under clothes has cup rings, tights bands, patches and ink
-  strokes in D, N and ORM. Clean per region picked by face centre on the built mesh: normalized blur that keeps the
-  fine grain, black top-hat for thin strokes, seam levelling across UV copies.
+- **Donor textures carry baked clothing.** A body painted under clothes has underwear rings, tights bands, patches
+  and ink strokes in D, N and ORM. Clean per region picked by face centre on the built mesh: normalized blur that
+  keeps the fine grain, black top-hat for thin strokes, seam levelling across UV copies.
 - **A smoothing region must cover the front of the knee, not only the back.** A calves region written
   `smooth((y+0.01)/0.03)` covers only the back hemisphere (y>0); painted kneecap patches sit on the front (y<0), so
   the front-knee bright-pixel share stays high (field: 16.6% before, 0.3% after adding a front term
   `smooth((y+0.03)/0.04)`, or `max(front, back)`). Verify per face on the built mesh (rasterize face-centre regions
-  into UV, sample D), never a UV bbox: a UV box overlaps another island (the mons pubis shares the hem-line UV corner).
+  into UV, sample D), never a UV bbox: a UV box overlaps another island (a pelvic island shares the hem-line UV corner).
 - **A LIGHT painted line needs a bright fill, not a black top-hat.** `line_clean` (grey_closing - lum) removes only
-  DARK thin lines; a light donor-tights hem (under the butt to the outer thigh) is refilled with a gaussian bright
-  fill from the surrounding skin (skin_smooth-style), keeping broad shading and grain, with the gluteal fold, cleft,
-  anus, vulva and toes excluded (field: hem ridge contrast +3.8 -> +2.1, gluteal fold +12.9 kept).
+  DARK thin lines; a light donor-tights hem (under the seat to the outer thigh) is refilled with a gaussian bright
+  fill from the surrounding skin (skin_smooth-style), keeping broad shading and grain, with the gluteal fold, the
+  pelvic detail and the toes excluded (field: hem ridge contrast +3.8 -> +2.1, gluteal fold +12.9 kept).
 - **Judge shape in the game's pose, in profile.** Recompute normals before judging (imported custom normals hide and
   invent creases), lower the upper arms ~35 degrees as the idle does, and render side, 3/4 and front close-ups of
   every edited region next to the previous version. A bump-dip-bump at a form's root shows only in profile with the
@@ -120,7 +130,7 @@ the files load. It does not prove the mod looks right in motion. The rules below
   target (+1.5 to 2.5 mm of wear ease; -2 to -4 mm pressed-in at crease/seat points). Axis-profile pinning (radial
   offset from a joint axis) left 2-11 mm errors on a sock junction -- inset at the rim, flare where thigh-projected
   radii met the shin, poke-through at the calf bulge; the normal-distance pin is axis-independent and read flush in
-  preview (Angela 1056 donor swap, socks and a bikini panel seated the same way). `mesh check` seams must stay 0.
+  preview (Angela 1056 donor swap, socks and a swimsuit panel seated the same way). `mesh check` seams must stay 0.
 - **Regenerated maps.** `mrforge build` re-captures a `tex replace` source whose file changed on disk since it was
   recorded (warning per texture); before 1.6.1 it shipped the old copy and two releases went out with stale maps.
 
@@ -128,7 +138,7 @@ the files load. It does not prove the mod looks right in motion. The rules below
 
 During iteration the look is the response: after each model change, re-run the preview below, show the PNG, and
 bake only the approved version. Baking an unreviewed change ships the mistake and forces remake churn (field
-report, Angela 1056 session: change requests answered with baked builds).
+report, Angela 1056: change requests answered with baked builds).
 
 The rest-pose preview hides exactly the faults that get a mod rejected. Before `package`:
 
@@ -150,25 +160,23 @@ The rest-pose preview hides exactly the faults that get a mod rejected. Before `
 - Vanilla leg-raise shape keys are deltas for the vanilla thigh: extreme poses can pinch on a much thicker one.
 - Another installed mod that ships the same physics asset conflicts (V-CONFLICT and `conflicts --mine` name it and the
   predicted winner); the later folder name wins by sort order, unconfirmed in game (assumption A3).
-- In-game breast "bump", unsolved (Tinsel Tail Acorn Nude, Squirrel Girl 1032304, 0.6.0-0.6.4, 2026-12-11; the
-  owner accepted 0.6.4 as-is). In game the breasts read as two cones/bumps attached to the chest instead of round
-  breasts. Rest-pose renders of the shipped blend read round from every angle and the measured profile is globe-like
-  (radius peaks at 40-50% of the centroid-to-tip axis, still ~41% of max in the last bin, not a linear cone taper).
-  Pitching the breast bone 22 degrees down renders an elongated cone/teardrop: the Kawaii chain is two bones
-  (`Breast_01` at the chest wall, `Breast_02` mid-mound), so chain bend folds the outer mound at a mid-mound joint.
-  The authored chain was an outlier (Radius 8.0 vs 2.0 everywhere, Stiffness 0.03, GravityScale 0, dummy 0);
-  retuning to the `firm` preset (0.2 / 2.0 / 15 deg / 0.1 / dummy 4) and the lobby springs to firm (120 / 10 / 2.0)
-  changed nothing in game (owner, same day). Open causes, in order: (1) the load-order winner is unknown: three mods
-  ship `Post_1032304_Physics` (AAA-Universal Jiggle Physics zUJP_Base, AFG-FemaleJiggle installed after ours, and
-  ours) and the isolation test was never run; (2) the rest form is taller than wide from the front, which may be the
-  read the owner calls "cones", with physics a bystander. Next session on that project: in-game screenshot (side,
-  3/4, lobby) plus the provider isolation test, not another sculpt or junction pass.
-- Donor-swap cleft/perineum spike, unresolved (Angela 1056, donor root->thigh spacing 17 cm scaled vs Angela
-  pelvis->thigh 4 cm): pelvis-regime verts sink ~9-12 cm below the fold curve and a center-back strip shows in
-  bind/live views. Measured: warped center-back verts sit at z 0.97-1.08 against a donor-scaled valley floor;
-  posterior y_max at fold bins runs ~9 cm under the donor-scaled profile. Six-plus lift variants (panel drops,
-  body lifts, armature hide) left the strip pixel-identical -- the strip is the valley-floor surface itself
-  (sacrum->perineum), seen through the splayed bind gap, not a subset a lift can retract. Untried next step:
-  project the whole cleft-floor band (rest |x| < 0.5, y > -0.2, z 6.4-7.8 in the field session's units) onto the
-  pure-thigh surface with centerline feathering, measuring the y_max profile at fold bins first. Deployed builds
-  hid the strip in most game poses; owner rated the affected build 7/10.
+- In-game chest "bump", unsolved (field mod on Squirrel Girl 1032304, 0.6.0-0.6.4, 2026-12-11; accepted as-is). In
+  game the chest reads as two cones/bumps attached to the body instead of round volumes. Rest-pose renders of the
+  shipped blend read round from every angle and the measured profile is globe-like (radius peaks at 40-50% of the
+  centroid-to-tip axis, still ~41% of max in the last bin, not a linear cone taper). Pitching the breast bone 22
+  degrees down renders an elongated cone/teardrop: the Kawaii chain is two bones (`Breast_01` at the chest wall,
+  `Breast_02` mid-volume), so chain bend folds the outer volume at a mid-volume joint. The authored chain was an
+  outlier (Radius 8.0 vs 2.0 everywhere, Stiffness 0.03, GravityScale 0, dummy 0); retuning to the `firm` preset
+  (0.2 / 2.0 / 15 deg / 0.1 / dummy 4) and the lobby springs to firm (120 / 10 / 2.0) changed nothing in game. Open
+  causes, in order: (1) the load-order winner is unknown: two other installed jiggle-physics mods also ship
+  `Post_1032304_Physics` and the isolation test was never run; (2) the rest form is taller than wide from the front,
+  which may be the "cone" read, with physics a bystander. Next step on such a case: in-game screenshot (side, 3/4,
+  lobby) plus the provider isolation test, not another sculpt or junction pass.
+- Donor-swap cleft spike, unresolved (Angela 1056, donor root->thigh spacing 17 cm scaled vs Angela pelvis->thigh
+  4 cm): pelvis-regime verts sink ~9-12 cm below the fold curve and a center-back strip shows in bind/live views.
+  Measured: warped center-back verts sit at z 0.97-1.08 against a donor-scaled valley floor; posterior y_max at fold
+  bins runs ~9 cm under the donor-scaled profile. Six-plus lift variants (panel drops, body lifts, armature hide)
+  left the strip pixel-identical -- the strip is the valley-floor surface itself, seen through the splayed bind gap,
+  not a subset a lift can retract. Untried next step: project the whole cleft-floor band (rest |x| < 0.5, y > -0.2,
+  z 6.4-7.8 in the field session's units) onto the pure-thigh surface with centerline feathering, measuring the
+  y_max profile at fold bins first. Deployed builds hid the strip in most game poses.

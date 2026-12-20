@@ -68,7 +68,7 @@ class Knowledge(ForgeCase):
             "replace voice lines": "sound",
             "custom gunshot sound for the primary fire": "sound",
             "glowing eyes": "material",
-            "perky breasts with nipple pokes and puffy cameltoe on tight suit": "mesh",
+            "perkier chest with pokies on a tight suit": "mesh",
             "wider hips and a bigger butt": "mesh",
             "jiggle on her butt and thighs": "physics",
             "add a logo on the chest": "texture",

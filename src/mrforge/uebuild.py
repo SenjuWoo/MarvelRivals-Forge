@@ -15,7 +15,7 @@ from .game import layout
 from .home import home
 from .ue import detect
 from .uat import extract_vanilla, parse_mesh_info, pattern_for
-from .util import EnvError, ForgeError, PKG_DIR, fwd, run, save_json
+from .util import EnvError, ForgeError, PKG_DIR, file_lock, fwd, run, save_json
 
 UPROJECT = {
     "FileVersion": 3, "EngineAssociation": "5.3", "Category": "",
@@ -29,6 +29,24 @@ GAME_INI = ("[/Script/UnrealEd.ProjectPackagingSettings]\nbUseIoStore=False\nbSh
 
 def project_dir() -> Path:
     return home() / "ue" / "Marvel"
+
+
+UE_LOCK_WAIT = 3600.0  # seconds a build waits for another project's Unreal step (MRFORGE_UE_LOCK_WAIT overrides)
+
+
+def ue_project_lock(root: Path | None = None):
+    """One Unreal import/cook at a time: every project shares the generated UE project (its Content and cook output
+    are cleared per mesh), so two builds at once break each other's cook (field: UE_COOK_FAILED 'Error loading
+    SK_<hero>_Skeleton.uasset' while another project imported a mesh). Waits, then UE_PROJECT_BUSY."""
+    import os
+    try:
+        wait = float(os.environ.get("MRFORGE_UE_LOCK_WAIT", UE_LOCK_WAIT))
+    except ValueError:
+        wait = UE_LOCK_WAIT
+    owner = f"mrforge build {Path(root).name}" if root else "mrforge"
+    return file_lock(home() / "ue" / "Marvel.lock", owner, wait, "UE_PROJECT_BUSY",
+                     "another mrforge build is using Unreal (one cook at a time); retry when it finishes, or set "
+                     "MRFORGE_UE_LOCK_WAIT=<seconds> to wait longer")
 
 
 def init_project(tags: list[str] | None = None, anim: bool = False) -> Path:
@@ -151,12 +169,33 @@ def parse_refs(text: str, dump: str) -> dict:
             "postprocess": next((p for p in pkgs if p.rsplit("/", 1)[-1].startswith("Post_") and p.endswith("_Physics")), None)}
 
 
+DUP_MARK = "__mrfdup"
+
+
+def fbx_slot_names(slots: list[str]) -> list[str]:
+    """Slot names for the FBX: unique, since Blender cannot hold two materials of one name and the FBX importer
+    would merge them. A repeated game slot name (two slots named alike, e.g. SK_1042_1042001_Lobby) gets
+    <name>__mrfdup<n>; import_mesh.py restores the game name on the imported slot and binds materials by index."""
+    seen: dict[str, int] = {}
+    out = []
+    for s in slots:
+        n = seen.get(s, 0)
+        seen[s] = n + 1
+        out.append(s if n == 0 else f"{s}{DUP_MARK}{n}")
+    return out
+
+
 def unresolved_slots(refs: dict) -> list[str]:
     """Slots with a vanilla material the import could not resolve (null-in-vanilla slots are fine)."""
     return [x["slot"] for x in refs["materials"] if not x["path"] and not x.get("null_in_vanilla")]
 
 
 def _cook_one(root: Path, groot: Path, pkg: str, usmap: Path, stage: Path, postprocess: str | None = None) -> dict:
+    with ue_project_lock(root):
+        return _cook_one_locked(root, groot, pkg, usmap, stage, postprocess)
+
+
+def _cook_one_locked(root: Path, groot: Path, pkg: str, usmap: Path, stage: Path, postprocess: str | None = None) -> dict:
     """Import one edited mesh at its vanilla path with placeholders, cook, copy the cooked mesh into stage.
 
     postprocess: path of a new post-process blueprint for a mesh whose vanilla slot is empty (phys springs
@@ -178,7 +217,10 @@ def _cook_one(root: Path, groot: Path, pkg: str, usmap: Path, stage: Path, postp
         raise ForgeError("MESH_REFS_UNRESOLVED", f"skeleton={refs['skeleton']} unresolved slots={missing}", "report this mesh")
     stem = Path(pkg).stem
     names = root / "build" / f"{stem}.slot_names.json"
-    save_json(names, [x["slot"] for x in refs["materials"]])
+    fbx_names = fbx_slot_names([x["slot"] for x in refs["materials"]])
+    save_json(names, fbx_names)
+    for x, n in zip(refs["materials"], fbx_names):
+        x["fbx_slot"] = n
     fbx = root / "build" / "fbx" / f"{stem}.game-slots.fbx"
     fbx.parent.mkdir(parents=True, exist_ok=True)
     fx = run_blender(["fbx", str(blend), str(fbx), str(names)])

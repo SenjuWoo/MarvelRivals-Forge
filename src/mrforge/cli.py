@@ -579,8 +579,9 @@ def cmd_mat(args, out):
     raise UsageError("unknown mat action", "mrforge mat --help")
 
 
-def _new_lobby(root, lk, out, game_arg=None) -> str:
-    """Register the skin's missing lobby post-process blueprint (phys springs --new-lobby); returns its key."""
+def _new_lobby(root, lk, out, game_arg=None, match: bool = False) -> str:
+    """Register the skin's missing post-process blueprint (phys springs --new-lobby, or --new-match for the in-match
+    mesh); returns its key."""
     from . import index as I
     from . import phys as PH
     from . import project as P
@@ -589,20 +590,22 @@ def _new_lobby(root, lk, out, game_arg=None) -> str:
     from .uepost import mesh_for
     from .util import save_json
     m = P.manifest(root)
-    key = PH.lobby_key(m)
+    key = PH.match_key(m) if match else PH.lobby_key(m)
+    flag, where = ("--new-match", "in-match") if match else ("--new-lobby", "lobby")
     have = lk.get("physics", {}).get(key)
     if have and not have.get("new"):
-        raise UsageError(f"{key} is a vanilla asset of this skin (extracted): drop --new-lobby",
-                         "run the same phys springs call without --new-lobby")
+        raise UsageError(f"{key} is a vanilla asset of this skin (extracted): drop {flag}",
+                         f"run the same phys springs call without {flag}")
     groot, _ = find_game(game_arg)
     cl = version(groot)["changelist"]
     idx = I.load(cl)
-    rec = PH.new_lobby_record(m)
+    rec = PH.new_lobby_record(m, key)
     if I.exists(idx, rec["package"]):
         raise UsageError(f"the game has {key}: use the vanilla one", "mrforge extract --physics, then phys springs")
     lobby_mesh = mesh_for(key, m)
     if not I.exists(idx, lobby_mesh):
-        raise ForgeError("NO_LOBBY_MESH", f"{lobby_mesh} is not in build {cl}", "mrforge skin inspect <id> lists the meshes")
+        raise ForgeError("NO_LOBBY_MESH" if not match else "NO_MATCH_MESH", f"{lobby_mesh} is not in build {cl}",
+                         "mrforge skin inspect <id> lists the meshes")
     lk2 = load_lock(root, required=False)
     lk2.setdefault("changelist", cl)
     lk2["physics"][key] = rec
@@ -619,7 +622,8 @@ def _new_lobby(root, lk, out, game_arg=None) -> str:
     if changed:
         P.save_manifest(root, m)
     if not (root / "work" / "mesh" / (Path(lobby_mesh).stem + ".blend")).is_file():
-        out.warn(f"the lobby mesh must be rebuilt to use {key}: mrforge mesh export --lobby, then mrforge mesh blend "
+        exp = "mrforge mesh export --lobby" if not match else f"mrforge mesh export --mesh {Path(lobby_mesh).stem}"
+        out.warn(f"the {where} mesh must be rebuilt to use {key}: {exp}, then mrforge mesh blend "
                  "(the build cooks it even when unedited)")
     return key
 
@@ -634,7 +638,7 @@ def cmd_phys(args, out):
         return {"chain_presets": PH.PRESETS, "chain_params": sorted(PH.PARAMS), "spring_presets": PH.SPRING_PRESETS,
                 "outliers": {"Radius_over": PH.OUTLIER_RADIUS, "Stiffness_under": PH.OUTLIER_STIFFNESS}}
     root = _project(args)
-    lk = load_lock(root, required=not (a == "springs" and args.new_lobby))
+    lk = load_lock(root, required=not (a == "springs" and (args.new_lobby or args.new_match)))
     if a == "list":
         import fnmatch
         res = []
@@ -687,8 +691,10 @@ def cmd_phys(args, out):
     if a == "springs":
         params = PH.spring_params(args.preset, args.stiffness, args.damping, args.max_displacement, args.rotate)
         asset = args.asset
-        if args.new_lobby:
-            asset = _new_lobby(root, lk, out, args.game)
+        if args.new_lobby and args.new_match:
+            raise UsageError("--new-lobby and --new-match register different blueprints", "run phys springs once per flag")
+        if args.new_lobby or args.new_match:
+            asset = _new_lobby(root, lk, out, args.game, match=args.new_match)
             if not (args.region or args.bone):
                 return {"registered": asset, "package": lk["physics"][asset]["package"],
                         "next": "mrforge phys springs --region ... (or --bone ...), then mrforge build"}
@@ -749,7 +755,7 @@ def _phys_limits(args, out, root, lk):
         res = []
         for k in PH.resolve_keys(lk, args.asset) if args.asset else sorted(lk.get("physics", {})):
             if lk["physics"][k].get("new"):
-                res.append({"asset": k, "new": True, "chains": 0, "note": "new lobby blueprint: springs only, no limits"})
+                res.append({"asset": k, "new": True, "chains": 0, "note": "new post-process blueprint: springs only, no limits"})
                 continue
             d = PH.apply(root, lk, k)
             info = PH.listing(d)
@@ -821,7 +827,11 @@ def cmd_mesh(args, out):
         if args.from_mod and args.lobby:
             raise UsageError("--lobby does not apply with --from-mod", "--from-mod exports every mesh the mod ships "
                              "for this hero; drop --lobby")
-        d = X.export_donor(root, args.from_mod, args.game) if args.from_mod else X.export(root, args.lobby, args.game)
+        if args.from_mod and args.mesh:
+            raise UsageError("--mesh does not apply with --from-mod", "--from-mod exports every mesh the mod ships "
+                             "for this hero; drop --mesh")
+        d = (X.export_donor(root, args.from_mod, args.game) if args.from_mod
+             else X.export(root, args.lobby, args.game, args.mesh))
         if args.from_mod:
             out.warn([f"not exported: {u['container']}{' ' + u['package'] if u.get('package') else ''}: {u['reason']}"
                       for u in d["unreadable"]])
@@ -1169,6 +1179,9 @@ def parser() -> argparse.ArgumentParser:
     t.add_argument("--new-lobby", action="store_true",
                    help="the skin has no lobby post-process blueprint: build a new one from springs only and assign "
                         "it to the lobby mesh (needs mesh export --lobby + mesh blend)")
+    t.add_argument("--new-match", action="store_true",
+                   help="the skin's in-match mesh has no post-process blueprint: build Post_<skin>_Physics from springs "
+                        "only and assign it to the in-match mesh (needs mesh export + mesh blend)")
     t = ps.add_parser("limits", description="collision limits that keep cloth chains off the body: list them per node "
                                             "(type, driving bone, radius, length), or with --scale scale the capsule/"
                                             "sphere radii driven by a bone (thicker body; replayed on every build, "
@@ -1187,9 +1200,13 @@ def parser() -> argparse.ArgumentParser:
 
     s = add("mesh", cmd_mesh, "mesh route: export vanilla mesh, Blender .blend/FBX, body-shape edits, check, Unreal build")
     xs = s.add_subparsers(dest="action", required=True, parser_class=Parser)
-    t = xs.add_parser("export", description="export the skin's vanilla mesh (.uemodel + materials + PNG) via fmodel-mcp; "
+    t = xs.add_parser("export", description="export the skin's vanilla body meshes (.uemodel + materials + PNG) via "
+                      "fmodel-mcp: SK_<hero>_<skin> and any other body of the skin (a pilot beside its mech); "
                       "--from-mod: another mod's meshes (.blend), textures, materials and physics into work/example")
-    t.add_argument("--lobby", action="store_true", help="also export the _Lobby mesh")
+    t.add_argument("--lobby", action="store_true", help="also export the _Lobby meshes")
+    t.add_argument("--mesh", action="append", metavar="NAME",
+                   help="export this skeletal mesh of the skin instead of its body meshes: a name or glob from skin "
+                        "inspect, e.g. SK_1042_Girl_1042001_Lobby or SK_WP_*_Launcher_L (repeatable)")
     t.add_argument("--from-mod", metavar="PATH", help="a mod folder or its .utoc/.pak: export its meshes for this hero "
                    "(any skin) as donor/reference .blend files, plus its textures (PNG), material parameters and physics "
                    "(JSON), into work/example/<container>/; never becomes the project's vanilla")

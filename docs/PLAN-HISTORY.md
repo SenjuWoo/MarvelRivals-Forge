@@ -123,7 +123,7 @@ command output: "Audit findings 2026-12-03" under Decisions.
 | W09 | Knowledge `quality` + SKILL quality bar; docs in step; lessons closed | complete | W01-W08 | cmd:python tools/verify.py --live | cmd:python tools/verify.py --live @ 925efcd exit=0 (143 tests, cli-contract 55 commands, wheel 66 files, release reproducible, doctor build 4159728, selftest texture 19.3 s, physics 20.1 s); mrforge selftest mesh --lobby exit=0 (402 s); verifier PASS on 925efcd (all nine lessons resolved, run in scratch projects) |
 | W10 | Release v1.6.0: gate, live, push, CI green on the commit, tag, assets verified, install, doctor | complete | W01-W09 | cmd:gh release view v1.6.0 | cmd:gh release view v1.6.0 @ 15e4c02 exit=0 (tag v1.6.0 = 15e4c02; CI run 47319863113 and CodeQL green on that commit; 0 open alerts; downloaded zip sha256 34b02e9e...62903f5c = SHA256SUMS; skill copies updated; `mrforge doctor` exit 0; live runs were on 925efcd, later commits change one error hint and docs) |
 
-### v1.7.1 completion (lessons inbox 2026-12-05, Tinsel Tail Acorn 0.5.0 audit round)
+### v1.7.1 completion (lessons inbox 2026-12-05, 1032304 field mod 0.5.0 audit round)
 
 v1.7.1 was committed and tagged locally (d5360dd) but never pushed/released when four lessons landed (01:44).
 Validated against current code before folding: every lesson holds (detail in each lesson file; retoc pack of an
@@ -173,7 +173,7 @@ the doc/route/skill say so instead of implying one.
 ### v1.8.0 (upgrade audit 2026-12-08, v1.7.4 @ 8c3d4e8, game build 1.1.4159728)
 
 Ranked by cost to the owner: broken or untrue, fragile, slow or wasteful, untidy, then features. Findings with
-file:line and numbers: "Audit findings 2026-12-08" under Decisions. Second opinion: local backroom model agreed
+file:line and numbers: "Audit findings 2026-12-08" under Decisions. Second-opinion review agreed
 with the ranking (moved V05 up), found nothing new.
 
 | ID | Task | Status | Depends on | Verify | Evidence |
@@ -200,7 +200,7 @@ with the ranking (moved V05 up), found nothing new.
 | R2 | `rebase` drops gone unedited packages (lock packages + texture/material/physics records, warning, `dropped_unedited`); gone edited ones keep REBASE_PACKAGE_GONE | complete | cmd:python tools/verify.py --quick | tests test_rebase_drops_gone_unedited_package, test_rebase_refuses_gone_edited_package; released @ f468bfc |
 | R3 | Records to current truth: PLAN live rows, STATE, QUALITY | complete | file: PLAN.md, STATE.md, QUALITY.md | quality_record.py check |
 | R4 | Agent contract: brief `capabilities` + `--full`, bounded listings, usage envelope `error`/`fix`/`next`, `phys presets` without a project, doctor skill drift by content hash + vanished config paths, one contract home | complete | cmd:python tools/verify.py | tests test_default_listings_stay_under_the_ceiling, test_usage_error_envelope_names_the_next_command (and its Python 3.15 wording, test_usage_error_reads_argparse_suggestion_wording), test_installed_skill_drift_by_content_hash, test_agent_contract_has_one_home |
-| R6 | Field lessons into knowledge/skill; owner verdict on Tinsel Tail Acorn verbatim (VALIDATION, QUALITY) | complete | file: knowledge/quality.md, SKILL.md, VALIDATION.md | lesson.py done for both inbox files |
+| R6 | Field lessons into knowledge/skill; owner verdict on the 1032304 field mod (VALIDATION, QUALITY) | complete | file: knowledge/quality.md, SKILL.md, VALIDATION.md | lesson.py done for both inbox files |
 | R7 | `conflicts` and V-CONFLICT name a `predicted_winner` per package (labelled assumption A3) | complete | cmd:python tools/verify.py --quick | tests test_conflicts_name_the_predicted_winner, test_scan_flags_and_conflicts; live `conflicts --mine` on forge-v1-test |
 | R8 | Public test carried a private account literal; extra private tokens now come from `MRFORGE_PRIVATE_TOKENS` | complete | cmd:git grep -i for the old literal (none) | test_no_machine_paths_in_tracked_files |
 | R9 | Warn-only outlier check on `phys add-chain`/`set` | complete | cmd:python tools/verify.py --quick | test_outlier_warnings |

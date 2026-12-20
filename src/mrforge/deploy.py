@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 
 from . import project as P
-from .build import built_files
+from .build import built_files, require_finished
 from .game import find_game, game_running, layout
 from .home import config, home
 from .util import ForgeError, load_json, save_json, sha256_file
@@ -31,6 +31,7 @@ def deploy(root: Path, prefix: str | None = None, game_arg=None, running=None) -
     missing = [p.name for p in tr.values() if not p.is_file()]
     if missing:
         raise ForgeError("NOT_BUILT", f"missing {missing}", "mrforge build && mrforge validate")
+    require_finished(root)
     if (running if running is not None else game_running()):
         raise ForgeError("GAME_RUNNING", "the game is running; files in ~mods are read at startup and may be locked",
                          "close Marvel Rivals and retry")

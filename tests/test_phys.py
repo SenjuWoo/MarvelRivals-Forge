@@ -547,3 +547,52 @@ class NewLobby(ForgeCase):
         code, d = self.cli("phys", "springs", "--new-lobby", "--bone", "L_Breast_01_Jnt", cwd=self.root)
         self.assertEqual(code, 2, d)
         self.assertIn("extract --physics", d["errors"][0]["fix"])
+
+
+class NewMatch(ForgeCase):
+    """A skin whose in-match mesh uses no post-process blueprint (lesson: a mech mesh with postprocess=null)."""
+
+    def setUp(self):
+        super().setUp()
+        fv = json.loads((self.paks / "fake_vanilla.json").read_text(encoding="utf-8"))
+        fv["packages"] = {k: v for k, v in fv["packages"].items() if not k.endswith(f"Post_{SKIN}_Physics.uasset")}
+        (self.paks / "fake_vanilla.json").write_text(json.dumps(fv), encoding="utf-8")
+        self.ready()
+        code, d = self.cli("new", "Match New", "--skin", SKIN, "--kind", "physics", "--out", str(self.tmp / "n"))
+        self.root = Path(d["data"]["project"])
+
+    def test_new_match_flow(self):
+        from mrforge import uebuild
+        from mrforge.util import save_json, sha256_file
+        code, d = self.cli("phys", "springs", "--new-match", "--new-lobby", "--bone", "B", cwd=self.root)
+        self.assertEqual(code, 2, d)
+        code, d = self.cli("phys", "springs", "--new-match", "--bone", "L_Breast_01_Jnt", cwd=self.root)
+        self.assertEqual(code, 0, d)
+        key = f"Post_{SKIN}_Physics"
+        self.assertEqual(d["data"]["added"][0]["asset"], key)
+        self.assertTrue(any(f"--mesh SK_1061_{SKIN}" in w for w in d["warnings"]), d["warnings"])
+        lk = json.loads((self.root / "vanilla.lock.json").read_text(encoding="utf-8"))
+        self.assertTrue(lk["physics"][key]["new"])
+        code, d = self.cli("build", cwd=self.root)
+        self.assertEqual(d["errors"][0]["code"], "NEW_POST_NEEDS_MESH", d)
+        mesh = self.root / "work" / "mesh"
+        mesh.mkdir(parents=True, exist_ok=True)
+        game = f"Marvel/Content/Marvel/Characters/1061/{SKIN}/Meshes/SK_1061_{SKIN}.uasset"
+        save_json(mesh / "export.json", {"changelist": 4042190, "meshes": [{"package": game}]})
+        b = mesh / f"SK_1061_{SKIN}.blend"
+        b.write_bytes(b"vanilla, unedited")
+        save_json(mesh / f"SK_1061_{SKIN}.vanilla.json", {"blend_sha256": sha256_file(b)})
+        calls = []
+
+        def fake_cook(root, groot, pkg, usmap, stage, postprocess=None):
+            calls.append((pkg, postprocess))
+            raise uebuild.ForgeError("STOP_TEST", "cook intercepted")
+
+        old = uebuild._cook_one
+        uebuild._cook_one = fake_cook
+        try:
+            code, d = self.cli("build", cwd=self.root)
+        finally:
+            uebuild._cook_one = old
+        self.assertEqual(d["errors"][0]["code"], "STOP_TEST", d)
+        self.assertEqual(calls, [(game, f"/Game/Marvel/Characters/1061/{SKIN}/Post_{SKIN}_Physics")])

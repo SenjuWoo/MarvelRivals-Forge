@@ -3,6 +3,22 @@
 Evidence per tier. `static`, `build`, `package` are proven by the forge; `load` and `gameplay` only by an in-game
 look (`mrforge check-load --confirm`). "live" = run on the build machine against the installed game and tools.
 
+## v1.10.0 - 2026-12-20 (lessons round: body meshes, cook safety, build state; game build 1.1.4228930)
+
+| Check | Result | How |
+|---|---|---|
+| Defects reproduced first | the game-patch container refused as a vanilla-view leak (old code, stashed), IPAsset copies matched as body meshes, a waiter deleting a lock another waiter had just taken, a hero-name prefix dropped without a word boundary: each new test failed before its fix and passes after; the other lesson fixes came with new tests | unittest |
+| Body meshes | mech + pilot skin: 4 body meshes (game + lobby) exported in 25 s, blended (132,907 / 183,624 / 91,376 / 96,330 vertices), `mesh check` all clean in 4.7 s; export sets of 324 catalogued skins diffed against the 4228930 index: only the 7 two-body skins gain their pilot meshes, skins without a lobby mesh no longer ask for one, no Environment/IPAsset copy | live, this PC |
+| Patch container | a skin whose body mesh ships in `Patch_-Windows_1.1.4228930_P.utoc` exports through the vanilla view | live |
+| `--mesh` + repeated slots | `mesh export --mesh SK_..._Lobby`, blend, `mesh build` ok in 73.6 s: V-MESH ok, bind pose equal, 12 slots, every material ref of the cooked mesh equal to vanilla (repeated game slot names bound by index) | live |
+| Unreal project lock | a second `mesh build` from another project while a cook ran, `MRFORGE_UE_LOCK_WAIT=5`: stopped after 6.2 s with UE_PROJECT_BUSY naming the holder and marked its dist incomplete | live |
+| Seam check speed | a collapsed 91,376-vertex mesh (all within 0.5 mm): Blender summary 6.9 s, 1 group; results equal to the all-pairs version (test) | live + unittest |
+| Texture keys | three same-named weapon textures extract to three keys with distinct PNGs; `tex hue` with the bare name stops with TEXTURE_AMBIGUOUS listing the keys | live |
+| Mesh selftest | `mrforge selftest mesh --lobby` exit 0 in 286.6 s: static, build, package pass; V-BUILD, V-INPUTS, V-MESH (2 meshes match vanilla bones, bind pose, normals, slots, tags) | live |
+| Release gate | `python tools/verify.py --live` exit 0 on the release tree (tests, CLI contract, wheel, reproducible archive, doctor, selftest texture/physics/sound) | this PC |
+| Independent review | a verifier pass over the diff found the IPAsset match, the lock takeover race and a hero-prefix match without a word boundary; all three fixed with tests first | review |
+| Not run | `phys springs --new-match` cooked in Unreal (offline test only); load / gameplay tiers | owner |
+
 ## v1.9.2 - 2026-12-17 (skill fix; game build 1.1.4228930; released at df63e65)
 
 | Check | Result | How |
@@ -55,17 +71,14 @@ look (`mrforge check-load --confirm`). "live" = run on the build machine against
 
 ## Field reports
 
-### Tinsel Tail Acorn Nude 0.6.2 -> 0.6.4 (Squirrel Girl 1032304, 2026-12-11)
+### Body mod 0.6.2 -> 0.6.4 (Squirrel Girl 1032304, 2026-12-11)
 
-Owner verdict, verbatim:
+Owner verdict: the in-game chest bump is still there; the quality is accepted as-is for now.
 
-> "still has the exact same bump model bug ingame. Anyways its good enough for now" / "its ok quality that I deemed so"
-
-The owner accepts the current quality as-is. The in-game breast bump is unsolved, not fixed and not wontfix-by-forge:
-the owner stopped iterating on it. Do not re-derive "maybe it's fixed" from rest-pose renders or the 0.6.3/0.6.4
-changelog lines. Next step on that project: an in-game screenshot (side, 3/4, lobby) plus the rival-physics
-isolation test (move AAA-Universal Jiggle Physics and AFG-FemaleJiggle out of `~mods`, relaunch), not another sculpt
-pass. Details and candidate causes: `mrforge knowledge quality` (known limits). Forge defects from the report were
+The in-game chest bump is unsolved, not fixed and not wontfix-by-forge: the owner stopped iterating on it. Do not
+re-derive "maybe it's fixed" from rest-pose renders or the 0.6.3/0.6.4 changelog lines. Next step on that project:
+an in-game screenshot (side, 3/4, lobby) plus the rival-physics isolation test (move the two other installed
+jiggle-physics mods out of `~mods`, relaunch), not another sculpt pass. Details and candidate causes: `mrforge knowledge quality` (known limits). Forge defects from the report were
 fixed in 1.9.0 (readback compose, rebase of gone unedited packages, predicted winner, outlier warning).
 
 ## v1.8.0 - 2026-12-08 (audit release; game build 1.1.4159728)
@@ -84,7 +97,7 @@ fixed in 1.9.0 (readback compose, rebase of gone unedited packages, predicted wi
 | `mrforge selftest mesh --lobby` | pass 1353.8 s (export 148.5 s, cook 908.4 s - slow from other sessions' load on the machine; 323-414 s before), V-MESH and validate static/build/package pass; afterwards no `UnrealEditor-Cmd` running and no new per-process fmodel-mcp file in `cache/fmcp` (the 1.8.0 cleanup) | live @ 01768c3 |
 | Independent verifier | FAIL on 01768c3: the Windows-only skip had moved from `ProcessLifetime` to `Clean` (Ubuntu CI would have failed), view size counted hardlinked game bytes, no tests for the V06-V08 helpers, mkstemp 0600 mode on POSIX. All fixed with 5 new helper tests (164 tests) | verifier + `python tools/verify.py --quick` exit 0 |
 | Correction | the v1.7.3 row "`mrforge conflicts --project` exit 0" cannot be the bare form: `--project` is the global option and needs a folder; the project form is `mrforge conflicts --mine` | live usage error reproduced in tests |
-| Second opinion | local backroom model (Qwen3-14B) on the ranked findings: agreed, nothing new | consult, this session |
+| Second opinion | independent review of the ranked findings: agreed, nothing new | review, this session |
 | Not run | load / gameplay tiers; Python 3.11 and 3.15 locally (CI only); `mrforge clean --apply` on this machine (owner decides) | owner / CI |
 
 ## v1.7.4 - 2026-12-06 (Project Galacta integration; game build 1.1.4159728)

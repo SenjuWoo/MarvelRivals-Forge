@@ -12,7 +12,7 @@ from __future__ import annotations
 import math
 from collections import Counter
 
-VERSION = 2          # bump when the collected data changes: cached vanilla baselines are then recomputed
+VERSION = 3          # bump when the collected data changes: cached vanilla baselines are then recomputed
 TOL = 0.00005        # 0.05 mm: vertices this close are one point of the surface
 # Largest per-bone weight difference that still moves together. Chosen on the field meshes (1032304 game mesh): on
 # the soft-tissue/jiggle bones the vanilla import and the accepted mesh have 0 groups over 0.02 and the torn one 12
@@ -33,7 +33,10 @@ def is_skin(slot: str) -> bool:
 
 
 def coincident_groups(points, tol: float = TOL) -> list[list[int]]:
-    """Groups (2+ vertex indices) of points within tol of each other, chained (union-find over a tol grid)."""
+    """Groups (2+ vertex indices) of points within tol of each other, chained (union-find over a tol grid).
+
+    Near-linear on degenerate input too (a hidden part collapsed to a speck: ~90k vertices in a few cells): a cell
+    whose points are already one component is checked once per new point, not point by point."""
     parent = list(range(len(points)))
 
     def find(i):
@@ -42,20 +45,36 @@ def coincident_groups(points, tol: float = TOL) -> list[list[int]]:
             i = parent[i]
         return i
 
-    cells: dict = {}
+    cells: dict = {}   # cell -> its points
+    single: dict = {}  # cell -> True while every point of the cell is in one component
     t2 = tol * tol
     for i, (x, y, z) in enumerate(points):
         cx, cy, cz = math.floor(x / tol), math.floor(y / tol), math.floor(z / tol)
         for dx in (-1, 0, 1):
             for dy in (-1, 0, 1):
                 for dz in (-1, 0, 1):
-                    for j in cells.get((cx + dx, cy + dy, cz + dz), ()):
+                    c = (cx + dx, cy + dy, cz + dz)
+                    pts = cells.get(c)
+                    if not pts:
+                        continue
+                    one = single[c]
+                    if one and find(pts[0]) == find(i):
+                        continue  # the whole cell is already in i's component
+                    for j in pts:
                         px, py, pz = points[j]
                         if (px - x) ** 2 + (py - y) ** 2 + (pz - z) ** 2 <= t2:
                             a, b = find(i), find(j)
                             if a != b:
                                 parent[a] = b
-        cells.setdefault((cx, cy, cz), []).append(i)
+                            if one:
+                                break  # one hit joins the whole single-component cell
+        c = (cx, cy, cz)
+        pts = cells.get(c)
+        if pts is None:
+            cells[c], single[c] = [i], True
+        else:
+            single[c] = single[c] and find(pts[0]) == find(i)
+            pts.append(i)
     out: dict = {}
     for i in range(len(points)):
         out.setdefault(find(i), []).append(i)
@@ -77,22 +96,31 @@ def mismatches(groups, weights, slots_of, points, threshold: float = COLLECT) ->
 
     weights[i]: {bone: weight}; slots_of[i]: slot names of the faces using vertex i. diffs holds each bone's largest
     difference over every pair of the group (a skin-skin-cloth group can tear on one bone between one pair and on
-    another bone between another); weights shows the most different pair."""
+    another bone between another); weights shows the most different pair. A bone's largest pair difference is its
+    range (max - min, a missing bone weighing 0), so a group costs O(size x bones), not O(size^2)."""
     out = []
     for g in groups:
-        best = (0.0, None, None)
+        bones = sorted({k for v in g for k in weights[v]})
         worst: dict = {}
-        for x in range(len(g)):
-            for y in range(x + 1, len(g)):
-                d, diffs = weight_diff(weights[g[x]], weights[g[y]])
-                for k, v in diffs.items():
-                    if v > worst.get(k, 0.0):
-                        worst[k] = v
-                if d > best[0]:
-                    best = (d, g[x], g[y])
+        best = (0.0, None, None)
+        for k in bones:
+            hi = lo = None
+            for v in g:
+                w = weights[v].get(k, 0.0)
+                if hi is None or w > hi[0]:
+                    hi = (w, v)
+                if lo is None or w < lo[0]:
+                    lo = (w, v)
+            r = hi[0] - lo[0]
+            if r > 0.0:
+                worst[k] = r
+            if r > best[0]:
+                best = (r, hi[1], lo[1])
         d, i, j = best
         if i is None or d <= threshold:
             continue
+        if g.index(j) < g.index(i):
+            i, j = j, i
         over = {k: round(v, 3) for k, v in worst.items() if v > threshold}
         out.append({"pos": [round(c, 4) for c in points[i]], "d": round(d, 3), "bones": sorted(over), "diffs": over,
                     "slots": sorted({sl for v in g for sl in slots_of[v]}),

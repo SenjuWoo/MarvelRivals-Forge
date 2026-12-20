@@ -683,3 +683,85 @@ class ProcessLifetime(ForgeCase):
         finally:
             if gc:
                 subprocess.run(["taskkill", "/F", "/PID", str(gc)], capture_output=True)
+
+
+class Locks(ForgeCase):
+    """Lesson: two projects' builds cooked in the shared Unreal project at once and broke each other's cook."""
+    with_game = False
+
+    def test_file_lock_waits_reenters_and_takes_over_dead_holders(self):
+        import json as _j
+        from mrforge.util import file_lock
+        lock = self.tmp / "ue" / "Marvel.lock"
+        with file_lock(lock, "a", 0, "BUSY", "fix"):
+            with file_lock(lock, "a", 0, "BUSY", "fix"):  # re-entrant in one process
+                self.assertTrue(lock.is_file())
+            self.assertTrue(lock.is_file())
+        self.assertFalse(lock.exists())
+        # a live holder (this test's parent process): no wait -> BUSY naming the holder
+        lock.write_text(_j.dumps({"pid": os.getppid(), "owner": "mrforge build other", "since": "x"}), encoding="utf-8")
+        with self.assertRaises(ForgeError) as cm:
+            with file_lock(lock, "a", 0, "BUSY", "fix", poll=0.01):
+                pass
+        self.assertEqual(cm.exception.code, "BUSY")
+        self.assertIn("mrforge build other", cm.exception.message)
+        # a holder that exited: taken over
+        p = subprocess.Popen([sys.executable, "-c", "pass"])
+        p.wait()
+        lock.write_text(_j.dumps({"pid": p.pid, "owner": "gone", "since": "x"}), encoding="utf-8")
+        with file_lock(lock, "a", 0, "BUSY", "fix"):
+            self.assertEqual(_j.loads(lock.read_text(encoding="utf-8"))["pid"], os.getpid())
+
+    def test_takeover_keeps_a_lock_another_waiter_just_took(self):
+        # Verifier: waiter A judges the holder dead, waiter B takes over first; A must not delete B's live lock.
+        import json as _j
+        from mrforge import util
+        lock = self.tmp / "ue" / "Marvel.lock"
+        lock.parent.mkdir(parents=True, exist_ok=True)
+        p = subprocess.Popen([sys.executable, "-c", "pass"])
+        p.wait()
+        lock.write_text(_j.dumps({"pid": p.pid, "owner": "gone", "since": "x"}), encoding="utf-8")
+        live = {"pid": os.getppid(), "owner": "mrforge build other", "since": "y"}
+        real = util.pid_alive
+
+        def racing(pid):
+            if pid == p.pid and _j.loads(lock.read_text(encoding="utf-8"))["pid"] == p.pid:
+                lock.unlink()  # B renamed the dead lock away and created its own
+                lock.write_text(_j.dumps(live), encoding="utf-8")
+            return real(pid)
+        util.pid_alive = racing
+        try:
+            with self.assertRaises(ForgeError) as cm:
+                with util.file_lock(lock, "a", 0, "BUSY", "fix", poll=0.01):
+                    pass
+        finally:
+            util.pid_alive = real
+        self.assertIn("mrforge build other", cm.exception.message)
+        self.assertEqual(_j.loads(lock.read_text(encoding="utf-8")), live)
+        self.assertEqual(list(lock.parent.glob("*.stale-*")), [])
+
+    def test_cook_takes_the_ue_project_lock(self):
+        import json as _j
+        from mrforge import uebuild
+        from mrforge.home import home
+        lock = home() / "ue" / "Marvel.lock"
+        lock.parent.mkdir(parents=True, exist_ok=True)
+        lock.write_text(_j.dumps({"pid": os.getppid(), "owner": "mrforge build other", "since": "x"}), encoding="utf-8")
+        os.environ["MRFORGE_UE_LOCK_WAIT"] = "0"
+        with self.assertRaises(ForgeError) as cm:
+            uebuild._cook_one(self.tmp, self.tmp, "x", self.tmp, self.tmp)
+        self.assertEqual(cm.exception.code, "UE_PROJECT_BUSY")
+
+
+class PackageReadme(unittest.TestCase):
+    def test_hero_not_repeated(self):
+        # Lesson: 'Skin: 1042001 Peni Parker Peni Parker (Default)'
+        from mrforge.package import skin_line
+        self.assertEqual(skin_line({"skin_id": "1042001", "hero": "Peni Parker", "skin": "Peni Parker (Default)"}),
+                         "1042001 Peni Parker (Default)")
+        self.assertEqual(skin_line({"skin_id": "1061303", "hero": "Black Widow", "skin": "Will of Galacta"}),
+                         "1061303 Black Widow Will of Galacta")
+        self.assertEqual(skin_line({"skin_id": "1"}), "1")
+        # a skin title that only shares the hero's first letters keeps the hero
+        self.assertEqual(skin_line({"skin_id": "2", "hero": "Thor", "skin": "Thorough"}), "2 Thor Thorough")
+        self.assertEqual(skin_line({"skin_id": "3", "hero": "Thor", "skin": "Thor"}), "3 Thor")

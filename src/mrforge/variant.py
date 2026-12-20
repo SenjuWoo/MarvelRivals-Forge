@@ -12,7 +12,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from . import project as P
-from .build import built_files
+from .build import built_files, require_finished
 from .util import ForgeError, sha256_bytes, sha256_file, write_zip
 TRIPLE_EXT = (".pak", ".utoc", ".ucas")
 
@@ -73,6 +73,7 @@ def run(root: Path, default: str | None, options: list[str], description: str | 
         missing = [p.name for p in tr.values() if not p.is_file()]
         if missing:
             raise ForgeError("NOT_BUILT", f"missing {missing}", "mrforge build && mrforge validate")
+        require_finished(root)
         default_files = list(tr.values())
 
     opts: list[tuple[str, list[Path]]] = []

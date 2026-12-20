@@ -744,7 +744,7 @@ def resolve_keys(lock: dict, asset: str | None, editor: bool = False) -> list[st
 def base_json(root: Path, lock: dict, key: str) -> dict:
     rec = lock["physics"][key]
     if rec.get("new"):
-        raise ForgeError("PHYS_NEW_ASSET_SPRINGS_ONLY", f"{key} is a new lobby blueprint (no vanilla graph): it takes "
+        raise ForgeError("PHYS_NEW_ASSET_SPRINGS_ONLY", f"{key} is a new post-process blueprint (no vanilla graph): it takes "
                          "springs only", f"mrforge phys springs --asset {key} ...")
     return load_json(Path(root) / rec["work_json"])
 
@@ -753,15 +753,19 @@ def lobby_key(m: dict) -> str:
     return f"Post_{m['skin_id']}_Lobby_Physics"
 
 
-def new_lobby_record(m: dict) -> dict:
-    """Lock record of a lobby post-process blueprint the skin does not have: built at its conventional path (next
-    to the in-match one) from springs only, and assigned to the lobby mesh at build time."""
-    pkg = f"Marvel/Content/Marvel/Characters/{m['hero_id']}/{m['skin_id']}/{lobby_key(m)}.uasset"
+def match_key(m: dict) -> str:
+    return f"Post_{m['skin_id']}_Physics"
+
+
+def new_lobby_record(m: dict, key: str | None = None) -> dict:
+    """Lock record of a post-process blueprint the skin does not have (lobby by default, or the in-match one with
+    key=match_key): built at its conventional path from springs only, and assigned to its mesh at build time."""
+    pkg = f"Marvel/Content/Marvel/Characters/{m['hero_id']}/{m['skin_id']}/{key or lobby_key(m)}.uasset"
     return {"package": pkg, "new": True, "kawaii_nodes": 0, "chains": 0, "anim_nodes": 0}
 
 
 def new_lobby_targets(lock: dict, ops: dict) -> dict[str, str]:
-    """{asset key: package} of new lobby blueprints that have springs to build."""
+    """{asset key: package} of new post-process blueprints (lobby or in-match) that have springs to build."""
     return {k: r["package"] for k, r in lock.get("physics", {}).items()
             if r.get("new") and editor_ops(ops.get(k, []))}
 

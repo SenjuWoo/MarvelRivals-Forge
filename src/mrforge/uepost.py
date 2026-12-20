@@ -128,7 +128,15 @@ def unweighted(bones: list[str], arm_bones: list[dict], weighted: set[str]) -> l
 
 def build_postprocess(root: Path, groot: Path, key: str, rec: dict, ops: list[dict], usmap: Path, stage: Path,
                       game_arg=None) -> dict:
-    """Build one post-process AnimBlueprint with springs; copies the cooked asset into stage."""
+    """Build one post-process AnimBlueprint with springs; copies the cooked asset into stage. Holds the shared
+    Unreal project for the whole step (one cook at a time across projects)."""
+    from .uebuild import ue_project_lock
+    with ue_project_lock(root):
+        return _build_postprocess(root, groot, key, rec, ops, usmap, stage, game_arg)
+
+
+def _build_postprocess(root: Path, groot: Path, key: str, rec: dict, ops: list[dict], usmap: Path, stage: Path,
+                       game_arg=None) -> dict:
     from . import phys as PH
     from .mesh import export_from_mod, run_blender
     from .uat import extract_vanilla, pattern_for
@@ -146,7 +154,7 @@ def build_postprocess(root: Path, groot: Path, key: str, rec: dict, ops: list[di
     asset_path = "/Game/" + rec["package"][len("Marvel/Content/"):-len(".uasset")]
     new = bool(rec.get("new"))
     if new:
-        # phys springs --new-lobby: the vanilla mesh has no post-process blueprint; the mesh cook assigns this one.
+        # phys springs --new-lobby/--new-match: the vanilla mesh has no post-process blueprint; the mesh cook assigns it.
         if refs.get("postprocess"):
             raise ForgeError("POSTPROCESS_TAKEN", f"{Path(mesh_pkg).stem} already uses {refs['postprocess']}",
                              "springs go into that blueprint: mrforge extract --physics, phys reset, phys springs")
@@ -213,6 +221,6 @@ def build_postprocess(root: Path, groot: Path, key: str, rec: dict, ops: list[di
     return {"asset": key, "staged": stage / "Marvel" / "Content" / Path(rel + ".uasset"), "springs": len(spec["springs"]),
             "vanilla_nodes": imp.get("nodes"), "vanilla_links": imp.get("links"), "stubs_not_packed": len(imp.get("stubs", [])),
             "tail": rep.get("finish", {}).get("tail"), "anim_tools": tools_info,
-            "behaviour_note": ("new lobby post-process blueprint (the skin has none): input pose -> springs -> output; "
-                               "assigned to the lobby mesh by its cook") if new else
+            "behaviour_note": ("new post-process blueprint (the skin has none): input pose -> springs -> output; "
+                               "assigned to its mesh by the mesh cook") if new else
             "vanilla BlendListByInt stays on branch 0 (PoseDriver correctives always on)"}

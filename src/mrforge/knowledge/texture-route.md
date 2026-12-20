@@ -18,12 +18,16 @@ mrforge build && mrforge validate && mrforge package
 ```
 
 Rules
-- Project texture scripts that use numpy/scipy must run under a python that has them. On this machine the
-  foreground `python` (pythoncore-3.14-64) does; a background/venv python may not (`ModuleNotFoundError:
-  numpy`). A pipe script that only prints each step's exit code keeps going after such a failure and the
+- Project texture scripts that use numpy/scipy must run under a python that has them. The interactive `python`
+  may have them while a background/venv python does not (`ModuleNotFoundError: numpy`). A pipe script that only prints each step's exit code keeps going after such a failure and the
   build still exits 0 with stale textures -- probe `python -c "import numpy"` in the same context the
   script runs in, and treat a texture-step exit=1 as fatal.
 - Ops are recorded in `work/ops.json` and replayed from the vanilla PNG on every build, so they never stack.
+- Texture names: a texture is keyed by its bare name unless the project has another texture of that name in a
+  different folder (1042001 ships `T_1042001_Weapon_D` three times under `Weapons/*/Texture`); those get their path
+  under the skin folder as key (`Weapons/SpiderMine/Texture/T_1042001_Weapon_D`). `tex` commands take the key, its
+  tail (`SpiderMine/Texture/T_1042001_Weapon_D`) or a glob; a bare name shared by several stops with
+  TEXTURE_AMBIGUOUS listing the keys. Existing keys never change on a later extract.
 - `_D` = colour. `_N` = normal map: colour ops are refused (they break lighting). `_ORM`, `_S`, `_M` are channel
   packed (occlusion/roughness/metallic, masks): colour ops warn because they mix channels.
 - Masks are grayscale PNGs (white = apply, black = keep vanilla), resized to the texture.

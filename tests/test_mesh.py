@@ -49,6 +49,26 @@ class MeshExport(ForgeCase):
         from mrforge.mesh import leftover_views
         self.assertEqual(leftover_views(self.game), [])
 
+    def test_game_patch_container_is_vanilla(self):
+        # The game's own Patch_-Windows_<build>_P container sits in Paks, not ~mods: it is vanilla (field 1062001).
+        patch = "Patch_-Windows_1.1.4042190_P.utoc"
+        (self.paks / patch).write_bytes(b"u")
+        os.environ["FAKE_MCP_ARCHIVE"] = patch
+        try:
+            code, d = self.cli("mesh", "export", "--project", str(self.root))
+        finally:
+            os.environ.pop("FAKE_MCP_ARCHIVE")
+        self.assertEqual(code, 0, d)
+        self.assertEqual(d["data"]["meshes"][0]["archive"], patch)
+
+    def test_mesh_option_picks_one_mesh(self):
+        code, d = self.cli("mesh", "export", "--mesh", f"SK_1061_{SKIN}_Lobby", "--project", str(self.root))
+        self.assertEqual(code, 0, d)
+        self.assertEqual([Path(x["package"]).stem for x in d["data"]["meshes"]], [f"SK_1061_{SKIN}_Lobby"])
+        code, d = self.cli("mesh", "export", "--mesh", "SK_Nope", "--project", str(self.root))
+        self.assertEqual(code, 2, d)
+        self.assertIn("skin inspect", d["fix"])
+
     def test_from_mod_usage(self):
         code, d = self.cli("mesh", "export", "--from-mod", str(self.tmp), "--lobby", "--project", str(self.root))
         self.assertEqual(code, 2, d)
@@ -61,6 +81,53 @@ class MeshExport(ForgeCase):
         (home() / "keys.json").unlink()
         code, d = self.cli("mesh", "export", "--project", str(self.root))
         self.assertEqual(d["errors"][0]["code"], "AES_KEY_MISSING")
+
+
+class BodyMeshes(__import__("unittest").TestCase):
+    """Skins with more than one body mesh (lesson: Peni Parker 1042001 = mech + pilot, own skeleton)."""
+    M = {"hero_id": "1042", "skin_id": "1042001"}
+    B = "Marvel/Content/Marvel/Characters/1042/1042001"
+    PATHS = [f"{B}/Meshes/SK_1042_1042001.uasset", f"{B}/Meshes/SK_1042_1042001_Lobby.uasset",
+             f"{B}/Meshes/SK_1042_1042001_Skeleton.uasset", f"{B}/Meshes/SK_1042_1042001_PhysicsAsset.uasset",
+             f"{B}/Meshes/SK_1042_1042001_Lobby_Physics.uasset", f"{B}/Meshes/SK_Shell_Lobby.uasset",
+             f"{B}/Meshes/SK_Physics_Death.uasset",
+             f"{B}/1042_Girl/Meshes/SK_1042_Girl_1042001.uasset", f"{B}/1042_Girl/Meshes/SK_1042_Girl_1042001_Lobby.uasset",
+             f"{B}/1042_Girl/Meshes/SK_1042_Girl_1042001_Lobby_Skeleton.uasset",
+             f"{B}/1042_Girl/Weapons/Spider/Meshes/SK_WP_1042_Spider_1042001.uasset",
+             f"{B}/Weapons/Launcher_L/Meshes/SK_WP_1042001_Launcher_L.uasset",
+             "Marvel/Content/Marvel/Characters/1042/1042305/Meshes/SK_1042_1042305.uasset"]
+
+    def test_body_meshes_include_the_pilot(self):
+        from mrforge.mesh import body_meshes
+        stems = [Path(p).stem for p in body_meshes(self.PATHS, self.M, True)]
+        self.assertEqual(stems, ["SK_1042_1042001", "SK_1042_1042001_Lobby", "SK_1042_Girl_1042001",
+                                 "SK_1042_Girl_1042001_Lobby"])
+        self.assertEqual([Path(p).stem for p in body_meshes(self.PATHS, self.M, False)],
+                         ["SK_1042_1042001", "SK_1042_Girl_1042001"])
+
+    def test_two_body_skin_and_mesh_pick(self):
+        from mrforge.mesh import body_meshes, pick_meshes
+        from mrforge.util import UsageError
+        b = "Marvel/Content/Marvel/Characters/1029/1029305/Meshes"
+        two = [f"{b}/10290/SK_10290_1029305.uasset", f"{b}/10291/SK_10291_1029305.uasset",
+               f"{b}/10291/SK_10291_1029305_Lobby.uasset"]
+        self.assertEqual(len(body_meshes(two, {"hero_id": "1029", "skin_id": "1029305"}, True)), 3)
+        got = pick_meshes(self.PATHS, self.M, ["SK_WP_*_Launcher_L", self.PATHS[7]])
+        self.assertEqual([Path(p).stem for p in got], ["SK_WP_1042001_Launcher_L", "SK_1042_Girl_1042001"])
+        with self.assertRaises(UsageError):
+            pick_meshes(self.PATHS, self.M, ["SK_1042_1042001_Skeleton"])
+
+    def test_environment_copies_are_not_body_meshes(self):
+        # Verifier: Environment/IPAsset/Characters/<hero>/<skin>/ holds copies with the body mesh's stem (1028500)
+        from mrforge.mesh import body_meshes, pick_meshes
+        m = {"hero_id": "1028", "skin_id": "1028500"}
+        b = "Marvel/Content/Marvel/Characters/1028/1028500/Meshes"
+        env = "Marvel/Content/Marvel/Environment/IPAsset/Characters/1028/1028500/Meshes"
+        paths = [f"{b}/SK_1028_1028500.uasset", f"{b}/SK_1028_1028500_Lobby.uasset", f"{env}/SK_1028_1028500.uasset",
+                 f"{env}/SK_1028_1028500_Lobby.uasset", f"{env}/SK_50080010_Component009Ah.uasset"]
+        self.assertEqual(body_meshes(paths, m, True), paths[:2])
+        self.assertEqual(pick_meshes(paths, m, ["SK_1028_1028500"]), paths[:1])
+        self.assertEqual(pick_meshes(paths, m, [paths[2]]), paths[2:3])  # an exact path still picks the copy
 
 
 class MeshCompare(ForgeCase):
@@ -132,6 +199,46 @@ class Seams(ForgeCase):
         # 0.0 and e straddle a grid cell boundary only if the grid is naive; 2e chains through e; 1.0 is far away
         pts = [(-e / 2, 0, 0), (e / 2, 0, 0), (e * 1.4, 0, 0), (1.0, 0, 0), (0, 0, TOL * 3)]
         self.assertEqual(sorted(sorted(g) for g in coincident_groups(pts)), [[0, 1, 2]])
+
+    def test_collapsed_mesh_is_fast_and_matches_brute_force(self):
+        # Lesson: a hidden part collapsed to a speck (91k vertices within 0.5 mm) ran >11 min in mesh check.
+        import random
+        import time
+        from mrforge.blender.seam import TOL, coincident_groups, mismatches, weight_diff
+        rnd = random.Random(7)
+        n = 30000
+        pts = [(rnd.uniform(0, 5e-4), rnd.uniform(0, 5e-4), rnd.uniform(0, 5e-4)) for _ in range(n)]
+        w = [{"a": rnd.random(), "b": rnd.random()} for _ in range(n)]
+        t0 = time.time()
+        g = coincident_groups(pts)
+        recs = mismatches(g, w, [{"MI_Body"}] * n, pts)
+        self.assertLess(time.time() - t0, 20)
+        self.assertEqual(len(g), 1)
+        self.assertEqual(len(recs), 1)
+        for _ in range(40):  # small random sets: same groups and records as the all-pairs definition
+            m = rnd.randint(2, 40)
+            p = [(rnd.choice([0, 1, 2]) * TOL * 0.7 + rnd.uniform(0, TOL * 0.5), rnd.uniform(0, TOL), 0) for _ in range(m)]
+            ws = [{k: round(rnd.random(), 2) for k in rnd.sample("abcd", rnd.randint(1, 3))} for _ in range(m)]
+            parent = list(range(m))
+
+            def f(i):
+                while parent[i] != i:
+                    i = parent[i]
+                return i
+            for i in range(m):
+                for j in range(i):
+                    if sum((a - b) ** 2 for a, b in zip(p[i], p[j])) <= TOL * TOL:
+                        parent[f(i)] = f(j)
+            ref = {}
+            for i in range(m):
+                ref.setdefault(f(i), []).append(i)
+            ref_groups = sorted(sorted(x) for x in ref.values() if len(x) > 1)
+            got = coincident_groups(p)
+            self.assertEqual(sorted(sorted(x) for x in got), ref_groups)
+            for grp, rec in zip(got, mismatches(got, ws, [{"MI_Body"}] * m, p, 0.0)):
+                pairs = [weight_diff(ws[a], ws[b]) for a in grp for b in grp if a < b]
+                self.assertAlmostEqual(rec["d"], round(max(d for d, _ in pairs), 3))
+                self.assertAlmostEqual(weight_diff(*rec["weights"])[0], rec["d"], delta=0.002)
 
     def _rec(self, wa, wb, slots=("MI_Body",), pos=(0, 0, 1.3)):
         from mrforge.blender.seam import mismatches

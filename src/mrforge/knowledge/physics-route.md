@@ -77,6 +77,10 @@ Lobby / hero select: springs (v1.1, Unreal 5.3.2 headless)
   `build` creates it from springs only (input pose -> local-to-component -> springs -> component-to-local -> output)
   and cooks the lobby mesh with that post-process reference, even if its shape is unedited, so `mesh export --lobby`
   + `mesh blend` are needed. V-PHYS reads it back like a rebuilt vanilla one. Proven in game on 1020800 (2026-12-02).
+- Same for an in-match mesh without a post-process blueprint (a mech mesh whose `postprocess` is null):
+  `mrforge phys springs --new-match --region ...` registers `Post_<skin>_Physics` the same way and the build cooks
+  the in-match mesh `SK_<hero>_<skin>` with it (`mesh export --mesh SK_<hero>_<skin>` + `mesh blend` first; a build
+  without it stops with NEW_POST_NEEDS_MESH). Built like the lobby case; not yet looked at in game.
 - Jiggle where the rig has no soft-tissue bone (butt/groin on the breast_l rig): give the area smooth extra weights
   on a helper bone nothing drives (`thigh_vol_bk_end_*` per cheek; `thigh_vol_ft_end_*` 50/50 for the groin so the
   sides cannot separate), taken from the pelvis first and renormalised, with a smoothstep taper (a hard cutoff left
@@ -112,4 +116,4 @@ Limits
   physics from `vanilla.lock.json[physics]` (and `work/phys_ops.json`), so delete that one key from both
   for a single build, copy the triple aside, restore both files (`mrforge validate` then passes V-PHYS and
   V-CONFLICT). Tradeoff: the pack's colliders are sized for the vanilla body, so a thicker body can clip
-  the skirt where the mod's own colliders did not (proven on Tinsel Tail Acorn 0.4.2).
+  the skirt where the mod's own colliders did not (proven on a 1032304 field mod, 0.4.2).

@@ -1,14 +1,14 @@
 # STATE
 
-Version: 1.9.3 (AGENTS.md learning loop; retoc-rivals-cli v4.3.0 pin since 1.9.1). Last release: v1.9.3
-(41492d6). History: CHANGELOG.md and git tags.
-Updated: 2026-12-18
-Last known good: v1.9.3 (41492d6), an AGENTS.md-only change over 1.9.2, 2026-12-18: `tests/test_docs.py` and
-`tests/test_agent_contract.py` pass locally (12), CI (13 jobs) + CodeQL green on 41492d6, 0 open alerts, published
-zip hash-checked and byte-equal to `artifacts/`, `Install.ps1 -Skills -SkipTests` (from the app's Terminal panel)
-and `mrforge doctor` through the installed launcher exit 0 (1.9.3, skill copies match the source). The last full
-and live gate ran on v1.9.2 (df63e65, build 4228930). `selftest mesh --lobby` last passed on 1.8.0 (01768c3,
-build 4159728).
+Version: 1.10.0 (field lessons: multi-body meshes, `mesh export --mesh`, Patch container, seam speed, duplicate
+slot names, folder-keyed textures, `--new-match`, UE project lock, failed-build marker). Last release: v1.9.3
+(41492d6); v1.10.0 in release. History: CHANGELOG.md and git tags.
+Updated: 2026-12-20
+Last known good: v1.9.3 (41492d6). 1.10.0 working tree, 2026-12-20: 201 offline tests pass; live on build 4228930:
+Peni 1042001 exports 4 body meshes (mech + pilot, game + lobby), blend + check pass; a 91,376-vertex 0.5 mm speck
+summarises in 6.9 s; `T_1042001_Weapon_D` x3 extract under 3 keys; 1062001 exports from the Patch container; the
+duplicate-slot lobby mesh cooks (74 s) with all 12 slot material refs equal to vanilla; a second build stops with
+UE_PROJECT_BUSY. Release gate, CI and assets: VALIDATION.md v1.10.0.
 Game build verified: 1.1.4228930 (Season 11.5, patch of 2026-12-17; mapping + index synced, live gate passes
 with retoc-rivals-cli 4.3.0).
 
@@ -20,8 +20,9 @@ pinned tools, facts from the installed game, build -> validate -> package -> dep
 ## What works (current truth)
 
 - Routes: texture, material, physics (in-match KawaiiPhysics chains, limits), physics-lobby (springs rebuilt in
-  UE 5.3.2 with the MrforgeAnimTools plugin, `--new-lobby`), mesh (fmodel-mcp export, Blender, UE 5.3.2 import +
-  cook, seam/vertex-colour/bind-pose checks), sound (in-place PCM media in the skin's Wwise banks, pak-only mods),
+  UE 5.3.2 with the MrforgeAnimTools plugin, `--new-lobby`; `--new-match` for an in-match mesh without one, built,
+  not seen in game), mesh (fmodel-mcp export of every body mesh or `--mesh` picks, Blender, UE 5.3.2 import + cook
+  one at a time across projects, seam/vertex-colour/bind-pose checks), sound (in-place PCM media in the skin's Wwise banks, pak-only mods),
   variant zips, rebase after a game patch, Project Galacta detection + knowledge (no Galacta authoring).
 - Agent surface: AGENTS.md is the contract; listings brief under 8 KB with `--full`; usage errors carry `next`;
   doctor reports installed-skill drift by content hash.
@@ -34,7 +35,7 @@ pinned tools, facts from the installed game, build -> validate -> package -> dep
 
 - In game: nothing built on 4190311 or 4228930 has been looked at; butt/thigh springs and in-match chains never looked at.
 - Load-order winner rule (assumption A3) unproven; `conflicts` labels its `predicted_winner` as such.
-- Tinsel Tail Acorn in-game breast "bump" unsolved; owner accepted the mod as-is (VALIDATION.md field reports).
+- In-game chest "bump" on a 1032304 field mod unsolved; owner accepted the mod as-is (VALIDATION.md field reports).
 - LOD0-only cooked meshes, no animation route, no Galacta authoring, Wwise metadata-FX stride unverified, Unreal
   failure paths only success-tested (PLAN ideas F1-F5).
 - `Install.ps1` refuses shells started by a packaged desktop app (decision D33).
@@ -67,7 +68,7 @@ updates: `upstreams.json` (checked by the bundle's update watch), then `tools.lo
 - A shared fmodel-mcp `config.json` across concurrent sessions: one server opened another session's inputRoots.
 - Single-alternation keyword regex for `plan` scoring: changes scores when keywords overlap ("chest" vs
   "chest size"); per-keyword matching kept (1.8.0 audit).
-- Retuning in-match chains to `firm` against an unproven load-order winner: no in-game change (Tinsel Tail Acorn
+- Retuning in-match chains to `firm` against an unproven load-order winner: no in-game change (1032304 field mod
   0.6.4); isolate the winner first.
 
 ## How to resume

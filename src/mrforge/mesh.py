@@ -107,9 +107,78 @@ def skeleton_names(root: Path, pkg: str, game_arg=None) -> set[str] | None:
         return None
 
 
-def mesh_paths(m: dict, lobby: bool) -> list[str]:
+CHAR_ROOT = "Marvel/Content/Marvel/Characters/"
+
+
+def main_mesh(m: dict, lobby: bool = False) -> str:
+    """The skin's conventional body mesh, Meshes/SK_<hero>_<skin>[_Lobby]."""
     base = f"Marvel/Content/Marvel/Characters/{m['hero_id']}/{m['skin_id']}/Meshes/SK_{m['hero_id']}_{m['skin_id']}"
-    return [base + ".uasset"] + ([base + "_Lobby.uasset"] if lobby else [])
+    return base + ("_Lobby.uasset" if lobby else ".uasset")
+
+
+def body_meshes(paths, m: dict, lobby: bool) -> list[str]:
+    """The skin's character body meshes among package paths: every SK_<hero>[digits][_Part]_<skin>[_Lobby] in a Meshes
+    folder under the skin (a mech and its pilot, a hero with two bodies), the conventional one first. Weapons, emote
+    props, first-person arms and Skeleton/PhysicsAsset packages are left out; mesh export --mesh picks those."""
+    hero, sid = str(m["hero_id"]), str(m["skin_id"])
+    rx = re.compile(rf"^SK_{re.escape(hero)}\d*(?:_[A-Za-z][A-Za-z0-9]*)?_{re.escape(sid)}(_Lobby)?$")
+    prefix = f"{CHAR_ROOT}{hero}/{sid}/".lower()  # Environment/IPAsset/Characters/... copies are not the body
+    out = []
+    for p in paths:
+        low = p.lower()
+        if not low.startswith(prefix) or "/meshes/" not in low or "/weapons/" in low or not low.endswith(".uasset"):
+            continue
+        mt = rx.match(Path(p).stem)
+        if mt and (lobby or not mt.group(1)):
+            out.append(p)
+    first = {main_mesh(m).lower(): 0, main_mesh(m, True).lower(): 1}
+    return sorted(set(out), key=lambda p: (first.get(p.lower(), 2), p.lower()))
+
+
+def pick_meshes(paths, m: dict, names: list[str]) -> list[str]:
+    """mesh export --mesh: skeletal meshes of the skin by stem (or glob), any folder (weapons and props included)."""
+    import fnmatch
+    sid = str(m["skin_id"])
+    prefix = f"{CHAR_ROOT}{m['hero_id']}/{sid}/".lower()  # an exact path below reaches any other copy
+    cands = [p for p in paths if p.lower().startswith(prefix) and Path(p).stem.startswith("SK_")
+             and p.lower().endswith(".uasset")
+             and not Path(p).stem.endswith(("_Skeleton", "_PhysicsAsset", "_Physics"))]
+    out, missing = [], []
+    for n in names:
+        if "/" in n:  # an exact package path (rebase re-exports what export.json lists)
+            hit = [p for p in paths if p.lower() == I.norm_pkg(n).lower()]
+        else:
+            n = Path(n).stem if n.lower().endswith(".uasset") else n
+            hit = [p for p in cands if Path(p).stem == n or fnmatch.fnmatchcase(Path(p).stem, n)]
+        if not hit:
+            missing.append(n)
+        out += hit
+    if missing:
+        raise UsageError(f"no skeletal mesh of skin {sid} named {missing}",
+                         f"mrforge skin inspect {sid} lists its meshes (SK_...); --mesh takes a name or a glob")
+    return list(dict.fromkeys(out))
+
+
+def mesh_paths(m: dict, lobby: bool, idx: dict | None = None, names: list[str] | None = None) -> list[str]:
+    """Meshes mesh export takes: --mesh names, else the skin's body meshes in the index, else the conventional one."""
+    if idx is None:
+        return [main_mesh(m)] + ([main_mesh(m, True)] if lobby else [])
+    paths = list(idx["_lower"].values())
+    if names:
+        return pick_meshes(paths, m, names)
+    return body_meshes(paths, m, lobby) or [main_mesh(m)] + ([main_mesh(m, True)] if lobby else [])
+
+
+def vanilla_containers(game_root: Path) -> set[str]:
+    """Lower-case names of the containers the vanilla view links: the game's own Paks folder, ~mods excluded (the
+    game's Patch_-Windows_<build>_P container is vanilla too)."""
+    paks = layout(game_root)["paks_dir"]
+    return {f.name.lower() for f in paks.iterdir()
+            if f.is_file() and f.suffix.lower() in (".utoc", ".ucas", ".pak", ".sig")} if paks.is_dir() else set()
+
+
+def is_vanilla_archive(archive: str, names: set[str]) -> bool:
+    return bool(archive) and Path(archive.replace("\\", "/")).name.lower() in names
 
 
 def _fmodel_prereqs(groot: Path) -> tuple[Path, str]:
@@ -189,13 +258,13 @@ def run_export(c, sid: str, paths: list[str], mode: str, code: str, fix: str, ta
             shutil.rmtree(Path(st["outputDirectory"]), ignore_errors=True)
 
 
-def export(root: Path, lobby: bool = False, game_arg=None) -> dict:
+def export(root: Path, lobby: bool = False, game_arg=None, names: list[str] | None = None) -> dict:
     root = Path(root)
     m = P.manifest(root)
     groot, _ = find_game(game_arg)
     cl = version(groot)["changelist"]
     idx = I.load(cl)
-    targets = mesh_paths(m, lobby)
+    targets = mesh_paths(m, lobby, idx, names)
     missing = [t for t in targets if not I.exists(idx, t)]
     if missing:
         raise ForgeError("MESH_NOT_IN_BUILD", f"not in build {cl}: {missing}", "mrforge skin inspect <id> lists the meshes")
@@ -203,11 +272,13 @@ def export(root: Path, lobby: bool = False, game_arg=None) -> dict:
     dest = root / "work" / "mesh" / "vanilla"
     t0 = time.time()
     results = []
+    vanilla = vanilla_containers(groot)
     with fmodel_session(groot, usmap, key) as (c, sid):
         for t in targets:
             arch = archives_of(c, sid, t)
-            if not arch or not all(a.lower().startswith(("pakchunk", "global")) for a in arch):
-                raise ForgeError("VANILLA_VIEW_LEAK", f"{t} resolved to {arch}", "report this; the view should hold vanilla only")
+            if not arch or not all(is_vanilla_archive(a, vanilla) for a in arch):
+                raise ForgeError("VANILLA_VIEW_LEAK", f"{t} resolved to {arch}, not only to the game's own containers",
+                                 "report this; the view should hold vanilla only")
             files = []
 
             def take(item, fp, outdir):
@@ -436,16 +507,24 @@ def inflate(root: Path, bones: list[str], factor: float, which: str = "all", chi
     if not targets:
         raise ForgeError("NO_BLEND", f"no .blend matches --mesh {which}", "mrforge mesh blend")
     # Everything is checked before any .blend changes: every file exists and has every bone (the armature recorded
-    # by mesh blend; mesh check keeps it equal to the .blend's).
-    for b in targets:
+    # by mesh blend; mesh check keeps it equal to the .blend's). A mesh with none of the bones (a mech beside its
+    # pilot, a prop) is skipped when another mesh has them.
+    skipped = []
+    for b in list(targets):
         if not b.is_file():
             raise ForgeError("NO_BLEND", f"{b.name} missing", "mrforge mesh blend")
         van = load_json(b.with_name(b.stem + ".vanilla.json"), {})
         have = {x["name"] for a in van.get("armatures", []) for x in a.get("bones", [])}
         missing = [x for x in bones if have and x not in have]
-        if missing:
+        if have and len(missing) == len(bones) and len(targets) > 1:
+            targets.remove(b)
+            skipped.append(b.name)
+        elif missing:
             raise ForgeError("INFLATE_BONE_UNKNOWN", f"{b.name} has no bone {missing}",
                              "check the names in Blender (mrforge mesh blend) or use --region chest|butt|thighs")
+    if not targets:
+        raise ForgeError("INFLATE_BONE_UNKNOWN", f"no .blend has the bones {bones} ({', '.join(skipped)})",
+                         "check the names in Blender (mrforge mesh blend) or use --region chest|butt|thighs")
     spec = root / "build" / "inflate.json"
     save_json(spec, {"bones": [{"bone": x, "factor": factor} for x in bones], "children": children})
     # Blender saves each result as a temporary file beside its .blend (same folder, so relative paths stay valid);
@@ -473,7 +552,10 @@ def inflate(root: Path, bones: list[str], factor: float, which: str = "all", chi
     log["edits"].append({"op": "inflate", "bones": bones, "factor": factor, "mesh": which, "children": children,
                          "date": time.strftime("%Y-%m-%dT%H:%M:%S"), "result": out})
     save_json(root / "work" / "mesh" / "edits.json", log)
-    return {"edited": out, "next": "mrforge mesh check, then mrforge build"}
+    res = {"edited": out, "next": "mrforge mesh check, then mrforge build"}
+    if skipped:
+        res["skipped_no_bones"] = skipped
+    return res
 
 
 PREVIEW_VIEWS = ("front", "back", "side", "below", "q34", "backlow", "backq", "frontlow", "top")
@@ -584,6 +666,21 @@ def preview_label(st: dict) -> str:
     return re.sub(r"[^A-Za-z0-9_.-]+", "_", "_".join(parts))[:80]
 
 
+def _work_png(root: Path, name: str, ref) -> Path | None:
+    """The project's working PNG of a texture a material references: by package path when the lock has it (same-named
+    textures in different folders have folder-qualified keys), else by name."""
+    from .extract import load_lock
+    recs = load_lock(root, required=False).get("textures", {})
+    path = str(ref.get("ObjectPath", "")) if isinstance(ref, dict) else ""
+    pkg = I.norm_pkg(path.split(".")[0]).lower() if path else ""
+    hits = [r for r in recs.values() if pkg and pkg == r["package"].lower()]
+    if not hits:
+        hits = [r for k, r in recs.items() if k.rsplit("/", 1)[-1] == name]
+    if len(hits) == 1:
+        return Path(root) / hits[0]["work_png"]
+    return Path(root) / "work" / "textures" / f"{name}.png" if not hits else None
+
+
 def slot_textures(root: Path, um: Path, slots: list[str], edited: bool) -> dict[str, str]:
     """slot -> diffuse PNG: the slot material's diffuse parameter (material JSON from mesh export), the project's
     working copy in work/textures for the edited mesh (what the build ships), else the exported vanilla PNG."""
@@ -609,8 +706,8 @@ def slot_textures(root: Path, um: Path, slots: list[str], edited: bool) -> dict[
         ref = texs[key]
         mm = re.search(r"'([^']+)'", str(ref.get("ObjectName", ""))) if isinstance(ref, dict) else None
         name = mm.group(1) if mm else Path(str(ref.get("ObjectPath", "") if isinstance(ref, dict) else "")).stem.split(".")[0]
-        work = Path(root) / "work" / "textures" / f"{name}.png"
-        png = work if edited and work.is_file() else pngs.get(name)
+        work = _work_png(root, name, ref)
+        png = work if edited and work and work.is_file() else pngs.get(name)
         if png:
             out[slot] = str(png.resolve())
     return out

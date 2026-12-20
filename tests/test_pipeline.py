@@ -73,6 +73,47 @@ class Pipeline(ForgeCase):
         code, d = self.run_cli("validate")
         return code, {r["rule"]: r for r in d["data"]["rules"]}
 
+    def test_failed_build_marks_dist_incomplete(self):
+        # Lesson: a build failed in the cook, yet validate and package passed on the older container in dist/.
+        self._built()
+        from mrforge import build as B
+        self.run_cli("tex", "tint", f"T_{SKIN}_Body_01_D", "--color", "#0000ff")
+        old = B.run_tool
+
+        def failing(name, argv, **kw):
+            if name == "uassettool" and argv and argv[0] == "inject_texture":  # fails before dist/ is touched
+                return {"rc": 1, "stdout": "", "stderr": "inject broke", "argv": [name] + argv}
+            return old(name, argv, **kw)
+        B.run_tool = failing
+        try:
+            code, d = self.run_cli("build")
+        finally:
+            B.run_tool = old
+        self.assertEqual(d["errors"][0]["code"], "INJECT_FAILED", d)
+        self.assertTrue((self.root / "dist" / "RedCat_9999999_P.utoc").is_file())  # the older build is still there
+        st = json.loads((self.root / "dist" / "build-state.json").read_text(encoding="utf-8"))
+        self.assertEqual(st["state"], "failed")
+        self.assertIn("INJECT_FAILED", st["error"])
+        code, r = self._rules()
+        self.assertEqual(code, 1)
+        self.assertEqual(r["V-BUILD"]["status"], "fail")
+        code, d = self.run_cli("package")
+        self.assertEqual(d["errors"][0]["code"], "BUILD_INCOMPLETE", d)
+        code, d = self.run_cli("deploy")
+        self.assertEqual(d["errors"][0]["code"], "BUILD_INCOMPLETE", d)
+        code, d = self.run_cli("build")
+        self.assertEqual(code, 0, d)
+        self.assertFalse((self.root / "dist" / "build-state.json").exists())
+        code, r = self._rules()
+        self.assertEqual((r["V-BUILD"]["status"], r["V-INPUTS"]["status"]), ("pass", "pass"))
+
+    def test_v_inputs_fails_after_an_edit(self):
+        self._built()
+        self.run_cli("tex", "tint", f"T_{SKIN}_Body_01_D", "--color", "#0000ff")
+        code, r = self._rules()
+        self.assertEqual(r["V-INPUTS"]["status"], "fail")
+        self.assertIn("work/textures", r["V-INPUTS"]["detail"])
+
     def test_v_paths_misspelled_fails(self):
         self._built()
         utoc = self.root / "dist" / "RedCat_9999999_P.utoc"
@@ -351,3 +392,52 @@ class VariantZip(ForgeCase):
         self.assertEqual(code, 0, d)
         self.assertFalse(any("dist" in w for w in d["warnings"]), d["warnings"])
         self.assertTrue(any(e.endswith("/ModA.utoc") for e in d["data"]["files"]), d["data"]["files"])
+
+
+class SameNamedTextures(ForgeCase):
+    """Lesson: textures with one name in different folders (1042001 T_1042001_Weapon_D x3) collapsed into one lock
+    entry, so edits went to whichever folder was extracted last."""
+
+    def setUp(self):
+        super().setUp()
+        from helpers import BASE, vanilla_packages
+        pk = vanilla_packages()
+        tex = dict(pk[f"{BASE}/Textures/T_{SKIN}_Body_01_D.uasset"])
+        for folder in ("SpiderMine", "SpiderNest"):
+            pk[f"{BASE}/Weapons/{folder}/Texture/T_{SKIN}_Weapon_D.uasset"] = tex
+        (self.paks / "fake_vanilla.json").write_text(json.dumps({"packages": pk}), encoding="utf-8")
+        self.ready()
+        code, d = self.cli("new", "Same", "--skin", SKIN, "--kind", "texture", "--out", str(self.tmp / "same"))
+        self.root = Path(d["data"]["project"])
+
+    def test_keys_stay_apart_and_bare_name_is_ambiguous(self):
+        code, d = self.cli("extract", "--textures", f"T_{SKIN}_Weapon_D", cwd=self.root)
+        self.assertEqual((code, d["data"]["textures"]), (0, 2), d)
+        lk = json.loads((self.root / "vanilla.lock.json").read_text(encoding="utf-8"))
+        self.assertEqual(sorted(lk["textures"]), [f"Weapons/SpiderMine/Texture/T_{SKIN}_Weapon_D",
+                                                  f"Weapons/SpiderNest/Texture/T_{SKIN}_Weapon_D"])
+        self.assertEqual(len({r["work_png"] for r in lk["textures"].values()}), 2)
+        code, d = self.cli("tex", "hue", f"T_{SKIN}_Weapon_D", "--shift", "90", cwd=self.root)
+        self.assertEqual(d["errors"][0]["code"], "TEXTURE_AMBIGUOUS", d)
+        code, d = self.cli("tex", "hue", f"SpiderMine/Texture/T_{SKIN}_Weapon_D", "--shift", "90", cwd=self.root)
+        self.assertEqual(code, 0, d)
+        code, d = self.cli("tex", "list", cwd=self.root)
+        self.assertEqual([t["changed"] for t in d["data"]["textures"]], [True, False])
+        code, d = self.cli("build", cwd=self.root)
+        self.assertEqual(code, 0, d)
+        self.assertEqual(d["data"]["textures"], [f"Weapons/SpiderMine/Texture/T_{SKIN}_Weapon_D"])
+        # a later extract keeps the existing keys and adds the body texture under its bare name
+        code, d = self.cli("extract", "--textures", f"T_{SKIN}_*_D", cwd=self.root)
+        lk = json.loads((self.root / "vanilla.lock.json").read_text(encoding="utf-8"))
+        self.assertIn(f"T_{SKIN}_Body_01_D", lk["textures"])
+        self.assertEqual(len(lk["textures"]), 3)
+
+    def test_existing_bare_key_is_kept(self):
+        from mrforge.extract import texture_keys
+        a = f"{BASE_}/Weapons/SpiderNest/Texture/T_x_D.uasset"
+        b = f"{BASE_}/Weapons/SpiderMine/Texture/T_x_D.uasset"
+        keys = texture_keys([a, b], {"T_x_D": {"package": a}}, SKIN)
+        self.assertEqual(keys, {a: "T_x_D", b: "Weapons/SpiderMine/Texture/T_x_D"})
+
+
+BASE_ = f"Marvel/Content/Marvel/Characters/1061/{SKIN}"

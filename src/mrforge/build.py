@@ -111,7 +111,61 @@ def _readback_from_mod(root: Path, groot, utoc: Path, pkg: str, usmap: Path, che
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+STATE_FILE = "build-state.json"
+
+
+def state_path(root: Path) -> Path:
+    return Path(root) / "dist" / STATE_FILE
+
+
+def _state(root: Path) -> dict:
+    try:
+        st = load_json(state_path(root), {})
+    except (OSError, ValueError):
+        return {"state": "failed", "error": "unreadable build-state.json"}
+    return st if isinstance(st, dict) else {}
+
+
+def unfinished(root: Path) -> dict | None:
+    """The marker of a build that started staging and did not finish (failed or still running), else None: dist/
+    then holds an older build than the project's edits."""
+    st = _state(root)
+    return st if isinstance(st, dict) and st.get("state") in ("running", "failed") else None
+
+
+def require_finished(root: Path) -> None:
+    st = unfinished(root)
+    if st:
+        raise ForgeError("BUILD_INCOMPLETE", f"the last mrforge build did not finish ({st['state']}"
+                         + (f": {st['error']}" if st.get("error") else "") + f", {st.get('started')}): dist/ holds an "
+                         "older build than this project's edits", "fix the build error, then mrforge build again")
+
+
+def _mark(root: Path, state: str, error: str | None = None) -> None:
+    rec = {"state": state, "pid": __import__("os").getpid(), "started": time.strftime("%Y-%m-%dT%H:%M:%S")}
+    if error:
+        old = _state(root)
+        rec.update(started=old.get("started", rec["started"]), error=error[:300])
+    state_path(root).parent.mkdir(parents=True, exist_ok=True)
+    save_json(state_path(root), rec)
+
+
 def run(root: Path, game_arg=None, force_meshes: bool = False, mesh_check: bool = True) -> dict:
+    """mrforge build. Once staging starts, dist/build-state.json marks the build running; a failure leaves it
+    `failed` (validate, package and deploy then refuse dist/), success removes it."""
+    root = Path(root).resolve()
+    try:
+        res = _run(root, game_arg, force_meshes, mesh_check)
+    except BaseException as e:
+        st = _state(root)
+        if isinstance(st, dict) and st.get("state") == "running" and st.get("pid") == __import__("os").getpid():
+            _mark(root, "failed", f"{e.code}: {e.message}" if isinstance(e, ForgeError) else f"{type(e).__name__}: {e}")
+        raise
+    state_path(root).unlink(missing_ok=True)
+    return res
+
+
+def _run(root: Path, game_arg=None, force_meshes: bool = False, mesh_check: bool = True) -> dict:
     root = Path(root).resolve()  # UnrealEditor runs with its own working directory
     m = P.manifest(root)
     lk = load_lock(root, required=False)
@@ -129,15 +183,19 @@ def run(root: Path, game_arg=None, force_meshes: bool = False, mesh_check: bool 
     if stale:
         raise ForgeError("PROJECT_BUILD_STALE", f"extracted for game build {sorted(set(stale.values()))} "
                          f"({', '.join(stale)}), the game is {cl}", "mrforge rebase, then mrforge build")
-    # A new lobby post-process blueprint only runs when the lobby mesh names it: that mesh is cooked with the new
-    # reference even when its shape is unedited.
+    # A new post-process blueprint (lobby or in-match) only runs when its mesh names it: that mesh is cooked with the
+    # new reference even when its shape is unedited.
     new_post = {}
     for key, pkg in PH.new_lobby_targets(lk, PH.load_ops(root)["assets"]).items():
         from .uepost import mesh_for
         mpkg = mesh_for(key, m)
         if not (root / "work" / "mesh" / (Path(mpkg).stem + ".blend")).is_file():
-            raise ForgeError("NEW_LOBBY_NEEDS_MESH", f"{key} is new: the lobby mesh {Path(mpkg).stem} must be cooked to "
-                             "use it, and it is not exported", "mrforge mesh export --lobby, then mrforge mesh blend")
+            lobby = key.endswith("_Lobby_Physics")
+            raise ForgeError("NEW_LOBBY_NEEDS_MESH" if lobby else "NEW_POST_NEEDS_MESH",
+                             f"{key} is new: the {'lobby' if lobby else 'in-match'} mesh {Path(mpkg).stem} must be "
+                             "cooked to use it, and it is not exported",
+                             ("mrforge mesh export --lobby" if lobby else f"mrforge mesh export --mesh {Path(mpkg).stem}")
+                             + ", then mrforge mesh blend")
         new_post[mpkg] = "/Game/" + pkg[len("Marvel/Content/"):-len(".uasset")]
         if mpkg not in meshes:
             meshes.append(mpkg)
@@ -150,6 +208,7 @@ def run(root: Path, game_arg=None, force_meshes: bool = False, mesh_check: bool 
     if not (tex_changed or mat_changed or phys_changed or meshes or snd_changed):
         raise ForgeError("NOTHING_TO_BUILD", "no texture, material, physics asset, mesh or sound differs from vanilla",
                          "edit something first: mrforge tex ... / mat set ... / phys add-chain ... / sound replace ... / edit a .blend")
+    _mark(root, "running")
     all_ops = PH.load_ops(root)["assets"]
     phys_ue = [k for k in phys_changed if PH.editor_ops(all_ops.get(k, []))]
     phys_json = [k for k in phys_changed if k not in phys_ue]

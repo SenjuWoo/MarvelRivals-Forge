@@ -38,6 +38,7 @@ def _open(path: Path):
 
 
 def kind_of(name: str) -> dict:
+    name = name.rsplit("/", 1)[-1]  # a folder-qualified key
     data = load_json(KNOWLEDGE_DIR / "texture_kinds.json")
     for k in sorted(data["kinds"], key=lambda k: -len(k["suffix"])):
         if name.upper().endswith(k["suffix"].upper()):
@@ -205,10 +206,21 @@ def textures(lock: dict) -> dict:
 
 
 def match(lock: dict, pattern: str) -> list[str]:
-    names = [n for n in textures(lock) if fnmatch.fnmatchcase(n, pattern) or n == pattern]
+    """Lock keys a texture argument names: the key itself, a glob over keys or bare names, or the tail of a
+    folder-qualified key (SpiderMine/Texture/T_x). A bare name shared by textures in different folders is
+    ambiguous and stops: give the folder."""
+    keys = list(textures(lock))
+    pat = pattern.replace("\\", "/").strip("/")
+    if pat in keys:
+        return [pat]
+    names = [n for n in keys if fnmatch.fnmatchcase(n, pat) or n.endswith("/" + pat)
+             or ("/" not in pat and fnmatch.fnmatchcase(n.rsplit("/", 1)[-1], pat))]
     if not names:
         raise ForgeError("TEXTURE_NOT_EXTRACTED", f"no extracted texture matches {pattern!r}",
                          "mrforge tex list; mrforge extract --textures <glob>")
+    if not any(c in pat for c in "*?[") and len(names) > 1:
+        raise ForgeError("TEXTURE_AMBIGUOUS", f"{pattern!r} names {len(names)} textures in different folders: "
+                         f"{', '.join(sorted(names))}", "give the folder too, e.g. " + sorted(names)[0])
     return sorted(names)
 
 

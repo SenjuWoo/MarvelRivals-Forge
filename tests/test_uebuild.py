@@ -51,6 +51,12 @@ class Refs(unittest.TestCase):
         self.assertEqual(r["materials"][2]["path"], "/Game/Marvel/Characters/1061/1061303/Materials/MI_1061303_Equip_05")
         self.assertEqual(r["materials"][1]["tags"], ["MaterialTag.FX1", "MaterialTag.Cape"])
 
+    def test_repeated_slot_names_get_unique_fbx_names(self):
+        # Lesson: SK_1042_1042001_Lobby has two slots named MI_1042001_Robot_Equip; Blender renamed the second .001.
+        from mrforge.uebuild import fbx_slot_names
+        self.assertEqual(fbx_slot_names(["A", "B", "A", "A"]), ["A", "B", "A__mrfdup1", "A__mrfdup2"])
+        self.assertEqual(fbx_slot_names(["A", "B"]), ["A", "B"])
+
     def test_null_in_vanilla_slot_is_not_unresolved(self):
         """A slot whose vanilla material is null (MaterialInterface: 0) stays unbound; it must not abort the cook
         (field report 2026-12-02: SK_1020_1020800_Lobby slot MI_Facial_BS)."""

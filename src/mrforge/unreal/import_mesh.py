@@ -97,14 +97,22 @@ def main():
             report["warnings"].append("post-process AnimBP not created")
 
     parent = unreal.load_asset("/Engine/EngineMaterials/WorldGridMaterial")
-    by_slot = {m["slot"]: m["path"] for m in job["materials"]}
+    # Slots bind by index when the imported order is the vanilla order (by the FBX name, unique even where the game
+    # repeats a slot name); a repeated name was suffixed for the FBX and gets its game name back here.
+    jm = job["materials"]
     mats = mesh.get_editor_property("materials")
+    fbx_names = [str(sm.get_editor_property("material_slot_name")) for sm in mats]
+    by_index = fbx_names == [m.get("fbx_slot", m["slot"]) for m in jm]
+    by_slot = {m.get("fbx_slot", m["slot"]): m for m in jm}
     slots = []
     new = []
-    for sm in mats:
-        slot = str(sm.get_editor_property("material_slot_name"))
+    for i, sm in enumerate(mats):
+        rec = jm[i] if by_index else by_slot.get(fbx_names[i])
+        slot = rec["slot"] if rec else fbx_names[i]
+        if slot != fbx_names[i]:
+            sm.set_editor_property("material_slot_name", unreal.Name(slot))
         slots.append(slot)
-        target = by_slot.get(slot)
+        target = rec["path"] if rec else None
         if not target:
             report["warnings"].append(f"slot {slot} has no vanilla material")
             new.append(sm)

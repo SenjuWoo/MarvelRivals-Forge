@@ -4,7 +4,11 @@
   `retoc-rivals-cli pack <stage> --output dist` -> `dist/<PakName>_9999999_P.{pak,utoc,ucas}` (Oodle,
   flags `Compressed | Indexed`). `dist/receipt.json` records inputs, tool versions and hashes, build and usmap.
 - Never `--obfuscate`, `--strip` or encryption: since Season 11 the game reports such mods.
-- `mrforge validate` rules: V-NAME, V-FLAGS, V-PATHS, V-LEAK, V-STALE, V-RECEIPT, V-TEX, V-MAT, V-CONFLICT.
+- `mrforge validate` rules: V-NAME, V-BUILD, V-FLAGS, V-PATHS, V-LEAK, V-STALE, V-RECEIPT, V-INPUTS, V-TEX, V-MAT,
+  V-CONFLICT. V-BUILD fails when the last build stopped after it started staging (`dist/build-state.json` says
+  `failed` or `running`: `dist/` still holds the older build); `package`, `deploy` and `variant` then stop with
+  BUILD_INCOMPLETE until a build succeeds. V-INPUTS fails when a file the build used (edited PNG, .blend,
+  replacement audio) changed since.
   Tiers: static / build / package are proven by the forge; load / gameplay only by looking in game.
 - `mrforge package` -> `dist/<PakName>-<version>.zip` (the triple in a `<PakName>/` folder, plus README.txt when the
   manifest has a description). Zip assembly is byte-identical for the same built triple (same triple in, same zip

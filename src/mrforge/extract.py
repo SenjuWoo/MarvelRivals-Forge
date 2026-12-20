@@ -119,15 +119,22 @@ def run(root: Path, textures: list[str] | None = None, materials: bool = False, 
         png_root = vroot / "png"
         r = run_tool("uassettool", ["batch_extract_texture", fwd(tmp_in), fwd(png_root), "--usmap", fwd(usmap)], timeout=1800)
         shutil.rmtree(tmp_in, ignore_errors=True)
-        infos = {Path(i["rel"]).stem: i for i in parse_batch_textures(r["stdout"] + r["stderr"])}
+        parsed = parse_batch_textures(r["stdout"] + r["stderr"])
+        by_rel = {Path(i["rel"]).with_suffix("").as_posix().lower(): i for i in parsed}
+        by_stem: dict = {}
+        for i in parsed:
+            by_stem.setdefault(Path(i["rel"]).stem, []).append(i)
+        keys = texture_keys(tex, lk["textures"], m["skin_id"])
         for tp in tex:
-            name = Path(tp).stem
-            info = infos.get(name)
+            name = keys[tp]
+            stem = Path(tp).stem
+            info = by_rel.get(Path(tp).with_suffix("").as_posix().lower()) or (
+                by_stem[stem][0] if len(by_stem.get(stem, [])) == 1 else None)
             png = png_root / Path(tp).with_suffix(".png")
             if not info or not info.get("ok") or not png.is_file():
                 warnings.append(f"{name}: texture decode failed ({(info or {}).get('error', 'no output')})")
                 continue
-            work = Path(root) / "work" / "textures" / f"{name}.png"
+            work = Path(root) / "work" / "textures" / (name.replace("/", "__") + ".png")
             if name in lk["textures"] and work.is_file() and sha256_file(work) != lk["textures"][name]["png_sha256"]:
                 warnings.append(f"{name}: kept your edited work PNG")
             else:
@@ -197,6 +204,26 @@ def run(root: Path, textures: list[str] | None = None, materials: bool = False, 
             "unrequested_files": sorted(P.rel_project(root, f) for f in iter_files(raw)
                                         if f.suffix == ".uasset" and P.rel_project(root, f)[len("vanilla/raw/"):].lower()
                                         not in wanted | {k.lower() for k in lk["packages"]})[:20]}
+
+
+def texture_keys(packages: list[str], existing: dict, skin_id: str) -> dict[str, str]:
+    """package -> lock key. A texture keeps the key it already has; otherwise its bare name, unless another texture
+    of the project (extracted now or before) has that name in another folder: then its path under the skin folder
+    (Weapons/SpiderMine/Texture/T_x), like material keys. Same-named textures never collapse into one entry."""
+    have = {r["package"].lower(): k for k, r in existing.items()}
+    taken = {k: r["package"].lower() for k, r in existing.items()}
+    count: dict[str, set] = {}
+    for p in list(packages) + [r["package"] for r in existing.values()]:
+        count.setdefault(Path(p).stem, set()).add(p.lower())
+    out = {}
+    for p in packages:
+        if p.lower() in have:
+            out[p] = have[p.lower()]
+            continue
+        stem = Path(p).stem
+        clash = len(count[stem]) > 1 or (stem in taken and taken[stem] != p.lower())
+        out[p] = _mat_key(p, skin_id) if clash else stem
+    return out
 
 
 def _mat_key(pkg: str, skin_id: str) -> str:

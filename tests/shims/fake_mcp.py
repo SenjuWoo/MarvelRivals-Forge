@@ -28,7 +28,9 @@ def tool(name, a):
         return {"sessionId": "s1", "mountedArchives": len(list(d.glob("*.utoc")))}
     if name == "fmodel_search_assets":
         q = a["query"]
-        return {"items": [{"path": f"Marvel/Content/Marvel/Characters/1061/1061303/Meshes/{q}.uasset", "archive": ARCHIVE}]}
+        extra = [x for x in os.environ.get("FAKE_MCP_PATHS", "").split(os.pathsep) if x and Path(x).stem == q]
+        paths = extra or [f"Marvel/Content/Marvel/Characters/1061/1061303/Meshes/{q}.uasset"]
+        return {"items": [{"path": x, "archive": ARCHIVE} for x in paths]}
     if name == "fmodel_start_export":
         p = a["request"]["paths"][0]
         od = out_root / f"export-{len(jobs)}"

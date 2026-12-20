@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 PKG_DIR = Path(__file__).resolve().parent
@@ -273,6 +274,91 @@ def close_job(handle) -> None:
         try:
             _ctypes.windll.kernel32.CloseHandle(handle)
         except Exception:
+            pass
+
+
+_HELD: dict[str, int] = {}
+
+
+def _take_over(path: Path, judged: dict, age: float) -> None:
+    """Remove a dead holder's lock. It is renamed aside first and checked there: when another waiter took over
+    between our read and the rename, the file moved is its live lock, which goes back instead of being deleted."""
+    tmp = path.with_name(f"{path.name}.stale-{os.getpid()}")
+    try:
+        os.replace(path, tmp)
+    except OSError:
+        return
+    try:
+        moved = load_json(tmp, {})
+        moved_age = time.time() - tmp.stat().st_mtime
+    except (OSError, ValueError):
+        moved, moved_age = {}, 0.0
+    moved = moved if isinstance(moved, dict) else {}
+    if moved.get("pid") != judged.get("pid") or moved_age + 1 < age:
+        try:
+            os.link(tmp, path)  # back in place unless a newer lock already sits there
+        except OSError:
+            if os.name == "nt":
+                try:
+                    os.rename(tmp, path)  # refuses an existing target on Windows
+                except OSError:
+                    pass
+    tmp.unlink(missing_ok=True)
+
+
+@contextmanager
+def file_lock(path: Path, owner: str, wait: float, code: str, fix: str, poll: float = 2.0):
+    """Cross-process exclusive lock: a lock file created atomically (O_EXCL) holding {pid, owner, since}.
+
+    Re-entrant within one process. A lock whose holder process has exited is taken over. Waits up to `wait` seconds
+    for a live holder, then raises ForgeError(code) naming the holder."""
+    path = Path(path)
+    key = str(path.resolve()) if path.parent.exists() else str(path)
+    if _HELD.get(key):
+        _HELD[key] += 1
+        try:
+            yield
+        finally:
+            _HELD[key] -= 1
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    deadline = time.time() + max(0.0, wait)
+    holder: dict = {}
+    while True:
+        try:
+            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError:
+            try:
+                holder = load_json(path, {})
+            except (OSError, ValueError):
+                holder = {}  # being written right now, or junk: judged by age below
+            holder = holder if isinstance(holder, dict) else {}
+            pid = holder.get("pid")
+            try:
+                age = time.time() - path.stat().st_mtime
+            except OSError:
+                continue  # released between the two calls
+            dead = (isinstance(pid, int) and not pid_alive(pid)) or (not pid and age > 600)
+            if dead:
+                _take_over(path, holder, age)
+                continue
+            if time.time() >= deadline:
+                raise ForgeError(code, f"held by {holder.get('owner', '?')} (pid {pid}, since {holder.get('since', '?')})",
+                                 fix, data={"holder": holder})
+            time.sleep(poll)
+            continue
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump({"pid": os.getpid(), "owner": owner, "since": time.strftime("%Y-%m-%dT%H:%M:%S")}, fh)
+        break
+    _HELD[key] = 1
+    try:
+        yield
+    finally:
+        _HELD.pop(key, None)
+        try:
+            if load_json(path, {}).get("pid") == os.getpid():
+                path.unlink()
+        except (OSError, ValueError):
             pass
 
 

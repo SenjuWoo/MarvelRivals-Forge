@@ -55,6 +55,7 @@ def run(root: Path, game_arg=None, deep: bool = True) -> tuple[dict, bool]:
     shape = "pak" if len(tr) == 1 else "{pak,utoc,ucas}"
     res.append(_r("V-NAME", "fail" if missing else "pass",
                   f"missing {missing}" if missing else f"{m['pak_name']}_9999999_P.{shape}", "static"))
+    res.append(_build_state_rule(root))
     if missing:
         return _summary(res), False
     if len(tr) == 1:
@@ -87,6 +88,7 @@ def run(root: Path, game_arg=None, deep: bool = True) -> tuple[dict, bool]:
     out_ok = receipt and all(receipt.get("outputs", {}).get(p.name) == sha256_file(p) for p in tr.values())
     res.append(_r("V-RECEIPT", "pass" if out_ok else "fail",
                   "receipt matches the built files" if out_ok else "dist files differ from receipt.json (rebuild)", "build"))
+    res += _build_rules(root, receipt)
     if deep:
         res += _roundtrip(root, m, lk, pkgs, groot)
         if mesh_route:
@@ -158,6 +160,30 @@ def _sound_conflicts(root: Path, groot: Path, mod_id: str) -> dict:
     return _r("V-CONFLICT", "warn" if hits or unreadable else "pass", detail, "static")
 
 
+def _build_state_rule(root: Path) -> dict:
+    """V-BUILD: the last build finished (one that failed after it started staging leaves an older dist/)."""
+    from .build import unfinished
+    st = unfinished(root)
+    return _r("V-BUILD", "fail" if st else "pass",
+              (f"the last build did not finish ({st['state']}" + (f": {st['error']}" if st.get("error") else "")
+               + "): dist/ is older than the edits (rebuild)") if st else "the last build finished", "build")
+
+
+def _build_rules(root: Path, receipt: dict) -> list[dict]:
+    """V-INPUTS: the work files the build used (edited PNGs, .blend files, replacement audio) are unchanged since."""
+    out = []
+    inputs = receipt.get("inputs") or {}
+    changed = []
+    for rel_, sha in sorted(inputs.items()):
+        f = Path(root) / rel_
+        if not f.is_file() or sha256_file(f) != sha:
+            changed.append(rel_)
+    out.append(_r("V-INPUTS", "fail" if changed else "pass",
+                  f"changed since the build: {changed[:6]}" + (f" (+{len(changed) - 6})" if len(changed) > 6 else "")
+                  + " (rebuild)" if changed else f"{len(inputs)} build inputs unchanged since the build", "build"))
+    return out
+
+
 def _pak_only(root: Path, m: dict, receipt: dict, pak: Path, game_arg, res: list) -> tuple[dict, bool]:
     """A sound-only mod: one legacy .pak with the edited banks (decision D32)."""
     groot, _ = find_game(game_arg)
@@ -168,6 +194,7 @@ def _pak_only(root: Path, m: dict, receipt: dict, pak: Path, game_arg, res: list
     out_ok = bool(receipt) and receipt.get("outputs", {}).get(pak.name) == sha256_file(pak)
     res.append(_r("V-RECEIPT", "pass" if out_ok else "fail",
                   "receipt matches the built files" if out_ok else "dist files differ from receipt.json (rebuild)", "build"))
+    res += _build_rules(root, receipt)
     res.append(_sound_rule(root, pak))
     try:
         res.append(_sound_conflicts(root, groot, m["id"]))

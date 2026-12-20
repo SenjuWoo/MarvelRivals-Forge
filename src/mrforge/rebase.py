@@ -143,7 +143,7 @@ def _meshes(root: Path, game_arg, warnings: list[str]) -> dict | None:
     um = {x["package"]: mdir / "vanilla" / x["uemodel"] for x in exp["meshes"] if x.get("uemodel")}
     before = {p: sha256_file(f) for p, f in um.items() if f.is_file()}
     lobby = any(Path(p).stem.endswith("_Lobby") for p in um)
-    X.export(root, lobby=lobby, game_arg=game_arg)
+    X.export(root, lobby=lobby, game_arg=game_arg, names=sorted(um))  # the same meshes as before
     out = {"meshes": len(um), "changed_in_patch": [], "reimported": [], "replayed": {}, "backups": []}
     from . import tools as T
     addon = None

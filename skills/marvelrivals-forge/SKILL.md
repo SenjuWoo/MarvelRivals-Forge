@@ -1,10 +1,10 @@
 ---
 name: marvelrivals-forge
 description: Make, check, package and deploy Marvel Rivals skin mods (recolors, retextures, logos, skin tone, material tints and glow, body-shape and outfit mesh edits, jiggle/hair/cloth physics, custom weapon/ability/hero-select sounds) with the mrforge CLI. Use for any Marvel Rivals mod, .pak/.utoc/.ucas, ~mods, skin id, texture, material, mesh, physics or sound edit request, and for Project Galacta, the Skin Swapper, Skin VFX or a GAL_ModSkinConfig request.
-version: 1.9.3
+version: 1.10.0
 ---
 
-# MarvelRivals-Forge (mrforge 1.9.3)
+# MarvelRivals-Forge (mrforge 1.10.0)
 
 Every command prints JSON `{ok, data, errors[{code,message,fix}], warnings, gaps}`; exit 0/1/2 (usage)/3
 (environment). Follow `errors[].fix` (a usage error also names the `next` command). Commands: `mrforge capabilities`
@@ -27,7 +27,8 @@ Every command prints JSON `{ok, data, errors[{code,message,fix}], warnings, gaps
    shared assets, mods already overriding it).
 3. `mrforge new "<Mod Name>" --skin <skinId> --kind <kinds>` and `cd` into the printed project.
 4. Extract what you edit: `mrforge extract --textures "T_<skinId>_Body_*"` / `--materials` / `--physics`;
-   meshes: `mrforge mesh export --lobby` then `mrforge mesh blend`.
+   meshes: `mrforge mesh export --lobby` then `mrforge mesh blend` (every body mesh of the skin, e.g. a pilot beside
+   its mech; `--mesh <SK_name|glob>` for exactly the named ones, weapons and props included).
 5. Edit:
    - textures: `mrforge tex hue|tint|levels|overlay|replace <texture> ... [--mask m.png]` (never colour-edit `_N`)
    - materials: `mrforge mat set <MI> <Param> <value>` (`--add` for a parameter the instance does not override yet;
@@ -66,7 +67,12 @@ Every command prints JSON `{ok, data, errors[{code,message,fix}], warnings, gaps
   `physics-lobby` doctor route: VS 2022 MSVC v143). One asset takes either chains or springs, not both.
 - Skin without a lobby blueprint (PHYS_NO_LOBBY_ASSET, e.g. Mantis 1020800): `mrforge phys springs --new-lobby
   --region chest ...` creates `Post_<skin>_Lobby_Physics` and the build assigns it to the lobby mesh (needs
-  `mesh export --lobby` + `mesh blend`; adds/allow are written for you).
+  `mesh export --lobby` + `mesh blend`; adds/allow are written for you). In-match mesh without one: `--new-match`
+  (`Post_<skin>_Physics`, needs `mesh export --mesh SK_<hero>_<skin>` + `mesh blend`).
+- A build that fails after staging marks `dist/` incomplete (V-BUILD fails; `package`/`deploy` stop with
+  BUILD_INCOMPLETE) and V-INPUTS fails when a work file changed since the build: rebuild, never ship the old triple.
+- Same-named textures in different folders get folder keys (`Weapons/SpiderMine/Texture/T_x_D`); a bare name that
+  is ambiguous stops with TEXTURE_AMBIGUOUS listing them.
 - No belly bone on these rigs; butt/groin jiggle on a rig without such bones needs added soft weights on a helper
   bone (`mrforge knowledge physics-route`). The build refuses spring bones the skeleton lacks or that move no skin.
 - Physics-only loop: retuning chains or springs needs only `build` + `validate` + `deploy` (no sculpt, no variant).
@@ -79,7 +85,7 @@ Every command prints JSON `{ok, data, errors[{code,message,fix}], warnings, gaps
 
 ## Quality bar for body / outfit mods (read `mrforge knowledge quality` before the first sculpt)
 A mod that passes `validate` can still be rejected in game. What the accepted ones do:
-- Anatomy (nipples, areolae, vulva, anus) is geometry, never paint: transplant a modeled body with
+- Surface anatomy is geometry, never paint: transplant a modeled body with
   `mrforge mesh export --from-mod <installed mod folder>` (-> `work/example/<container>/*.blend` + textures) and join
   its skin slot; do not sculpt skin out of cloth faces.
 - New tops and necklines are generated tubes over the body, not cut-up vanilla cloth; tight cloth takes its weights
@@ -92,7 +98,7 @@ A mod that passes `validate` can still be rejected in game. What the accepted on
 - Jiggle on chest and butt, chains (match) and springs (hero select); `--region butt` resolves on both rig types.
 - Look posed, not at rest: `mrforge mesh preview --pose 35 --jiggle 15 --focus chest --res 800` (also `crotch`,
   `hem`, `face`), read the contact sheet, compare with the reference per item of the brief.
-- Nude body from a clothed donor (breast rebuild order, shaping vs jiggle weights, hand/foot transplant (give the joined part the slot's vertex colour COL0, else it draws a black outline), neck weld
+- Uncovered body from a clothed donor (chest rebuild order, shaping vs jiggle weights, hand/foot transplant (give the joined part the slot's vertex colour COL0, written through `color_attributes`, else it draws a black outline), neck weld
   and colour match, cleaning baked clothing out of textures): `mrforge knowledge quality`. Judge shape with
   recomputed normals, arms down ~35 deg, in profile.
 - Keep pristine blends and rebuild by script, so an owner correction is a number changed and a rerun. Project
