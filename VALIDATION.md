@@ -3,7 +3,7 @@
 Evidence per tier. `static`, `build`, `package` are proven by the forge; `load` and `gameplay` only by an in-game
 look (`mrforge check-load --confirm`). "live" = run on the build machine against the installed game and tools.
 
-## v1.10.0 - 2026-12-20 (lessons round: body meshes, cook safety, build state; game build 1.1.4228930)
+## v1.10.0 - 2026-12-20 (lessons round: body meshes, cook safety, build state; game build 1.1.4228930; released at 3a5ec3b)
 
 | Check | Result | How |
 |---|---|---|
@@ -18,6 +18,10 @@ look (`mrforge check-load --confirm`). "live" = run on the build machine against
 | Release gate | `python tools/verify.py --live` exit 0 on the release tree (tests, CLI contract, wheel, reproducible archive, doctor, selftest texture/physics/sound) | this PC |
 | Independent review | a verifier pass over the diff found the IPAsset match, the lock takeover race and a hero-prefix match without a word boundary; all three fixed with tests first | review |
 | CI catch (9894937) | Windows CI failed the lock re-entrance test: the lock key was the path as given before its folder existed and the resolved path after, so a nested acquire on a runner with 8.3 temp names waited on its own process. Reproduced here with a relative path, test added, key now always the resolved path; Ubuntu jobs, CodeQL and the other checks were green | CI 50670354454, unittest |
+| Release gate (3a5ec3b) | `python tools/verify.py --live` exit 0: 204 tests in 10 modules, CLI contract 14 calls, wheel 69 files, archive reproducible (sha256 b8883889...70e1), live: doctor build 4228930, selftest texture, physics, sound | this PC |
+| CI + CodeQL (3a5ec3b) | CI 50670815087 green (Windows + Ubuntu x 3.11/3.14/3.15, toolchain, install, release archive); CodeQL 50670814045 green; open Dependabot / code-scanning / secret-scanning alerts: 0 / 0 / 0 | gh run list --commit, gh api alerts |
+| Release assets | v1.10.0: `MarvelRivals-Forge-1.10.0.zip` (sha256 b8883889...70e1), `SHA256SUMS`, `manifest.json`, `build-receipt.json` (commit 3a5ec3b, dirty false); downloaded copies equal SHA256SUMS and the local build; zip matches manifest (114 files, hashes equal); the skill in the zip reads `version: 1.10.0`; no personal names or machine paths in the zip | gh release download + sha256 |
+| Install on this PC | `Install.ps1 -Skills` from a normal terminal exit 0 (its tests 204 ok, both skill copies written); installed launcher `mrforge doctor` ok, version 1.10.0, `skill_copies` ok (2 copies match the source by content hash); the one warn is `flagged_mods` (15 installed third-party mods) | installed launcher |
 | Not run | `phys springs --new-match` cooked in Unreal (offline test only); load / gameplay tiers | owner |
 
 ## v1.9.2 - 2026-12-17 (skill fix; game build 1.1.4228930; released at df63e65)

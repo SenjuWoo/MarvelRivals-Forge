@@ -1,14 +1,15 @@
 # STATE
 
 Version: 1.10.0 (field lessons: multi-body meshes, `mesh export --mesh`, Patch container, seam speed, duplicate
-slot names, folder-keyed textures, `--new-match`, UE project lock, failed-build marker). Last release: v1.9.3
-(41492d6); v1.10.0 in release. History: CHANGELOG.md and git tags.
+slot names, folder-keyed textures, `--new-match`, UE project lock, failed-build marker). Last release: v1.10.0
+(3a5ec3b). History: CHANGELOG.md and git tags.
 Updated: 2026-12-20
-Last known good: v1.9.3 (41492d6). 1.10.0 working tree, 2026-12-20: 201 offline tests pass; live on build 4228930:
-Peni 1042001 exports 4 body meshes (mech + pilot, game + lobby), blend + check pass; a 91,376-vertex 0.5 mm speck
-summarises in 6.9 s; `T_1042001_Weapon_D` x3 extract under 3 keys; 1062001 exports from the Patch container; the
-duplicate-slot lobby mesh cooks (74 s) with all 12 slot material refs equal to vanilla; a second build stops with
-UE_PROJECT_BUSY. Release gate, CI and assets: VALIDATION.md v1.10.0.
+Last known good: v1.10.0 (3a5ec3b): `python tools/verify.py --live` exit 0 (204 tests), `selftest mesh --lobby`
+exit 0 (286.6 s), CI + CodeQL green, alerts 0, published assets equal SHA256SUMS and the local build,
+`Install.ps1 -Skills` + `mrforge doctor` ok (skill copies match). Live on build 4228930: Peni 1042001 exports 4
+body meshes (mech + pilot, game + lobby); a 91,376-vertex 0.5 mm speck summarises in 6.9 s; same-named weapon
+textures extract under 3 keys; 1062001 exports from the Patch container; the duplicate-slot lobby mesh cooks with
+all 12 slot material refs equal to vanilla; a second build stops with UE_PROJECT_BUSY. Details: VALIDATION.md.
 Game build verified: 1.1.4228930 (Season 11.5, patch of 2026-12-17; mapping + index synced, live gate passes
 with retoc-rivals-cli 4.3.0).
 
