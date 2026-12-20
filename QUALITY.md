@@ -5,7 +5,7 @@ tasks are finished; this file says whether the result is good. Re-assess after
 every release or any change that touches what is scored here.
 
 Version: 1.10.0
-Commit: 3a5ec3b (release v1.10.0)
+Commit: a6502052bafe (release v1.10.0 at 3a5ec3b plus its evidence commit)
 Date: 2026-12-20
 Assessor: maintainer agent session (release stage), from runs on the release tree: `python tools/verify.py --live` (201 tests, CLI contract, wheel, reproducible release archive, doctor, selftest texture/physics/sound on build 4228930), `mrforge selftest mesh --lobby` (286.6 s, V-MESH and V-BUILD pass), the export set of every catalogued skin diffed against the build index, live mesh export/blend/check/build on two skins (mech + pilot body meshes, a Patch-container skin, a lobby cook with repeated slot names), a second cook held off by the Unreal project lock, same-named weapon textures extracted apart, an independent verifier pass over the diff; CI + CodeQL on the release commit, the published assets downloaded and hash-checked, `Install.ps1 -Skills` and `mrforge doctor` through the installed launcher; not from memory of building it
 Verdict: usable-with-gaps
