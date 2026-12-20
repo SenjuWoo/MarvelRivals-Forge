@@ -712,6 +712,21 @@ class Locks(ForgeCase):
         with file_lock(lock, "a", 0, "BUSY", "fix"):
             self.assertEqual(_j.loads(lock.read_text(encoding="utf-8"))["pid"], os.getpid())
 
+    def test_reentrant_when_the_folder_is_new_and_the_path_relative(self):
+        # CI (Windows): the key was str(path) before the folder existed and resolve() after, so a nested acquire
+        # with a path that resolves differently (8.3 temp names, a relative path) waited on its own process.
+        from mrforge.util import file_lock
+        cwd = os.getcwd()
+        os.chdir(self.tmp)
+        try:
+            lock = Path("fresh") / "Marvel.lock"
+            with file_lock(lock, "a", 0, "BUSY", "fix"):
+                with file_lock(lock, "a", 0, "BUSY", "fix"):
+                    self.assertTrue(lock.is_file())
+            self.assertFalse(lock.exists())
+        finally:
+            os.chdir(cwd)
+
     def test_takeover_keeps_a_lock_another_waiter_just_took(self):
         # Verifier: waiter A judges the holder dead, waiter B takes over first; A must not delete B's live lock.
         import json as _j

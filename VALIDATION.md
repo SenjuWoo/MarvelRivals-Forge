@@ -17,6 +17,7 @@ look (`mrforge check-load --confirm`). "live" = run on the build machine against
 | Mesh selftest | `mrforge selftest mesh --lobby` exit 0 in 286.6 s: static, build, package pass; V-BUILD, V-INPUTS, V-MESH (2 meshes match vanilla bones, bind pose, normals, slots, tags) | live |
 | Release gate | `python tools/verify.py --live` exit 0 on the release tree (tests, CLI contract, wheel, reproducible archive, doctor, selftest texture/physics/sound) | this PC |
 | Independent review | a verifier pass over the diff found the IPAsset match, the lock takeover race and a hero-prefix match without a word boundary; all three fixed with tests first | review |
+| CI catch (9894937) | Windows CI failed the lock re-entrance test: the lock key was the path as given before its folder existed and the resolved path after, so a nested acquire on a runner with 8.3 temp names waited on its own process. Reproduced here with a relative path, test added, key now always the resolved path; Ubuntu jobs, CodeQL and the other checks were green | CI 50670354454, unittest |
 | Not run | `phys springs --new-match` cooked in Unreal (offline test only); load / gameplay tiers | owner |
 
 ## v1.9.2 - 2026-12-17 (skill fix; game build 1.1.4228930; released at df63e65)

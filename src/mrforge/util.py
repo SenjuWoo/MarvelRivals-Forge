@@ -313,7 +313,8 @@ def file_lock(path: Path, owner: str, wait: float, code: str, fix: str, poll: fl
     Re-entrant within one process. A lock whose holder process has exited is taken over. Waits up to `wait` seconds
     for a live holder, then raises ForgeError(code) naming the holder."""
     path = Path(path)
-    key = str(path.resolve()) if path.parent.exists() else str(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    key = os.path.normcase(str(path.resolve()))  # one key however the caller spelled the path
     if _HELD.get(key):
         _HELD[key] += 1
         try:
@@ -321,7 +322,6 @@ def file_lock(path: Path, owner: str, wait: float, code: str, fix: str, poll: fl
         finally:
             _HELD[key] -= 1
         return
-    path.parent.mkdir(parents=True, exist_ok=True)
     deadline = time.time() + max(0.0, wait)
     holder: dict = {}
     while True:
