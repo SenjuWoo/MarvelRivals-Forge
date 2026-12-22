@@ -5,9 +5,9 @@ tasks are finished; this file says whether the result is good. Re-assess after
 every release or any change that touches what is scored here.
 
 Version: 1.11.0
-Commit: 027bb11 (1.11.0 on local main; not pushed or released)
+Commit: c6f9528 (1.11.0 on local main; not pushed or released)
 Date: 2026-12-22
-Assessor: maintainer agent session, from runs on the 1.11.0 tree: `python tools/verify.py --live` exit 0 (207 tests), `mrforge selftest mesh --lobby` exit 0. Nothing was looked at in game; the in-game evidence is that of earlier releases.
+Assessor: maintainer agent session, from runs on the 1.11.0 tree: `python tools/verify.py --live` exit 0 (207 tests), `mrforge selftest mesh --lobby` exit 0, both at 027bb11; `python tools/verify.py` exit 0 (209 tests) at c6f9528, which adds tests and a line wrap. Nothing was looked at in game; the in-game evidence is that of earlier releases.
 Verdict: usable-with-gaps
 Bar: the community Marvel Rivals modding toolchain it wraps and competes with as a workflow: repak-rivals/retoc (packing), UAssetGUI/UAssetToolRivals (asset edits), FModel (export), the Project Galacta companion app, and hand-run Unreal 5.3 cooking - none of which offers a scripted extract -> edit -> build -> validate -> package loop with evidence tiers
 
