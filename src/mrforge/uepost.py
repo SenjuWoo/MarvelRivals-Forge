@@ -199,9 +199,10 @@ def _build_postprocess(root: Path, groot: Path, key: str, rec: dict, ops: list[d
     dead = unweighted([s["bone"] for s in spec["springs"]], arm_bones, weighted) if weighted else []
     if dead:
         raise ForgeError("SPRING_BONE_UNWEIGHTED", f"no skin follows {dead} in {Path(mesh_pkg).stem} "
-                         f"({'vanilla mesh' if own is None else 'your edited .blend'}: zero weights on the bone and its children)", "pick bones that carry the soft tissue (mrforge phys springs "
-                         "--region chest|butt|thighs, or check the vertex groups in Blender); mrforge phys reset first")
-    job ={"fbx": str(fbx.resolve()), "mesh_tmp_path": "/Game/MrforgeTmp/SK_SkeletonSource",
+                         f"({'vanilla mesh' if own is None else 'your edited .blend'}: zero weights on the bone and its "
+                         "children)", "pick bones that carry the soft tissue (mrforge phys springs --region "
+                         "chest|butt|thighs, or check the vertex groups in Blender); mrforge phys reset first")
+    job = {"fbx": str(fbx.resolve()), "mesh_tmp_path": "/Game/MrforgeTmp/SK_SkeletonSource",
            "skeleton_path": refs["skeleton"], "abp_path": asset_path,
            # None: build_postprocess.py builds input pose -> local-to-component -> springs -> component-to-local -> root
            "fmodel_json": None if new else str(js[rec["package"]].resolve()), "spec": spec}

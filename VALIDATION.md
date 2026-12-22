@@ -13,7 +13,8 @@ Earlier releases: this file at their tags.
 | Spring weights | the weights of an edited lobby .blend are read in 2.6 s (635 weighted bones); the spring build itself was not cooked | live + unittest |
 | Preview numbers | an edited body of 1032304 against its pristine import: chest depth +42 %, butt width +29 %, body through cloth from 0 to 1,905 crossing triangle pairs at rest and 2,993 with the thighs swung, 6.4 s for both | live |
 | Tests bite | each new test failed with its fix removed (missing reference, edited weights, posed measure, left/right, clipping) | unittest |
-| Full gate | `python tools/verify.py --live` exit 0: 207 tests, CLI contract, wheel, reproducible archive, doctor, selftest texture/physics/sound | live |
+| Fixes wired in | an offline `build` + `validate` of a mesh whose skeleton exists nowhere, and the spring build up to its Unreal step on an edited and an unedited mesh; both fail when the call, its report in `build` or V-MESH, or the edited weights are taken out (5 mutations, 5 caught) | unittest |
+| Full gate | `python tools/verify.py --live` exit 0 at 027bb11 (207 tests; the two wiring tests came after it and passed the offline gate): CLI contract, wheel, reproducible archive, doctor, selftest texture/physics/sound | live |
 | Mesh selftest | `mrforge selftest mesh --lobby` exit 0: both meshes cooked in 226.9 s, V-MESH pass with every reference found | live |
 | Not run | CI on this commit, a rendered `mesh preview` with the new numbers (its Blender code ran with no views), `phys springs` cook on an edited mesh, load / gameplay tiers | - |
 

@@ -2,6 +2,7 @@
 import copy
 import json
 from pathlib import Path
+from unittest import mock
 
 from helpers import SKIN, ForgeCase, physics_json
 
@@ -554,6 +555,41 @@ class NewLobby(ForgeCase):
             self.assertEqual(uepost.edited_weights(self.root, "SK_X_Lobby"), {"Collar_001_A3", "head"})
         finally:
             MESH.run_blender = old
+
+    def test_the_spring_build_judges_bones_by_the_mesh_the_mod_ships(self):
+        """The build step itself up to Unreal: a bone only the edited body weights goes through, one only vanilla
+        weights is refused, and without an edit vanilla decides."""
+        from mrforge import tools as T, uebuild, uepost
+        from mrforge.game import find_game
+        key, stem = f"Post_{SKIN}_Lobby_Physics", f"SK_1061_{SKIN}_Lobby"
+        work = self.root / "work" / "mesh"
+        work.mkdir(parents=True, exist_ok=True)
+        skin_dir = f"Marvel/Content/Marvel/Characters/1061/{SKIN}"
+        mesh_pkg, rec = f"{skin_dir}/Meshes/{stem}.uasset", {"new": True, "package": f"{skin_dir}/{key}.uasset"}
+        bones = [{"name": n, "parent": None} for n in ("only_edited", "only_vanilla")]
+
+        def blender(args, **_):
+            # "summary" reads the project's .blend, "fbx" the vanilla import of this build
+            group = "only_edited" if args[0] == "summary" else "only_vanilla"
+            return {"armatures": [{"bones": bones}], "meshes": [{"weighted_groups": [group]}]}
+
+        def unreal(*a, **k):
+            raise ForgeError("REACHED_UNREAL", "", "")
+
+        def outcome(bone):
+            with self.assertRaises(ForgeError) as e:
+                uepost.build_postprocess(self.root, find_game(None)[0], key, rec, [{"op": "springs", "bones": [bone]}],
+                                         self.tmp / "x.usmap", self.tmp / "stage")
+            return e.exception.code
+
+        with mock.patch("mrforge.mesh.run_blender", blender), mock.patch.object(uebuild, "run_ue", unreal), \
+                mock.patch("mrforge.mesh.export_from_mod", lambda *a, **k: {mesh_pkg: self.tmp / "m.uemodel"}), \
+                mock.patch.object(uepost, "ensure_anim_tools", dict), mock.patch.object(uebuild, "init_project"), \
+                mock.patch.object(uebuild, "vanilla_refs", lambda *a: {"skeleton": "/Game/S_Skeleton", "postprocess": None}), \
+                mock.patch.object(T, "require"), mock.patch.object(T, "tool_dir", lambda e: self.tmp):
+            self.assertEqual((outcome("only_vanilla"), outcome("only_edited")), ("REACHED_UNREAL", "SPRING_BONE_UNWEIGHTED"))
+            (work / f"{stem}.blend").write_bytes(b"rebuilt")
+            self.assertEqual((outcome("only_edited"), outcome("only_vanilla")), ("REACHED_UNREAL", "SPRING_BONE_UNWEIGHTED"))
 
     def test_new_lobby_refused_when_the_game_has_one(self):
         fv = json.loads((self.paks / "fake_vanilla.json").read_text(encoding="utf-8"))

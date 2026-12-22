@@ -1,8 +1,10 @@
 """Mesh build helpers that do not need Unreal: reference parsing from captured tool output, project files."""
 import json
 import unittest
+from pathlib import Path
+from unittest import mock
 
-from helpers import ForgeCase
+from helpers import BASE, CL, SKIN, ForgeCase
 
 MESH_INFO = """=== Skeletal Mesh Analysis: SK_1061_1061303.uasset ===
   === Materials (3) ===
@@ -120,3 +122,59 @@ class Project(ForgeCase):
         self.assertIn("MaterialTag.特效专用1", tags.decode("utf-16"))
         self.assertTrue((d / "Plugins" / "RivalsMeshMaterialManager" / "Binaries" / "Win64" /
                          "UnrealEditor-RivalsMeshMaterialManager.dll").is_file())
+
+
+class BuiltMeshReferences(ForgeCase):
+    """`mrforge build` and `validate` read the packed mesh back: only the Unreal cook, the Blender bind-pose read and
+    the tools themselves (shims) are stand-ins."""
+
+    PKG = f"{BASE}/Meshes/SK_1061_{SKIN}.uasset"
+    SKELETON = f"/Game/Marvel/Characters/1061/{SKIN}/Meshes/SK_1061_{SKIN}_Skeleton"
+
+    def setUp(self):
+        super().setUp()
+        fv = json.loads((self.paks / "fake_vanilla.json").read_text(encoding="utf-8"))
+        fv["packages"][self.PKG]["refs"] = [self.SKELETON]
+        fv["packages"][f"{BASE}/Meshes/SK_1061_{SKIN}_Skeleton.uasset"] = {"kind": "skeleton"}
+        (self.paks / "fake_vanilla.json").write_text(json.dumps(fv), encoding="utf-8")
+        self.ready()
+        code, d = self.cli("new", "Refs", "--skin", SKIN, "--kind", "mesh", "--out", str(self.tmp / "n"))
+        self.assertEqual(code, 0, d)
+        self.root = Path(d["data"]["project"])
+        mesh = self.root / "work" / "mesh"
+        mesh.mkdir(parents=True, exist_ok=True)
+        (mesh / "export.json").write_text(json.dumps({"changelist": CL, "meshes": [{"package": self.PKG}]}), encoding="utf-8")
+        (mesh / f"SK_1061_{SKIN}.vanilla.json").write_text(json.dumps({"blend_sha256": "of the import"}), encoding="utf-8")
+        (mesh / f"SK_1061_{SKIN}.blend").write_bytes(b"edited")
+
+    def built_with(self, refs):
+        """(mesh check in the build receipt, validate's exit code, V-MESH) for a cooked mesh that names these packages."""
+        from mrforge.game import layout
+        from mrforge.uat import extract_vanilla, pattern_for
+
+        def cook(root, groot, pkg, usmap, stage, postprocess=None):
+            raw = root / "vanilla" / "raw"
+            extract_vanilla(layout(groot)["paks_dir"], raw, [pattern_for(pkg)])
+            out = stage / pkg
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_text(json.dumps({"kind": "mesh", "refs": refs}), encoding="utf-8")
+            return {"package": pkg, "staged": out, "vanilla_raw": raw / pkg}
+
+        with mock.patch("mrforge.uebuild._cook_one", cook), \
+                mock.patch("mrforge.mesh.bind_check", lambda root, utoc, pkgs, game_arg=None: {p: [] for p in pkgs}):
+            code, d = self.cli("build", "--no-mesh-check", cwd=self.root)
+            self.assertTrue(d["data"], d)
+            check = json.loads((self.root / "dist" / "receipt.json").read_text(encoding="utf-8"))["mesh_checks"][self.PKG]
+            vcode, v = self.cli("validate", cwd=self.root)
+        return code, check, vcode, next(r for r in v["data"]["rules"] if r["rule"] == "V-MESH")
+
+    def test_build_and_validate_fail_a_mesh_whose_skeleton_exists_nowhere(self):
+        code, check, _, rule = self.built_with([self.SKELETON])
+        self.assertEqual((code, check["ok"], check["problems"]), (0, True, []))
+        self.assertNotEqual(rule["status"], "fail", rule)
+        moved = self.SKELETON.replace("/1061/", "/1099/")
+        code, check, vcode, rule = self.built_with([moved])
+        self.assertFalse(check["ok"])
+        self.assertIn(f"skeleton reference {moved} exists neither", check["problems"][0])
+        self.assertEqual((code, vcode, rule["status"]), (1, 1, "fail"))
+        self.assertIn(f"skeleton reference {moved} exists neither", rule["detail"])

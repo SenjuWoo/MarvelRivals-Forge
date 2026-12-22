@@ -65,7 +65,7 @@ def write_pkg(out_root, path, meta, files_b64=None):
         stem.with_suffix(".uasset").write_text(json.dumps({"kind": "material"}), encoding="utf-8")
         stem.with_suffix(".uexp").write_text(json.dumps(meta["json"]), encoding="utf-8")
     else:
-        stem.with_suffix(".uasset").write_text(json.dumps({"kind": kind}), encoding="utf-8")
+        stem.with_suffix(".uasset").write_text(json.dumps(meta), encoding="utf-8")  # a mesh may name its "refs"
 
 
 def read_pak(pak):
@@ -87,7 +87,9 @@ def raw_files(inputs):
         src = Path(i)
         for f in sorted(src.rglob("*")) if src.is_dir() else [src]:
             if f.is_file():
-                out[f.relative_to(src).as_posix() if src.is_dir() else f.name] = f
+                # a single file keeps its mount path, as the real tool does: .../<stage>/Marvel/Content/...
+                at = f.as_posix().rfind("/Marvel/Content/")
+                out[f.relative_to(src).as_posix() if src.is_dir() else f.as_posix()[at + 1:] if at >= 0 else f.name] = f
     return out
 
 
@@ -226,7 +228,12 @@ def main(a):
     if cmd == "skeletal_mesh_info":
         print("=== Skeletal Mesh Analysis ===\n\n  === Materials (2) ===\n    [0] MaterialInterface: -1\n        SlotName: MI_A\n"
               "        ImportedSlotName: 01 - Default\n        GameplayTags: 1\n          - MaterialTag.X\n"
-              "    [1] MaterialInterface: -2\n        SlotName: MI_B\n        ImportedSlotName: 01 - Default\n        GameplayTags: 0\n")
+              "    [1] MaterialInterface: -2\n        SlotName: MI_B\n        ImportedSlotName: 01 - Default\n        GameplayTags: 0\n"
+              "  === Reference Skeleton ===\n    Bone Count: 481")
+        return 0
+    if cmd == "dump":
+        rows = ["MI_A", "MI_B", *json.loads(Path(a[1]).read_text(encoding="utf-8")).get("refs", []), "/Script/Engine"]
+        print("=== Imports ===\n" + "\n".join(f"  [{i}] {x}" for i, x in enumerate(rows)))
         return 0
     print(f"shim: unsupported {a}", file=sys.stderr)
     return 1
