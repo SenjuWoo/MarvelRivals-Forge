@@ -1,6 +1,5 @@
 """Whole loop through the CLI with tool shims: new -> extract -> edit -> build -> validate -> package -> deploy."""
 import json
-import os
 import unittest
 import zipfile
 from pathlib import Path
@@ -380,7 +379,7 @@ class VariantZip(ForgeCase):
 
     def test_variant_warns_when_default_differs_from_dist(self):
         # A stale --default capture ships the previous version as the new default while validate (dist-only) passes.
-        name = self._dist_triple(b"D")
+        self._dist_triple(b"D")
         a = self._triple("A", "ModA", b"A")
         b = self._triple("B", "ModB", b"B")
         code, d = self.run_cli("variant", "--default", str(a), "--option", f"peek={b}")

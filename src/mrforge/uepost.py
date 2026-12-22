@@ -21,9 +21,8 @@ import time
 from pathlib import Path
 
 from . import tools as T
-from .home import home
 from .ue import detect
-from .util import EnvError, ForgeError, PKG_DIR, iter_files, run, save_json
+from .util import EnvError, ForgeError, PKG_DIR, iter_files, load_json, run, save_json, sha256_file
 
 PLUGIN = "MrforgeAnimTools"
 # UBT 5.3.2's tested MSVC ranges in its own order of preference, then 14.38 (what the KawaiiPhysicsRivals README
@@ -126,6 +125,16 @@ def unweighted(bones: list[str], arm_bones: list[dict], weighted: set[str]) -> l
     return [b for b in bones if not moves_skin(b)]
 
 
+def edited_weights(root: Path, stem: str) -> set[str] | None:
+    """Bones the project's own edited .blend of this mesh gives skin to; None when that mesh is not edited."""
+    from .mesh import run_blender
+    blend = root / "work" / "mesh" / f"{stem}.blend"
+    van = load_json(root / "work" / "mesh" / f"{stem}.vanilla.json", {})
+    if not blend.is_file() or van.get("blend_sha256") == sha256_file(blend):
+        return None
+    return {g for msh in run_blender(["summary", str(blend)])["meshes"] for g in msh["weighted_groups"]}
+
+
 def build_postprocess(root: Path, groot: Path, key: str, rec: dict, ops: list[dict], usmap: Path, stage: Path,
                       game_arg=None) -> dict:
     """Build one post-process AnimBlueprint with springs; copies the cooked asset into stage. Holds the shared
@@ -137,7 +146,6 @@ def build_postprocess(root: Path, groot: Path, key: str, rec: dict, ops: list[di
 
 def _build_postprocess(root: Path, groot: Path, key: str, rec: dict, ops: list[dict], usmap: Path, stage: Path,
                        game_arg=None) -> dict:
-    from . import phys as PH
     from .mesh import export_from_mod, run_blender
     from .uat import extract_vanilla, pattern_for
     from .game import layout
@@ -183,12 +191,15 @@ def _build_postprocess(root: Path, groot: Path, key: str, rec: dict, ops: list[d
     if missing:
         raise ForgeError("SPRING_BONE_UNKNOWN", f"not in {Path(mesh_pkg).stem}'s skeleton: {missing}",
                          "check the names in Blender (mrforge mesh blend) and mrforge phys reset + springs again")
-    weighted = {g for msh in summ.get("meshes", []) for g in msh.get("weighted_groups", [])}
+    # The mesh this mod ships decides which bones carry skin: a rebuilt body can weight a bone vanilla leaves empty,
+    # and can empty one vanilla uses.
+    own = edited_weights(root, Path(mesh_pkg).stem)
+    weighted = {g for msh in summ.get("meshes", []) for g in msh.get("weighted_groups", [])} if own is None else own
     arm_bones = [b for a in summ.get("armatures", []) for b in a["bones"]]
     dead = unweighted([s["bone"] for s in spec["springs"]], arm_bones, weighted) if weighted else []
     if dead:
-        raise ForgeError("SPRING_BONE_UNWEIGHTED", f"no skin follows {dead} in {Path(mesh_pkg).stem} (zero weights on "
-                         "the bone and its children)", "pick bones that carry the soft tissue (mrforge phys springs "
+        raise ForgeError("SPRING_BONE_UNWEIGHTED", f"no skin follows {dead} in {Path(mesh_pkg).stem} "
+                         f"({'vanilla mesh' if own is None else 'your edited .blend'}: zero weights on the bone and its children)", "pick bones that carry the soft tissue (mrforge phys springs "
                          "--region chest|butt|thighs, or check the vertex groups in Blender); mrforge phys reset first")
     job ={"fbx": str(fbx.resolve()), "mesh_tmp_path": "/Game/MrforgeTmp/SK_SkeletonSource",
            "skeleton_path": refs["skeleton"], "abp_path": asset_path,

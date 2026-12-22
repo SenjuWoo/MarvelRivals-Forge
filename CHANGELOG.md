@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.11.0 - 2026-12-22
+
+Body edits are measured as well as rendered, and two mesh checks that passed or refused the wrong thing are fixed.
+
+- `mesh preview` returns `measure` for every mesh, vanilla against edited in the pose asked for: size of each soft
+  region in centimetres with the change in percent, left/right difference, and the slot pairs that cut through each
+  other more often than in vanilla. Whether an edit did what was asked, came out lopsided or pokes through cloth is a
+  number, not only something to spot in a picture.
+- Fixed: V-MESH and the build check passed a mesh whose Skeleton, PhysicsAsset or post-process reference named a
+  package that exists nowhere (a renamed path). The game loads such a mesh without a skeleton. Every one of these
+  references must now exist in the game index or in the mod.
+- Fixed: `phys springs` builds refused a bone the edited mesh gives skin to when vanilla leaves it empty
+  (SPRING_BONE_UNWEIGHTED), and accepted the reverse. Weights now come from the project's edited .blend.
+- `knowledge mesh-route`: putting another model on the vanilla rig (evaluated donor, one part per multi-material mesh,
+  lobby bones, chest weights on a costume-heavy body), and why a skeletal mesh never goes through UAssetTool JSON.
+- CI runs the oldest and newest Python on Linux and the newest on Windows, without the duplicate archive job and tag run.
+
 ## 1.10.0 - 2026-12-20
 
 Field lessons from multi-body and patched skins on game build 1.1.4228930 (Season 11.5).

@@ -2,10 +2,10 @@
 import json
 import os
 from pathlib import Path
+import unittest
 
 from helpers import SHIMS, SKIN, ForgeCase
 
-from mrforge.util import ForgeError
 
 
 def _summary(slots, bones, groups=None):
@@ -401,3 +401,87 @@ class VertexColours(__import__("unittest").TestCase):
         p, w = compare_colors(van, hands)
         self.assertEqual(len(p), 1)  # MI_Lobby varies in vanilla: no rule there
         self.assertIn("G 0.000-0.040", p[0])
+
+
+BODY = """
+import bpy, sys
+out, chest, lift = sys.argv[-3], float(sys.argv[-2]), float(sys.argv[-1])
+bpy.ops.wm.read_factory_settings(use_empty=True)
+arm = bpy.data.objects.new("rig", bpy.data.armatures.new("rig"))
+bpy.context.scene.collection.objects.link(arm)
+bpy.context.view_layer.objects.active = arm
+bpy.ops.object.mode_set(mode="EDIT")
+for name, x, z in (("pelvis", 0, 1.0), ("L_Breast_01_Jnt", .1, 1.4), ("R_Breast_01_Jnt", -.1, 1.4), ("thigh_l", .1, .9)):
+    b = arm.data.edit_bones.new(name)
+    b.head, b.tail = (x, 0, z), (x, 0, z - .1)
+bpy.ops.object.mode_set(mode="OBJECT")
+def box(lo, hi):
+    v = [(x, y, z) for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])]
+    return v, [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
+parts = [("pelvis", "Body", (-.2, -.1, .9), (.2, .1, 1.2)),
+         ("L_Breast_01_Jnt", "Body", (.02, -.1 - chest, 1.3), (.18, 0, 1.45 + lift)),
+         ("R_Breast_01_Jnt", "Body", (-.18, -.1 - chest, 1.3), (-.02, 0, 1.45)),
+         ("thigh_l", "Body", (.05, -.05, .5), (.15, .05, .9)),
+         ("pelvis", "Top", (-.25, -.16, 1.25), (.25, -.15, 1.5)),       # cloth 6 cm in front of the chest root
+         ("pelvis", "Skirt", (-.25, -.16, .4), (.25, -.15, .85))]
+verts, faces, mats, groups = [], [], [], []
+for bone, slot, lo, hi in parts:
+    v, f = box(lo, hi)
+    groups.append((bone, range(len(verts), len(verts) + 8)))
+    faces += [tuple(i + len(verts) for i in x) for x in f]
+    mats += [slot] * 6
+    verts += v
+me = bpy.data.meshes.new("body")
+me.from_pydata(verts, [], faces)
+names = ["Body", "Top", "Skirt"]
+for n in names:
+    me.materials.append(bpy.data.materials.new(n))
+for p, m in zip(me.polygons, mats):
+    p.material_index = names.index(m)
+ob = bpy.data.objects.new("body", me)
+bpy.context.scene.collection.objects.link(ob)
+ob.parent = arm
+for bone, idx in groups:
+    (ob.vertex_groups.get(bone) or ob.vertex_groups.new(name=bone)).add(list(idx), 1.0, "REPLACE")
+bpy.ops.wm.save_as_mainfile(filepath=out)
+"""
+
+
+class ShapeNumbers(unittest.TestCase):
+    """`mesh preview` measure on a real Blender: an edit's size, a lopsided side and cloth it pokes through are numbers."""
+
+    def test_measure_sees_growth_asymmetry_and_clipping(self):
+        import subprocess
+        import tempfile
+        from mrforge import mesh as M
+        exe = M.find_blender()
+        if not exe:
+            self.skipTest("Blender not installed")
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            (tmp / "body.py").write_text(BODY, encoding="utf-8")
+
+            def blend(name, chest, lift):
+                r = subprocess.run([exe, "--background", "--factory-startup", "--python-exit-code", "3", "--python",
+                                    str(tmp / "body.py"), "--", str(tmp / name), str(chest), str(lift)], capture_output=True, text=True)
+                self.assertEqual(r.returncode, 0, r.stdout[-1500:] + r.stderr[-1500:])
+                return {"blend": str(tmp / name)}
+
+            def change(edited, **pose):
+                spec = tmp / "spec.json"
+                spec.write_text(json.dumps({"jobs": [vanilla, edited], **pose,
+                                            "regions": {"chest": ["L_Breast_01_Jnt", "R_Breast_01_Jnt"], "leg": ["thigh_l"]}}), encoding="utf-8")
+                return M.shape_change(*M.run_blender(["measure", str(spec)])["shapes"])
+            vanilla = blend("vanilla.blend", 0.02, 0.0)
+            same = change(vanilla)
+            self.assertEqual(same["regions"]["chest"]["change_percent"], [0.0, 0.0, 0.0])
+            self.assertEqual((same["regions"]["chest"]["edited"]["size_cm"], same["clipping"]["worse"]), ([36.0, 12.0, 15.0], []))
+            bigger = change(blend("bigger.blend", 0.08, 0.03))
+            chest = bigger["regions"]["chest"]
+            self.assertEqual(chest["change_percent"], [0.0, 50.0, 20.0])
+            self.assertEqual((chest["vanilla"]["left_right_cm"], chest["edited"]["left_right_cm"]), (0.0, 3.0))
+            self.assertEqual([w["slots"] for w in bigger["clipping"]["worse"]], ["Body | Top"])
+            # --pose turns the armature before anything is measured
+            posed = change(vanilla, pose={"deg": 35, "bones": ["thigh_l"]})
+            self.assertEqual(same["regions"]["leg"]["vanilla"]["size_cm"], [10.0, 10.0, 40.0])
+            self.assertGreater(max(posed["regions"]["leg"]["vanilla"]["size_cm"][:2]), 25.0)

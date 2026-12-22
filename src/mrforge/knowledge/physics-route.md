@@ -89,7 +89,8 @@ Lobby / hero select: springs (v1.1, Unreal 5.3.2 headless)
   firm (LimitAngle 8; springs 100/8/1.5 cm), butt softer (springs 70/5/2.5 cm), breasts jiggle preset (70/5/3.5 cm).
   A chain rooted on `breast_l` works with only the root weighted: the swinging `_end` tip re-aims the root.
 - The build refuses a spring bone the skeleton lacks (SPRING_BONE_UNKNOWN) or whose skin weights, with its
-  children's, are all zero (SPRING_BONE_UNWEIGHTED): both would compile and move nothing.
+  children's, are all zero (SPRING_BONE_UNWEIGHTED): both would compile and move nothing. Weights are read from the
+  project's edited .blend when that mesh is edited, else from vanilla.
 - At `mrforge build`: the vanilla blueprint is exported as FModel JSON and its mesh's skeleton as FBX (game
   containers only); UE 5.3.2 imports the skeleton, creates the blueprint at the vanilla path, rebuilds every vanilla
   node with the KawaiiPhysicsRivals importer (the build fails if it skips a node type), and the forge's

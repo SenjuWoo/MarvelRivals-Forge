@@ -1,17 +1,10 @@
 # STATE
 
-Version: 1.10.0 (field lessons: multi-body meshes, `mesh export --mesh`, Patch container, seam speed, duplicate
-slot names, folder-keyed textures, `--new-match`, UE project lock, failed-build marker). Last release: v1.10.0
-(3a5ec3b). History: CHANGELOG.md and git tags.
-Updated: 2026-12-20
-Last known good: v1.10.0 (3a5ec3b): `python tools/verify.py --live` exit 0 (204 tests), `selftest mesh --lobby`
-exit 0 (286.6 s), CI + CodeQL green, alerts 0, published assets equal SHA256SUMS and the local build,
-`Install.ps1 -Skills` + `mrforge doctor` ok (skill copies match). Live on build 4228930: Peni 1042001 exports 4
-body meshes (mech + pilot, game + lobby); a 91,376-vertex 0.5 mm speck summarises in 6.9 s; same-named weapon
-textures extract under 3 keys; 1062001 exports from the Patch container; the duplicate-slot lobby mesh cooks with
-all 12 slot material refs equal to vanilla; a second build stops with UE_PROJECT_BUSY. Details: VALIDATION.md.
-Game build verified: 1.1.4228930 (Season 11.5, patch of 2026-12-17; mapping + index synced, live gate passes
-with retoc-rivals-cli 4.3.0).
+Version: 1.11.0, committed on local main, NOT pushed, tagged, released or installed. Last release: v1.10.0 (3a5ec3b),
+installed on this PC. History: CHANGELOG.md and git tags.
+Updated: 2026-12-22
+Last known good: v1.10.0 (3a5ec3b), published and installed; 1.11.0 evidence is in VALIDATION.md.
+Game build verified: 1.1.4228930 (Season 11.5, patch of 2026-12-17; retoc-rivals-cli 4.3.0).
 
 ## Goal
 
@@ -28,8 +21,8 @@ pinned tools, facts from the installed game, build -> validate -> package -> dep
 - Agent surface: AGENTS.md is the contract; listings brief under 8 KB with `--full`; usage errors carry `next`;
   doctor reports installed-skill drift by content hash.
 - Seen in game by the owner: texture + mesh (v1.0.1), lobby chest springs (v1.1.0), sound beep (v1.2.0).
-- Gate: `python tools/verify.py` (counts: see its output). CI: Windows + Ubuntu x Python 3.11 + 3.14 + 3.15,
-  toolchain probes, Install (first run under Windows PowerShell 5.1)/Uninstall, release archive; CodeQL default
+- Gate: `python tools/verify.py` (counts: see its output). CI: Ubuntu x Python 3.11 + 3.15, Windows x 3.15,
+  toolchain probes, Install (first run under Windows PowerShell 5.1)/Uninstall; CodeQL default
   setup; Dependabot (actions + pip).
 
 ## Not done / open limits
@@ -44,8 +37,8 @@ pinned tools, facts from the installed game, build -> validate -> package -> dep
 
 ## NEXT ACTION
 
-No `pending` PLAN row: the open rows need the owner (A3 isolation test, in-game look on the current build,
-clean, old projects; the projects under `projects/` are still on build 4159728 and are rebased only if kept). Take the first `pending` row once one exists. After the next game patch: `mrforge doctor` (DOCTOR_USMAP),
+PLAN row P1: publish and install 1.11.0. The other open rows need the owner (A3 isolation test, in-game look on the current build,
+clean, old projects; the projects under `projects/` are still on build 4159728 and are rebased only if kept). After the next game patch: `mrforge doctor` (DOCTOR_USMAP),
 `mrforge sync`, `mrforge index`, `mrforge rebase` in each project, `python tools/verify.py --live`. Tool pin
 updates: `upstreams.json` (checked by the bundle's update watch), then `tools.lock.json` (tag + both hashes),
 `mrforge setup`, `python tools/verify.py --live`.

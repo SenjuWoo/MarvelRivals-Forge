@@ -536,6 +536,25 @@ class NewLobby(ForgeCase):
         self.assertEqual(d["errors"][0]["code"], "STOP_TEST", d)
         self.assertEqual(calls, [(lobby, f"/Game/Marvel/Characters/1061/{SKIN}/Post_{SKIN}_Lobby_Physics")])
 
+    def test_spring_weights_come_from_the_edited_mesh(self):
+        """Lesson 2026-12-21: a rebuilt lobby body weighted Collar_001_A3, vanilla does not, and the build refused the
+        spring because it read the vanilla mesh."""
+        from mrforge import mesh as MESH, uepost
+        from mrforge.util import save_json, sha256_file
+        work = self.root / "work" / "mesh"
+        work.mkdir(parents=True, exist_ok=True)
+        blend = work / "SK_X_Lobby.blend"
+        self.assertIsNone(uepost.edited_weights(self.root, "SK_X_Lobby"))
+        blend.write_bytes(b"import")
+        save_json(work / "SK_X_Lobby.vanilla.json", {"blend_sha256": sha256_file(blend)})
+        self.assertIsNone(uepost.edited_weights(self.root, "SK_X_Lobby"))
+        blend.write_bytes(b"rebuilt")
+        old, MESH.run_blender = MESH.run_blender, lambda args: {"meshes": [{"weighted_groups": ["Collar_001_A3"]}, {"weighted_groups": ["head"]}]}
+        try:
+            self.assertEqual(uepost.edited_weights(self.root, "SK_X_Lobby"), {"Collar_001_A3", "head"})
+        finally:
+            MESH.run_blender = old
+
     def test_new_lobby_refused_when_the_game_has_one(self):
         fv = json.loads((self.paks / "fake_vanilla.json").read_text(encoding="utf-8"))
         fv["packages"][f"Marvel/Content/Marvel/Characters/1061/{SKIN}/Post_{SKIN}_Lobby_Physics.uasset"] = {

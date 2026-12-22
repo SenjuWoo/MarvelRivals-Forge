@@ -140,6 +140,10 @@ During iteration the look is the response: after each model change, re-run the p
 bake only the approved version. Baking an unreviewed change ships the mistake and forces remake churn (field
 report, Angela 1056: change requests answered with baked builds).
 
+Judge by numbers first, then by eye: a small or low-detail render hides what `measure` in the preview's JSON states
+(did the region grow by what was asked, is one side larger, which slots cut through each other). When a picture and a
+number disagree, render that spot closer (`--center`, `--res` up to 4096) before deciding.
+
 The rest-pose preview hides exactly the faults that get a mod rejected. Before `package`:
 
 - `mrforge mesh check`: seam test. Coincident vertices whose weights on a jiggle bone differ by more than 0.02 (and

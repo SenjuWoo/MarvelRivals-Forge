@@ -457,6 +457,14 @@ def soft_bones(roots: dict[str, list[str]], rig: dict) -> dict[str, str]:
     return out
 
 
+def region_bones_of(roots: dict[str, list[str]], rig: dict) -> dict[str, list[str]]:
+    """region -> every bone that shapes it (soft_bones turned round)."""
+    out: dict[str, list[str]] = {}
+    for bone, region in soft_bones(roots, rig).items():
+        out.setdefault(region, []).append(bone)
+    return out
+
+
 def _forget_edits(root: Path, lobby: bool) -> None:
     """A fresh import discards that mesh's scripted edits: drop them from edits.json so a rebase does not replay
     them. An edit logged for both meshes keeps applying to the other one."""
@@ -720,6 +728,23 @@ def _rel(root: Path, path: str) -> str:
         return str(path)
 
 
+def shape_change(vanilla: dict, edited: dict) -> dict:
+    """Vanilla and edited shape() side by side: what the edit did in centimetres, and the slot pairs that clip more
+    than vanilla's own (a pair vanilla already has is only news when it grew)."""
+    regions = {}
+    for r, e in edited["regions"].items():
+        v = vanilla["regions"].get(r)
+        regions[r] = {"vanilla": v, "edited": e}
+        if v:
+            regions[r]["change_percent"] = [round(100 * (a - b) / b, 1) if b else None
+                                            for a, b in zip(e["size_cm"], v["size_cm"])]
+    pairs = {k: (vanilla["clipping"].get(k, 0), n) for k, n in edited["clipping"].items()}
+    worse = sorted(((n - v, k, v, n) for k, (v, n) in pairs.items() if n > v), reverse=True)
+    return {"size_cm": {"vanilla": vanilla["size_cm"], "edited": edited["size_cm"]}, "regions": regions,
+            "clipping": {"vanilla_total": sum(vanilla["clipping"].values()), "edited_total": sum(edited["clipping"].values()),
+                         "worse": [{"slots": k, "vanilla": v, "edited": n} for _, k, v, n in worse[:8]]}}
+
+
 def preview(root: Path, focus: str | None = None, center=None, size=None, pose: float = 0.0, jiggle: float = 0.0,
             only=None, hide=None, views=None, res: int = 512, tex=None, textured: bool = True) -> dict:
     """build/preview/<mesh>[.<label>].png: vanilla | edited per view, so an edit is looked at before the cook.
@@ -731,7 +756,7 @@ def preview(root: Path, focus: str | None = None, center=None, size=None, pose: 
     root = Path(root)
     prev = root / "build" / "preview"
     prev.mkdir(parents=True, exist_ok=True)
-    sheets, views_out, renders, tex_used, settings = [], [], {}, {}, None
+    sheets, views_out, renders, tex_used, shapes, settings = [], [], {}, {}, {}, None
     for um in _uemodels(root):
         b = root / "work" / "mesh" / (um.stem + ".blend")
         van = load_json(root / "work" / "mesh" / (um.stem + ".vanilla.json"), {})
@@ -754,7 +779,7 @@ def preview(root: Path, focus: str | None = None, center=None, size=None, pose: 
                  "tex": slot_textures(root, um, slots, False) if textured else {}},
                 {"blend": str(b.resolve()), "prefix": str((vdir / "edited").resolve()), "tex": edited_tex}]
         spec = {k: v for k, v in st.items() if k != "tex"}
-        spec.update(jobs=jobs, textured=textured)
+        spec.update(jobs=jobs, textured=textured, regions=region_bones_of(roots, rig))
         sp = prev / f"{name}.look.json"
         save_json(sp, spec)
         try:
@@ -784,11 +809,14 @@ def preview(root: Path, focus: str | None = None, center=None, size=None, pose: 
         sheet.save(png)
         sheets.append(str(png))
         renders[um.stem] = [{k: x[k] for k in ("center", "size", "posed_bones", "hidden_faces")} for x in r["looks"]]
+        shapes[um.stem] = shape_change(*(x["shape"] for x in r["looks"]))
         tex_used[um.stem] = {tag: {sl: _rel(root, p_) for sl, p_ in x["textures"].items()}
                              for tag, x in zip(("vanilla", "edited"), r["looks"])}
         settings = {k: v for k, v in st.items() if k != "tex"} | {"tex": [f"{s_}={Path(p_).name}" for s_, p_ in st["tex"]]}
-    return {"previews": sheets, "views": views_out, "settings": settings, "renders": renders, "textures": tex_used,
-            "next": "open the PNGs and look at them (close-ups at full size), then mrforge mesh check and mrforge build"}
+    return {"previews": sheets, "measure": shapes, "views": views_out, "settings": settings, "renders": renders,
+            "textures": tex_used,
+            "next": "read measure (did each region change as asked, left_right_cm, clipping.worse), open the PNGs and look "
+                    "at them (close-ups at full size), then mrforge mesh check and mrforge build"}
 
 
 def compare_bind(vanilla: list[dict], built: list[dict], pos_tol: float = 0.05, rot_tol: float = 1e-3,

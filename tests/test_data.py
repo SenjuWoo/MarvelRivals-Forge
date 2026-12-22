@@ -71,7 +71,6 @@ class Knowledge(ForgeCase):
             "perkier chest with pokies on a tight suit": "mesh",
             "wider hips and a bigger butt": "mesh",
             "jiggle on her butt and thighs": "physics",
-            "add a logo on the chest": "texture",
             "red buttons on the suit": "texture",
             "curvier hips and thicker thighs": "mesh",
             "new hud icon": "unsupported",

@@ -1,6 +1,5 @@
 """CLI contract, home, game discovery, tools lock resolution, sync."""
 import hashlib
-import io
 import json
 import os
 import shutil

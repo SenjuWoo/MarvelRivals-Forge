@@ -49,7 +49,8 @@ How it works (each step verified)
 7. Verify: the mesh is extracted back out of the built mod and read with the game's mappings; bone count, slot
    names/order and every slot's tags must equal vanilla. Then it is exported from vanilla + the mod (as the game
    loads it) and every bone's local position, rotation and scale must equal vanilla, and 95% of the normals must
-   be within 5 degrees (rule V-MESH). Placeholders are never packed (V-LEAK).
+   be within 5 degrees (rule V-MESH). The skeleton, physics asset and post-process blueprint it references must exist
+   in the game or in the mod: with a renamed path the data still equals vanilla and the game loads no skeleton. Placeholders are never packed (V-LEAK).
 
 Units (fixed in 1.0.1): the FBX is written natively in centimetres with no object scale. Exporting metres put
 scale 100 on the cooked root bone and the game collapsed the mesh onto its bones; putting the conversion in the
@@ -103,6 +104,22 @@ Sculpting beyond `mesh inflate` (field-proven on 1020800 "Perky Mantis", 2026-12
 - Rebuild from pristine blends by script every run (no compounding across reruns and rebases), and look at textured
   renders of close-ups and a posed test (thighs +/-30-40 deg): the A-pose `mesh preview` misses such defects.
 
+Another model on the vanilla rig (rebuild of 1068001 onto its own skeleton, game + lobby, 2026-12-21)
+- Take the donor from its evaluated objects (`bpy.data.meshes.new_from_object(ev, preserve_all_data_layers=True)`);
+  weights stay in `me.vertices[].groups`, indexed by the order of `ev.vertex_groups`. After `from_pydata` set
+  `use_smooth` on every polygon, or the cook keeps flat facets.
+- Keep a multi-material donor as one part with per-face slots. Split by material, its border vertices are duplicated
+  with different weights: 51 seam mismatches and 111 open edges, 0 after merging back.
+- Only bones of the mesh being built count: lobby rigs can lack face and eye bones (`l_eye_ball`): fall back to `head`.
+- Weight transfer from a costume-heavy vanilla body follows the costume. On 1068001 the vanilla chest front hangs on
+  accessory and collar bones, so with those filtered out the nearest weights are the clavicles' and the chest swims
+  when an arm rises (5,460 chest vertices over 0.15 on the clavicles). Give the chest core to `spine_05` with a smooth
+  falloff to the shoulder first, then transfer the rest; check: chest vertices do not move in an arm-raise pose.
+- A slot whose vanilla material has no `T_<skin>_<Slot>_D` (eyes) previews with a shared fallback texture: pass
+  `--tex Slot=png`, or bake that part into another slot's atlas.
+- Never send a skeletal mesh through UAssetTool `to_json`/`from_json`: a cooked mesh comes back without its slots'
+  gameplay tags, and a vanilla one does not convert at all. The build route here does not use it; V-MESH fails on lost tags.
+
 Donor meshes (`mesh export --from-mod <folder or .utoc/.pak>`): each container of the mod is mounted alone over
 the vanilla view, its packages for the project's hero (any skin; other heroes are skipped) are exported into
 `work/example/<container>/`: meshes as `.uemodel` + `.blend`, textures as PNG, material instances as parameter JSON,
@@ -117,6 +134,12 @@ skin slots (`Body`/`Skin` in the name) beyond vanilla's count warn. Each finding
 (recorded by `mesh blend` in `<mesh>.vanilla-seams.json`) by slot pair and weight sets, so vanilla's own seams and
 moved vertices do not count. Measured on 1032304: vanilla 0 jiggle-bone seams, a torn chest edit 12, its accepted
 rebuild 0.
+
+Numbers of the preview (`measure`, vanilla against edited, in the pose asked for): size of each soft region in cm with
+`change_percent` (width, depth, height), how far it reaches forward and back, `left_right_cm` (largest left/right
+difference; vanilla's own is listed beside it), and `clipping.worse`: slot pairs whose triangles cut through each
+other more often than in vanilla. Run it at rest and with `--pose 35`: a pair that grows only when posed is cloth the
+leg goes through. Geometry sunk under cloth on purpose counts too, so compare versions rather than aiming for 0.
 
 Preview options: `--pose <deg>` swings `thigh_l`/`thigh_r` opposite ways about their local Z, `--jiggle <deg>` rotates
 the soft-tissue roots (as above), both through the armature (corrective shape keys are not driven). `--focus

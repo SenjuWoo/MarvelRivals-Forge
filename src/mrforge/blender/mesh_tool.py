@@ -243,11 +243,108 @@ def _drop_slots(ob, only: list, hide: list) -> int:
     return len(faces)
 
 
+def _pose(spec: dict, arm, meshes) -> list[str]:
+    """Pose and jiggle of a look spec through the armature, in memory; returns the bones it turned."""
+    import math
+    from mathutils import Euler
+    posed = []
+    if not arm:
+        return posed
+    for ob in meshes:
+        if not any(md.type == "ARMATURE" for md in ob.modifiers):
+            ob.modifiers.new("mrf_arm", "ARMATURE").object = arm
+    # Thigh swing: one leg forward, the other back, about the bone's local Z (UE mannequin flexion axis).
+    for name in spec.get("pose", {}).get("bones", []):
+        pb = arm.pose.bones.get(name)
+        if pb:
+            pb.rotation_mode = "XYZ"
+            pb.rotation_euler = Euler((0, 0, math.radians(spec["pose"]["deg"]) * _side_sign(name)), "XYZ")
+            posed.append(name)
+    # Soft tissue swung as a physics chain would at its limit angle (children follow their root).
+    for name in spec.get("jiggle", {}).get("bones", []):
+        pb = arm.pose.bones.get(name)
+        if pb:
+            d = math.radians(spec["jiggle"]["deg"])
+            pb.rotation_mode = "XYZ"
+            pb.rotation_euler = Euler((d, 0, d * 0.6 * _side_sign(name)), "XYZ")
+            posed.append(name)
+    return posed
+
+
+REGION_WEIGHT = 0.25    # a vertex belongs to a soft region from this summed weight on its bones
+
+
+def shape(meshes, regions: dict) -> dict:
+    """The posed model in numbers (centimetres): bounds, size of every soft region with the larger left/right
+    difference, and how many triangle pairs of two different slots cut through each other (clipping)."""
+    import numpy as np
+    from mathutils.bvhtree import BVHTree
+
+    def size(p):
+        return [round(float(x), 2) for x in p.max(0) - p.min(0)]
+    dg = bpy.context.evaluated_depsgraph_get()
+    points, soft, slots = [], {r: [] for r in regions}, {}
+    for ob in meshes:
+        ev = ob.evaluated_get(dg)
+        me = ev.to_mesh()
+        me.calc_loop_triangles()
+        co = np.array([tuple(ob.matrix_world @ v.co) for v in me.vertices]).reshape(-1, 3) * 100.0
+        if len(co):
+            points.append(co)
+            group_region = {g.index: r for g in ob.vertex_groups for r, bones in regions.items() if g.name in bones}
+            weight = {r: np.zeros(len(co)) for r in regions}
+            for v in ob.data.vertices:
+                for e in v.groups:
+                    if e.group in group_region:
+                        weight[group_region[e.group]][v.index] += e.weight
+            for r, w in weight.items():
+                soft[r].append(co[w >= REGION_WEIGHT])
+            for t in me.loop_triangles:
+                slot = ob.material_slots[t.material_index] if t.material_index < len(ob.material_slots) else None
+                name = (slot.material.name if slot.material else slot.name) if slot else ob.name
+                verts, tris = slots.setdefault(name, ([], []))
+                base = len(verts)
+                verts.extend(tuple(co[i]) for i in t.vertices)
+                tris.append((base, base + 1, base + 2))
+        ev.to_mesh_clear()
+    out = {"size_cm": size(np.concatenate(points)) if points else None, "regions": {}, "clipping": {}}
+    for r, parts in soft.items():
+        p = np.concatenate(parts) if parts else np.empty((0, 3))
+        if not len(p):
+            continue
+        row = {"size_cm": size(p), "front_cm": round(float(-p[:, 1].min()), 2), "back_cm": round(float(p[:, 1].max()), 2)}
+        left, right = p[p[:, 0] > 0], p[p[:, 0] < 0] * (-1, 1, 1)
+        if len(left) and len(right):
+            a, b = (np.concatenate([s.max(0), s.min(0)]) for s in (left, right))
+            row["left_right_cm"] = round(float(np.abs(a - b).max()), 2)
+        out["regions"][r] = row
+    trees = {n: BVHTree.FromPolygons(v, t, all_triangles=True) for n, (v, t) in slots.items()}
+    names = sorted(trees)
+    for i, a in enumerate(names):
+        for b in names[i + 1:]:
+            hits = len(trees[a].overlap(trees[b]))
+            if hits:
+                out["clipping"][f"{a} | {b}"] = hits
+    return out
+
+
+def measure(spec: dict) -> dict:
+    """shape() of each job's .blend in the spec's pose, without rendering; nothing is saved."""
+    out = []
+    for job in spec["jobs"]:
+        bpy.ops.wm.open_mainfile(filepath=job["blend"])
+        arm = next((o for o in bpy.data.objects if o.type == "ARMATURE"), None)
+        meshes = [o for o in bpy.data.objects if o.type == "MESH"]
+        _pose(spec, arm, meshes)
+        bpy.context.view_layer.update()
+        out.append(shape(meshes, spec.get("regions", {})))
+    return {"shapes": out}
+
+
 def render_look(spec: dict) -> dict:
     """Renders per spec job: open the .blend, textures, hidden slots, pose and jiggle through the armature, camera on
     a centre (bone-derived focus, explicit centre, or the posed body's bounds); never saves the .blend."""
-    import math
-    from mathutils import Euler, Vector
+    from mathutils import Vector
     out = []
     for job in spec["jobs"]:
         bpy.ops.wm.open_mainfile(filepath=job["blend"])
@@ -257,27 +354,9 @@ def render_look(spec: dict) -> dict:
         for ob in meshes:
             textures.update(_look_materials(ob, job.get("tex", {})))
             dropped += _drop_slots(ob, spec.get("only", []), spec.get("hide", []))
-            if arm and not any(md.type == "ARMATURE" for md in ob.modifiers):
-                md = ob.modifiers.new("mrf_arm", "ARMATURE")
-                md.object = arm
-        posed = []
-        if arm:
-            # Thigh swing: one leg forward, the other back, about the bone's local Z (UE mannequin flexion axis).
-            for name in spec.get("pose", {}).get("bones", []):
-                pb = arm.pose.bones.get(name)
-                if pb:
-                    pb.rotation_mode = "XYZ"
-                    pb.rotation_euler = Euler((0, 0, math.radians(spec["pose"]["deg"]) * _side_sign(name)), "XYZ")
-                    posed.append(name)
-            # Soft tissue swung as a physics chain would at its limit angle (children follow their root).
-            for name in spec.get("jiggle", {}).get("bones", []):
-                pb = arm.pose.bones.get(name)
-                if pb:
-                    d = math.radians(spec["jiggle"]["deg"])
-                    pb.rotation_mode = "XYZ"
-                    pb.rotation_euler = Euler((d, 0, d * 0.6 * _side_sign(name)), "XYZ")
-                    posed.append(name)
+        posed = _pose(spec, arm, meshes)
         bpy.context.view_layer.update()
+        numbers = shape(meshes, spec.get("regions", {}))
         dg = bpy.context.evaluated_depsgraph_get()
         f = spec.get("focus")
         size = spec.get("size")
@@ -332,7 +411,7 @@ def render_look(spec: dict) -> dict:
             bpy.ops.render.render(write_still=True)
             files[view] = sc.render.filepath
         out.append({"blend": job["blend"], "renders": files, "center": [round(x, 4) for x in center],
-                    "size": round(size, 4), "posed_bones": posed, "textures": textures, "hidden_faces": dropped})
+                    "size": round(size, 4), "posed_bones": posed, "textures": textures, "hidden_faces": dropped, "shape": numbers})
     return {"looks": out}
 
 
@@ -488,6 +567,8 @@ def main(argv):
             if len(argv) > 3:
                 spec["focus"] = {"from": [argv[3]], "size": 0.6}
             res = render_look(spec)
+    elif cmd == "measure":
+        res = measure(json.load(open(argv[1], encoding="utf-8")))
     elif cmd == "bones":
         sys.path.insert(0, argv[1])
         from io_scene_ueformat.importer.archive.reader import FArchiveReader

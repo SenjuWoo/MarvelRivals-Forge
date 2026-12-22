@@ -51,6 +51,27 @@ class Refs(unittest.TestCase):
         self.assertEqual(r["materials"][2]["path"], "/Game/Marvel/Characters/1061/1061303/Materials/MI_1061303_Equip_05")
         self.assertEqual(r["materials"][1]["tags"], ["MaterialTag.FX1", "MaterialTag.Cape"])
 
+    def test_a_mesh_whose_skeleton_package_does_not_exist_fails(self):
+        """Lesson 2026-12-21: a renamed path left SK_.._Skeleton pointing nowhere and V-MESH passed; the game loads
+        such a mesh without a skeleton."""
+        from mrforge import index as IX, uebuild
+        vanilla = uebuild.parse_refs(MESH_INFO, DUMP)
+        have = ["Marvel/Content/Marvel/Characters/1061/1061001/Meshes/SK_1061_1061001_" + x for x in ("Skeleton.uasset", "PhysicsAsset.uasset")]
+        idx = {"_lower": {p.lower(): p for p in have}}
+        old, IX.load = IX.load, lambda changelist: idx
+        try:
+            # the post-process blueprint is not in the game: this mod ships it (phys springs --new-lobby)
+            ships = uebuild.provided(1, ["Marvel/Content/Marvel/Characters/1061/1061303/Post_1061303_Physics.uasset"])
+            alone = uebuild.provided(1, [])
+        finally:
+            IX.load = old
+        self.assertEqual(uebuild.dangling_refs(vanilla, vanilla, ships), [])
+        self.assertEqual([p.split()[0] for p in uebuild.dangling_refs(vanilla, vanilla, alone)], ["postprocess"])
+        moved = uebuild.parse_refs(MESH_INFO, DUMP.replace("1061001/Meshes/SK_1061_1061001_Skeleton", "1061909/Meshes/SK_1061_1061001_Skeleton"))
+        self.assertIn("1061909/Meshes/SK_1061_1061001_Skeleton exists neither", "".join(uebuild.dangling_refs(moved, vanilla, ships)))
+        lost = uebuild.parse_refs(MESH_INFO, DUMP.replace("_PhysicsAsset", "_Other"))
+        self.assertIn("physics reference lost", "".join(uebuild.dangling_refs(lost, vanilla, ships)))
+
     def test_repeated_slot_names_get_unique_fbx_names(self):
         # Lesson: SK_1042_1042001_Lobby has two slots named MI_1042001_Robot_Equip; Blender renamed the second .001.
         from mrforge.uebuild import fbx_slot_names

@@ -268,8 +268,32 @@ def build(root: Path, game_arg=None) -> dict:
     return d
 
 
-def verify_against_vanilla(root: Path, groot: Path, utoc: Path, pkg: str, vanilla_raw: Path, usmap: Path) -> dict:
-    """Read the mesh back out of the packed mod with the game's mappings; slots, tags and bones must equal vanilla."""
+def dangling_refs(refs: dict, vanilla: dict, exists) -> list[str]:
+    """Skeleton, physics asset and post-process blueprint the built mesh points at and nothing provides.
+
+    Mesh data can equal vanilla while its Skeleton import names a package that does not exist (a renamed or moved
+    path): the game then loads the mesh without a skeleton. exists(path) -> bool covers the game index and this mod."""
+    out = []
+    for kind in ("skeleton", "physics", "postprocess"):
+        path = refs.get(kind)
+        if path and not exists(path):
+            out.append(f"{kind} reference {path} exists neither in the game nor in this mod")
+        elif not path and vanilla.get(kind):
+            out.append(f"{kind} reference lost (vanilla: {vanilla[kind]})")
+    return out
+
+
+def provided(changelist: int, staged):
+    """exists() over the package index of this game build plus the packages the mod itself ships."""
+    from . import index as IX
+    idx = IX.load(changelist)
+    own = {IX.norm_pkg(p).lower() for p in staged}
+    return lambda path: IX.exists(idx, path) or IX.norm_pkg(path).lower() in own
+
+
+def verify_against_vanilla(root: Path, groot: Path, utoc: Path, pkg: str, vanilla_raw: Path, usmap: Path, exists) -> dict:
+    """Read the mesh back out of the packed mod with the game's mappings: slots, tags and bones must equal vanilla, and
+    the skeleton, physics asset and post-process blueprint it references must exist (dangling_refs)."""
     import tempfile
     tmp = Path(tempfile.mkdtemp(prefix="mrf-mesh-"))
     try:
@@ -292,6 +316,7 @@ def verify_against_vanilla(root: Path, groot: Path, utoc: Path, pkg: str, vanill
             problems.append("material slot names/order differ from vanilla")
         if b["slots"] != v["slots"]:
             problems.append("material slot gameplay tags differ from vanilla")
+        problems += dangling_refs(vanilla_refs(tmp / pkg, usmap), vanilla_refs(vanilla_raw, usmap), exists)
         return {"ok": not problems, "problems": problems, "bones": b["bones"], "slots": len(b["slots"])}
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

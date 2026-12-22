@@ -1,10 +1,10 @@
 ---
 name: marvelrivals-forge
 description: Make, check, package and deploy Marvel Rivals skin mods (recolors, retextures, logos, skin tone, material tints and glow, body-shape and outfit mesh edits, jiggle/hair/cloth physics, custom weapon/ability/hero-select sounds) with the mrforge CLI. Use for any Marvel Rivals mod, .pak/.utoc/.ucas, ~mods, skin id, texture, material, mesh, physics or sound edit request, and for Project Galacta, the Skin Swapper, Skin VFX or a GAL_ModSkinConfig request.
-version: 1.10.0
+version: 1.11.0
 ---
 
-# MarvelRivals-Forge (mrforge 1.10.0)
+# MarvelRivals-Forge (mrforge 1.11.0)
 
 Every command prints JSON `{ok, data, errors[{code,message,fix}], warnings, gaps}`; exit 0/1/2 (usage)/3
 (environment). Follow `errors[].fix` (a usage error also names the `next` command). Commands: `mrforge capabilities`
@@ -54,7 +54,7 @@ Every command prints JSON `{ok, data, errors[{code,message,fix}], warnings, gaps
 
 ## Body shape + jiggle (chest/butt/thighs)
 - Shape: `mrforge mesh export --lobby`, `mrforge mesh blend`, `mrforge mesh inflate --region butt --region thighs
-  --factor 1.25`, `mrforge mesh preview` (look), `mrforge mesh check`. Regions resolve to the skin's own rig
+  --factor 1.25`, `mrforge mesh preview` (read its `measure` numbers, then look), `mrforge mesh check`. Regions resolve to the skin's own rig
   (breast-joint rig: chest/butt/thighs; breast_l rig such as Mantis: chest/thighs, no butt bone); an unsupported
   region fails with REGION_UNSUPPORTED_RIG and lists the rig's soft-tissue bones for `--bone`/`--root`. Detailed
   sculpts (layered suits, creases, normals): `mrforge knowledge mesh-route`.

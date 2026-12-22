@@ -1,9 +1,9 @@
 name: CI
 
 on:
+  # main only: a tag is put on a commit whose run is already green.
   push:
     branches: [main]
-    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
@@ -19,8 +19,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
-        python: ['3.11', '3.14', '3.15']
+        # Oldest and newest supported Python; Windows is the platform the forge runs on, Linux the path/case check.
+        include:
+          - {os: ubuntu-latest, python: '3.11'}
+          - {os: ubuntu-latest, python: '3.15'}
+          - {os: windows-latest, python: '3.15'}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
@@ -28,6 +31,8 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
       - name: Install
         run: python -m pip install -e .
       - name: Gate (tests, CLI contract, wheel contents, reproducible release archive)
@@ -95,18 +100,3 @@ jobs:
           ./Uninstall.ps1
           $n = ([Environment]::GetEnvironmentVariable('Path','User') -split ';' | Where-Object { $_ -eq $bin }).Count
           if ($n -ne 0) { throw 'PATH entry left behind' }
-
-  release-archive:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.15'
-      - name: Build release archive (reproducibility is checked by the gate in the tests job)
-        run: python tools/build_release.py
-      - uses: actions/upload-artifact@v7
-        with:
-          name: release-archive
-          path: artifacts/

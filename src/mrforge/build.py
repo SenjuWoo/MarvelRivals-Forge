@@ -287,7 +287,9 @@ def _run(root: Path, game_arg=None, force_meshes: bool = False, mesh_check: bool
         routes.append("physics")
     mesh_done = []
     if meshes:
+        from . import index as IX
         from .uebuild import _cook_one
+        IX.load(changelist)     # the reference check after the cook needs it: a missing index stops here, not then
         if mesh_check and not force_meshes:
             # Seconds in Blender against minutes in Unreal: a mesh that would tear under jiggle stops here.
             from .mesh import check as _mesh_check
@@ -373,8 +375,9 @@ def _run(root: Path, game_arg=None, force_meshes: bool = False, mesh_check: bool
                                    "vanilla_nodes": x["vanilla_nodes"], "note": x["behaviour_note"]}
     mesh_checks = {}
     if mesh_done:
-        from .uebuild import verify_against_vanilla
-        mesh_checks = {x["package"]: verify_against_vanilla(root, groot, tr[".utoc"], x["package"], x["vanilla_raw"], usmap)
+        from .uebuild import provided, verify_against_vanilla
+        exists = provided(changelist, staged)
+        mesh_checks = {x["package"]: verify_against_vanilla(root, groot, tr[".utoc"], x["package"], x["vanilla_raw"], usmap, exists)
                        for x in mesh_done}
         # Bind pose read back from the built mod: names/slots/weights can match while a bone transform does not.
         from .mesh import bind_check

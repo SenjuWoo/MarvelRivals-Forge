@@ -1,7 +1,7 @@
 # PLAN - MarvelRivals-Forge
 
 Open and active work only. Finished rows leave at the release that ships them; CHANGELOG.md and git are the
-archive, older tables and planning notes are in `docs/PLAN-HISTORY.md`, decisions in `DECISIONS.md`.
+archive, decisions are in `DECISIONS.md`.
 
 Rules
 - One row at a time, in order. A row is `complete` only when its Verify passed and Evidence records
@@ -12,16 +12,13 @@ Rules
   personal names (`LOCAL.md` is private).
 - Status: `pending`, `active`, `complete`, `owner` (needs the owner: an in-game look or a decision), `idea`.
 
-v1.9.0 (rows R1-R10) shipped at f468bfc; its table is in `docs/PLAN-HISTORY.md`. v1.10.0 (rows S1-S11, the
-lessons round) shipped at 3a5ec3b: cmd:python tools/verify.py --live @ 3a5ec3b exit=0, CI + CodeQL green on
-3a5ec3b; the rows are in the 1.10.0 CHANGELOG entry and VALIDATION.md.
-
 ## Open
 
 | ID | Task | Status | Verify | Evidence |
 |---|---|---|---|---|
+| P1 | Publish 1.11.0: AGENTS.md "Release (the one path)" from the push on, then `Install.ps1 -Skills` | pending | release assets equal the local build; `mrforge doctor` ok | - |
 | A3 | Prove or refute "the later-sorted `~mods` folder wins" (the `predicted_winner` basis): owner deploys a mod that overlaps an installed one and looks in game; first candidate: the 1032304 field mod isolation test (move the two rival jiggle-physics mods out of `~mods`, relaunch, screenshot side/3-4/lobby) | owner | user: in-game look, `mrforge check-load --confirm` | - |
-| O1 | `mrforge clean --apply` on this PC (report 2026-12-15: 54+ items, old builds 4042190/4066382, exited-process files, unpinned repak-gui, Unreal cook output) | owner | cmd:mrforge clean | - |
+| O1 | `mrforge clean --apply` on this PC: 146 MB of index, vanilla extracts and mappings of game builds 4042190/4066382/4117081. No project uses them and they cannot be rebuilt from the updated game. `--keep 3` spares build 4159728 (the projects under O2). Old Unreal cook output, exited-process files and unpinned tool copies were removed 2026-12-22 | owner | cmd:mrforge clean --keep 3 | - |
 | O2 | Old lesson/eval projects under `projects/` (donoreval, lesson-1032304, lesson-mesh-1032304, forge-v1-test; ~625 MB): keep or delete | owner | - | - |
 | L1 | Look in game at a mod built on the current build 4228930 (nothing built on it has been seen) | owner | user: check-load --confirm | - |
 | F1 | Cooked meshes have LOD0 only (vanilla 4): LOD import or generation | idea | - | - |

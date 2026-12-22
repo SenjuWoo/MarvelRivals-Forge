@@ -306,16 +306,17 @@ def _roundtrip(root: Path, m: dict, lk: dict, pkgs: list[str], groot: Path) -> l
 def _mesh_rule(root: Path, groot: Path, utoc: Path, receipt: dict, changelist: int) -> dict:
     """V-MESH: every packed mesh parses with the game's mappings; bones, slot names/order and tags equal vanilla;
     the lobby mesh is paired with the in-match mesh."""
-    from .uebuild import verify_against_vanilla
+    from .uebuild import provided, verify_against_vanilla
     usmap = require_usmap(changelist)
     problems, warns, details = [], [], {}
     pkgs = receipt.get("mesh_packages", receipt.get("staged_packages", []))
+    exists = provided(changelist, receipt.get("staged_packages", [])) if pkgs else None
     for pkg in pkgs:
         van = root / "vanilla" / "raw" / pkg
         if not van.is_file():
             problems.append(f"{pkg}: vanilla copy missing (rebuild)")
             continue
-        c = verify_against_vanilla(root, groot, utoc, pkg, van, usmap)
+        c = verify_against_vanilla(root, groot, utoc, pkg, van, usmap, exists)
         details[pkg] = c
         problems += [f"{Path(pkg).stem}: {p}" for p in c["problems"]]
     present = [pkg for pkg in pkgs if pkg in details]
@@ -330,7 +331,7 @@ def _mesh_rule(root: Path, groot: Path, utoc: Path, receipt: dict, changelist: i
     if pkgs and not any(p.endswith("_Lobby.uasset") for p in pkgs):
         warns.append("lobby mesh not built: hero select shows the vanilla model")
     st = "fail" if problems else ("warn" if warns else "pass")
-    return {**_r("V-MESH", st, "; ".join(problems + warns) or f"{len(pkgs)} meshes match vanilla bones, bind pose, normals, slots and tags",
+    return {**_r("V-MESH", st, "; ".join(problems + warns) or f"{len(pkgs)} meshes match vanilla bones, bind pose, normals, slots and tags; every skeleton/physics reference exists",
                  "package"), "meshes": details}
 
 

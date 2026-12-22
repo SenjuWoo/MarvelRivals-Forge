@@ -4,10 +4,10 @@ How good the current version really is, scored from evidence. "Done" means the
 tasks are finished; this file says whether the result is good. Re-assess after
 every release or any change that touches what is scored here.
 
-Version: 1.10.0
-Commit: a6502052bafe (release v1.10.0 at 3a5ec3b plus its evidence commit)
-Date: 2026-12-20
-Assessor: maintainer agent session (release stage), from runs on the release tree: `python tools/verify.py --live` (201 tests, CLI contract, wheel, reproducible release archive, doctor, selftest texture/physics/sound on build 4228930), `mrforge selftest mesh --lobby` (286.6 s, V-MESH and V-BUILD pass), the export set of every catalogued skin diffed against the build index, live mesh export/blend/check/build on two skins (mech + pilot body meshes, a Patch-container skin, a lobby cook with repeated slot names), a second cook held off by the Unreal project lock, same-named weapon textures extracted apart, an independent verifier pass over the diff; CI + CodeQL on the release commit, the published assets downloaded and hash-checked, `Install.ps1 -Skills` and `mrforge doctor` through the installed launcher; not from memory of building it
+Version: 1.11.0
+Commit: the 1.11.0 commit on local main (not pushed or released)
+Date: 2026-12-22
+Assessor: maintainer agent session, from runs on the 1.11.0 tree: `python tools/verify.py --live` exit 0 (207 tests), `mrforge selftest mesh --lobby` exit 0. Nothing was looked at in game; the in-game evidence is that of earlier releases.
 Verdict: usable-with-gaps
 Bar: the community Marvel Rivals modding toolchain it wraps and competes with as a workflow: repak-rivals/retoc (packing), UAssetGUI/UAssetToolRivals (asset edits), FModel (export), the Project Galacta companion app, and hand-run Unreal 5.3 cooking - none of which offers a scripted extract -> edit -> build -> validate -> package loop with evidence tiers
 
@@ -18,7 +18,7 @@ Bar: the community Marvel Rivals modding toolchain it wraps and competes with as
 | Robustness (errors, edge cases, bad input, other mods/apps) | 4 | run: a failed build leaves a marker that `validate` (V-BUILD), `package` and `deploy` refuse; V-INPUTS fails after an edit without a rebuild; a second Unreal cook waits on the project lock and stops with UE_PROJECT_BUSY naming the holder, and a waiter that loses the race for a dead holder's lock puts the winner's lock back (test); ambiguous texture names refused with the full keys; collapsed-mesh seam check 6.9 s instead of timing out, equal to brute force (test); cmd: live `conflicts --mine` against 263 installed mods (1.9.x) |
 | Code and data health (structure, no dead or copied leftovers) | 4 | cmd: verify gate; lock and build marker each have one home (`util.file_lock`, `build` marker helpers). Weak: cli.py and mesh.py stay the largest modules |
 | Install, docs and packaging (a stranger can use it) | 4 | cmd: wheel 69 files with every package file, release archive reproducible; cmd: `Install.ps1 -Skills` + `mrforge doctor` `skill_copies` ok on this PC; cmd: published assets equal SHA256SUMS and the local build; knowledge pages and the skill cover `--mesh`, `--new-match`, texture keys, V-BUILD/V-INPUTS; public docs neutral (no project names, owner quotes or machine paths). Weak: `Install.ps1` refuses agent (MSIX) shells by design |
-| Evidence (what was really run or seen, not assumed) | 4 | run: full + live gate and mesh selftest on the release tree; cmd: CI (Windows + Ubuntu x 3.11/3.14/3.15) and CodeQL on the release commit, alerts checked; file: VALIDATION.md v1.10.0 table. Python 3.11/3.15 and Linux only through CI |
+| Evidence (what was really run or seen, not assumed) | 4 | run: full + live gate and mesh selftest on the release tree; cmd: VALIDATION.md v1.11.0 table; CI and CodeQL last green on v1.10.0, not yet run on 1.11.0. Python 3.11/3.15 and Linux only through CI |
 
 Scores: 1 broken, 2 works in part, 3 works with clear gaps, 4 good with small
 gaps, 5 matches the bar. A 4 or 5 needs evidence from running, seeing or
@@ -34,7 +34,8 @@ than the lowest score allows.
 ## Not checked
 - `phys springs --new-match` cooked through Unreal (offline test only).
 - Linux and Python 3.11/3.15 locally (CI covers them).
-- `mrforge clean --apply` against the real state folder (report only; the owner decides).
+- `mrforge clean --apply` itself (its reproducible items were removed by hand on 2026-12-22; old-build caches wait for the owner, PLAN O1).
+- A rendered `mesh preview` with the 1.11.0 numbers, and a `phys springs` cook on an edited mesh.
 - Unreal-side failure paths beyond the project lock, and Wwise banks with metadata FX.
 
 ## Next to raise the score
