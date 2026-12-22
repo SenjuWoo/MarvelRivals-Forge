@@ -5,7 +5,7 @@ tasks are finished; this file says whether the result is good. Re-assess after
 every release or any change that touches what is scored here.
 
 Version: 1.11.0
-Commit: the 1.11.0 commit on local main (not pushed or released)
+Commit: 027bb11 (1.11.0 on local main; not pushed or released)
 Date: 2026-12-22
 Assessor: maintainer agent session, from runs on the 1.11.0 tree: `python tools/verify.py --live` exit 0 (207 tests), `mrforge selftest mesh --lobby` exit 0. Nothing was looked at in game; the in-game evidence is that of earlier releases.
 Verdict: usable-with-gaps
