@@ -13,7 +13,7 @@ mrforge mesh blend                     # work/mesh/SK_<hero>_<skin>.blend (+ _Lo
 # edit the .blend files in Blender: sculpt/move vertices, keep bones, weights and material slots
 mrforge mesh inflate --region chest --factor 1.2   # optional scripted edit (chest|butt|thighs, or --bone <b>)
 mrforge mesh export --from-mod <mod folder>        # optional donor: another mod's meshes/textures into work/example
-mrforge mesh preview                   # build/preview/<mesh>.png: vanilla | edited, front and side, textured: look at it
+mrforge mesh preview                   # build/preview/<mesh>.png: vanilla | edited from five sides, textured: look at it
 mrforge mesh preview --pose 35 --jiggle 15 --focus chest --res 800  # posed, jiggled close-up
 mrforge mesh check                     # bones, hierarchy, slot names/order, vertex groups vs vanilla; seam test
 mrforge build                          # cooks edited meshes (Unreal 5.3.2) + any texture/material/physics edits
@@ -63,6 +63,14 @@ Rules
   positions before trusting a visual diff. (bmesh verts need the same assignment; `mesh_tool.py` does this.)
 - Edit both meshes when the change should show in hero select too; otherwise the lobby shows vanilla (V-MESH warns).
 - A skin's body mesh may already be replaced by an installed mod; V-CONFLICT names it. Disable it to see yours.
+- Lobby meshes can carry a rim-light shell: slot `MI_<skin>_Rim_HeroDetails`, parent material
+  `/Game/Marvel/Characters/Common/Materials/M_RimOnly`, a coarse copy of the costume a few millimetres outside it
+  (measured: about 6 mm on 1062001, 1-5 mm on 1061303), drawn as additive light. The in-match mesh has none. A script
+  that picks faces by region (duplicated linings, shells, hole cuts) must leave out materials with `_Rim_` in the
+  name, or the lobby mesh gets stray faces the in-match mesh does not have; a see-through ray test must not count the
+  shell as an opaque surface (1062001: 23 false see-through rays, 1 after the exclusion). A shape change or a cut
+  still applies to the shell, or the body comes out through it. `mesh preview` leaves the shell out
+  (`rim_shell_hidden`): drawn opaque it hid 29-43 % of the 1061303 lobby costume. `--only Rim` shows it alone.
 
 Body-shape op: `mesh inflate` moves each vertex away from (factor > 1) or toward (< 1) the bone's head by
 `(factor - 1) x weight`, where weight is the vertex's weight on the bone and its children. Bones, weights, slots
@@ -143,10 +151,24 @@ leg goes through. Geometry sunk under cloth on purpose counts too, so compare ve
 
 Preview options: `--pose <deg>` swings `thigh_l`/`thigh_r` opposite ways about their local Z, `--jiggle <deg>` rotates
 the soft-tissue roots (as above), both through the armature (corrective shape keys are not driven). `--focus
-chest|crotch|hem|face|<bone>` or `--center x,y,z --size m`, `--views front,back,side,below,q34,backlow,...`, `--res`,
-`--only`/`--hide <slot>`, `--tex Slot=png`. Diffuse textures come from the slot material's diffuse parameter: the
-project's `work/textures` copy on the edited side, the exported vanilla PNG otherwise (`--flat` for flat colours).
-Non-default calls write `build/preview/<mesh>.<label>.png`; single views stay in `build/preview/views/`. No .blend is
-saved.
+chest|crotch|hem|face|<bone>` or `--center x,y,z --size m`, `--views` (default front,back,side,below,q34 = three-quarter;
+also backlow, backq, frontlow, top), `--res`, `--only`/`--hide <slot>`, `--tex Slot=png`. Diffuse textures come from
+the slot material's diffuse parameter: the project's `work/textures` copy on the edited side, the exported vanilla PNG
+otherwise (`--flat` for flat colours). Non-default calls write `build/preview/<mesh>.<label>.png`; single views stay in
+`build/preview/views/`. No .blend is saved.
+
+Second check on an exported mesh: `eyeproof model FILE.glb` (a separate tool, from the `visual-verification` skill;
+skip it where it is not installed) draws a model from twelve sides and measures holes, inside-out pieces, parts that
+cut through each other and joints that tear when bent. Export the edited .blend, and the vanilla import the preview
+made (`build/preview/<mesh>.vanilla.blend`) the same way, then compare:
+
+```
+blender -b work/mesh/<mesh>.blend --python-expr "import bpy; bpy.ops.export_scene.gltf(filepath='build/preview/<mesh>.glb')"
+eyeproof model build/preview/<mesh>.glb --compare build/preview/<mesh>.vanilla.glb
+```
+
+Layered costumes have open edges and crossing parts by design (vanilla 1061303: 6 % of its surface has open edges, 3
+suspects), so read what changed against vanilla, not the totals. The .blend holds no textures, so the tool says
+nothing about them: that is the preview's job. On a lobby mesh delete the rim-shell faces in a copy first.
 
 Physics (jiggle/cloth): see `mrforge knowledge physics-route`.

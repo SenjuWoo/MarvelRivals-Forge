@@ -322,10 +322,20 @@ class PreviewOptions(ForgeCase):
             self._st(**kw)
         self.assertTrue(cm.exception.fix)
 
-    def test_default_keeps_the_old_sheet_name(self):
+    def test_default_shows_every_side_under_the_plain_sheet_name(self):
         from mrforge.mesh import preview_label
         st = self._st()
-        self.assertEqual((st["views"], st["res"], preview_label(st)), (["front", "side"], 512, ""))
+        self.assertEqual((st["views"], st["res"], preview_label(st)), (["front", "back", "side", "below", "q34"], 512, ""))
+        self.assertEqual(preview_label(self._st(views="front,side")), "front-side")
+
+    def test_rim_light_shell_is_left_out_unless_asked_for(self):
+        """The lobby's additive rim shell renders as an opaque skin over the costume and counts as clipping."""
+        from mrforge.mesh import preview_label, preview_settings
+        slots = [*self.SLOTS, "MI_1_Rim_HeroDetails", "MI_1_Rim_Leather"]
+        st = preview_settings(self.RIG, slots, self.ROOTS)
+        self.assertEqual((st["rim_shell_hidden"], st["hide"], preview_label(st)), (["MI_1_Rim_HeroDetails"], [], ""))
+        self.assertEqual(preview_settings(self.RIG, slots, self.ROOTS, only=["Rim"])["rim_shell_hidden"], [])
+        self.assertEqual(self._st()["rim_shell_hidden"], [])
 
     def test_named_close_ups_and_bones(self):
         st = self._st(focus="chest", pose=35, jiggle=15, res=800)
@@ -445,6 +455,38 @@ for bone, idx in groups:
     (ob.vertex_groups.get(bone) or ob.vertex_groups.new(name=bone)).add(list(idx), 1.0, "REPLACE")
 bpy.ops.wm.save_as_mainfile(filepath=out)
 """
+
+
+class PreviewSheet(ForgeCase):
+    with_game = False
+
+    def test_default_sheet_has_ten_tiles_and_no_rim_shell(self):
+        from unittest import mock
+        from PIL import Image
+        from mrforge import mesh as M
+        from mrforge.util import save_json
+        work = self.tmp / "work" / "mesh"
+        name = "SK_1_1_Lobby"
+        save_json(work / "export.json", {"meshes": [{"uemodel": f"{name}.uemodel"}]})
+        save_json(work / f"{name}.vanilla.json", _summary(["MI_1_Body", "MI_1_Rim_HeroDetails"], [("root", None)]))
+        (work / f"{name}.blend").write_bytes(b"b")
+        specs = []
+
+        def blender(argv, timeout=0):
+            spec = json.loads(Path(argv[1]).read_text(encoding="utf-8"))
+            specs.append(spec)
+            for job in spec["jobs"]:
+                for v in spec["views"]:
+                    Image.new("RGB", (8, 8)).save(f"{job['prefix']}_{v}.png")
+            shape = {"size_cm": [1, 1, 1], "regions": {}, "clipping": {}}
+            return {"looks": [{"center": [0, 0, 0], "size": 1, "posed_bones": [], "hidden_faces": 0, "textures": {}, "shape": shape}] * 2}
+        with mock.patch.object(M, "run_blender", blender), mock.patch.object(M, "vanilla_blend", lambda root, um: work / "v.blend"):
+            r = M.preview(self.tmp)
+        self.assertEqual(specs[0]["hide"], ["MI_1_Rim_HeroDetails"])
+        self.assertEqual(r["settings"]["rim_shell_hidden"], ["MI_1_Rim_HeroDetails"])
+        self.assertEqual(Path(r["previews"][0]).name, f"{name}.png")
+        with Image.open(r["previews"][0]) as sheet:
+            self.assertEqual(sheet.size, (8 * 4, (8 + 24) * 3))  # five views, vanilla | edited, four tiles a row
 
 
 class ShapeNumbers(unittest.TestCase):

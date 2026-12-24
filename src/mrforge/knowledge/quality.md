@@ -131,6 +131,31 @@ the files load. It does not prove the mod looks right in motion. The rules below
   offset from a joint axis) left 2-11 mm errors on a sock junction -- inset at the rim, flare where thigh-projected
   radii met the shin, poke-through at the calf bulge; the normal-distance pin is axis-independent and read flush in
   preview (Angela 1056 donor swap, socks and a swimsuit panel seated the same way). `mesh check` seams must stay 0.
+- **Donor body baked into a deeply folded pose** (hips flexed past ~120 degrees, field record 1062001). Skinned between
+  pelvis and thighs, the skin of the fold collapses into a crumpled strip. Giving only the pelvic detail the pelvis
+  bone's transform and sliding the skin beside it is not enough: it reads as a hanging sac with overlapping layers
+  (rejected). The order that passed `mesh check` and a ray test for holes (not seen in game yet):
+  (1) Before posing, close the donor's skin round the hips: merge the UV-seam twins (`bmesh.ops.remove_doubles`,
+  0.03 mm; UVs sit on the face corners and survive) and fill the small holes (`holes_fill`, up to 16 sides, slot and
+  UVs from the neighbour face). Unmerged twins carry slightly different weights, gape once folded, and a smoothing
+  pass treats them as two surfaces (open edges in that box 146 -> 0).
+  (2) Take the hip skin from a Corrective Smooth pass over the posed donor (60 iterations, factor 0.5, length-weighted,
+  rest source ORCO), blended in with a soft-edged box.
+  (3) Carry the pelvic mound as one rigid piece from the REST pose. Pick it by distance along the skin from the midline
+  strip (shortest path over the merged edges), not by a box: at rest the closed thighs lie flat against it and a box
+  takes thigh skin. Hang it from the perineum where the smoothed skin has that point, shorten it to ~0.7, bend it
+  along the pelvic floor (15 degrees of lean, 60 more over its length), taper it toward the rear end, and set the
+  thigh skin beside it on a wall behind its edge.
+  (4) Lay the skin between the mound and the untouched skin out as a harmonic sheet: each vertex the mean of its
+  neighbours on the merged graph (Jacobi, ~3000 passes), the mound and the outer skin held. Recompute its normals and
+  keep it out of hidden-skin culling.
+- **Never merge by a distance that chains.** Grouping vertices within 0.3 mm transitively pulled a dense centre of 69
+  vertices into one point; `mesh check` reported it as coincident vertices with different jiggle weights. Merge true
+  twins only (0.03 mm).
+- **Match the donor's pelvic skin tone to the torso.** Its UV island can be painted darker and pinker than the body it
+  joins (1032304 donor: 208,163,149 against 225,183,164) and shows as a line once uncovered. Multiply the island's
+  albedo by torso median / its own blurred base tone (clamped 0.95-1.35), feathered at the island's edge, so the fine
+  detail stays.
 - **Regenerated maps.** `mrforge build` re-captures a `tex replace` source whose file changed on disk since it was
   recorded (warning per texture); before 1.6.1 it shipped the old copy and two releases went out with stale maps.
 
@@ -151,9 +176,10 @@ The rest-pose preview hides exactly the faults that get a mod rejected. Before `
   and lone open skin edges beyond vanilla's count are warnings (deleting hidden skin under tight cloth adds some).
 - `mrforge mesh preview` (textured with the project's `work/textures` by default) with `--pose 35` (thighs swung
   opposite ways), `--jiggle 15` (soft-tissue bones rotated as physics would), close-ups (`--focus chest|crotch|hem|face`,
-  or `--center x,y,z --size m`) of every new cut line, `--views`, `--hide`/`--only` slots, and `--tex Slot=png` for a
-  texture not yet registered. Read the contact sheet at full size (`--res 800`): ragged cloth showed at 800 px
-  close-ups and not in the full-body view.
+  or `--center x,y,z --size m`) of every new cut line, `--hide`/`--only` slots, and `--tex Slot=png` for a texture not
+  yet registered. Every call shows front, back, side, below and three-quarter (`--views` changes that): judge all
+  five. Read the contact sheet at full size (`--res 800`): ragged cloth showed at 800 px close-ups and not in the
+  full-body view.
 - Compare with the reference picture per item of the brief (shape, each garment, each uncovered part).
 - Then `build` (runs `mesh check` before the cook; `--no-mesh-check` overrides), `validate`, `deploy`, and ask for
   the in-game look; record it with `check-load --confirm`.

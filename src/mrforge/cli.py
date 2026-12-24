@@ -1231,7 +1231,7 @@ def parser() -> argparse.ArgumentParser:
                    help="rotate the soft-tissue/jiggle bones (chest, butt, physics chain roots) DEG degrees, as physics would")
     t.add_argument("--only", action="append", metavar="SLOT", help="show only slots whose name contains SLOT (repeatable)")
     t.add_argument("--hide", action="append", metavar="SLOT", help="hide slots whose name contains SLOT (repeatable)")
-    t.add_argument("--views", help="comma list of front,back,side,below,q34,backlow,backq,frontlow,top (default front,side)")
+    t.add_argument("--views", help="comma list of front,back,side,below,q34,backlow,backq,frontlow,top (default front,back,side,below,q34)")
     t.add_argument("--res", type=int, default=512, help="pixels per view (default 512; 800 for close-ups)")
     t.add_argument("--tex", action="append", metavar="SLOT=PNG",
                    help="show this image on slots whose name contains SLOT, edited side (repeatable)")

@@ -567,7 +567,8 @@ def inflate(root: Path, bones: list[str], factor: float, which: str = "all", chi
 
 
 PREVIEW_VIEWS = ("front", "back", "side", "below", "q34", "backlow", "backq", "frontlow", "top")
-DEFAULT_VIEWS = ["front", "side"]
+DEFAULT_VIEWS = ["front", "back", "side", "below", "q34"]  # an edit judged from the front alone hides the other sides
+RIM_SHELL = "_Rim_Hero"  # MI_<skin>_Rim_HeroDetails (parent M_RimOnly): additive rim light, a shell round a lobby costume
 FOCUS_REGIONS = ("chest", "crotch", "hem", "face")
 POSE_BONES = ("thigh_l", "thigh_r")  # UE mannequin thighs: --pose swings them opposite ways
 DIFFUSE_PARAMS = ("PM_Diffuse", "BaseColor", "Diffuse", "Albedo")
@@ -621,6 +622,8 @@ def preview_settings(rig: dict, slots: list[str], roots: dict, focus=None, cente
     out = {"views": views, "res": int(res), "center": parse_center(center) if center is not None else None,
            "size": size, "focus": _focus(focus, rig, roots) if focus else None, "only": list(only or []),
            "hide": list(hide or []), "tex": []}
+    # drawn opaque the shell covers the costume and cuts through whatever moved: --only is the way to see it
+    out["rim_shell_hidden"] = [sl for sl in slots if RIM_SHELL in sl and not any(x in sl for x in out["only"])]
     for opt, subs in (("--only", out["only"]), ("--hide", out["hide"])):
         for x in subs:
             if not any(x in sl for sl in slots):
@@ -779,7 +782,8 @@ def preview(root: Path, focus: str | None = None, center=None, size=None, pose: 
                  "tex": slot_textures(root, um, slots, False) if textured else {}},
                 {"blend": str(b.resolve()), "prefix": str((vdir / "edited").resolve()), "tex": edited_tex}]
         spec = {k: v for k, v in st.items() if k != "tex"}
-        spec.update(jobs=jobs, textured=textured, regions=region_bones_of(roots, rig))
+        spec.update(jobs=jobs, textured=textured, regions=region_bones_of(roots, rig),
+                    hide=st["hide"] + st["rim_shell_hidden"])
         sp = prev / f"{name}.look.json"
         save_json(sp, spec)
         try:

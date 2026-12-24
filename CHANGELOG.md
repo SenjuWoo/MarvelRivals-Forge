@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.12.0 - 2026-12-23
+
+A mesh preview shows every side, and the lobby costume is no longer hidden behind its rim-light shell.
+
+- Changed: `mesh preview` renders front, back, side, below and three-quarter by default instead of front and side, so an
+  edit that only works from the front is caught. `--views front,side` gives the old pair (in a labelled file).
+- Fixed: on lobby meshes that carry a rim-light shell (slot `MI_<skin>_Rim_HeroDetails`, additive light in the game) the
+  preview drew it as an opaque skin over the costume (29-43 % of what each camera saw on 1061303) and counted it in the
+  clipping numbers. It is left out and named in `settings.rim_shell_hidden`; `--only Rim` shows it.
+- `knowledge mesh-route`: what the rim-light shell is and when scripts must skip it; checking an exported GLB from twelve
+  sides with `eyeproof model`.
+- `knowledge quality`: donor body baked into a deeply folded pose (closing donor seams first, corrective-smoothed hip
+  skin, the pelvic mound carried from the rest pose, harmonic sheet between them), merging vertices without chaining,
+  matching the donor's pelvic skin tone to the torso.
+
 ## 1.11.0 - 2026-12-22
 
 Body edits are measured as well as rendered, and two mesh checks that passed or refused the wrong thing are fixed.

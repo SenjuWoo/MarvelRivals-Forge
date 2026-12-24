@@ -16,7 +16,6 @@ Rules
 
 | ID | Task | Status | Verify | Evidence |
 |---|---|---|---|---|
-| P1 | Publish 1.11.0: AGENTS.md "Release (the one path)" from the push on, then `Install.ps1 -Skills` | pending | release assets equal the local build; `mrforge doctor` ok | - |
 | A3 | Prove or refute "the later-sorted `~mods` folder wins" (the `predicted_winner` basis): owner deploys a mod that overlaps an installed one and looks in game; first candidate: the 1032304 field mod isolation test (move the two rival jiggle-physics mods out of `~mods`, relaunch, screenshot side/3-4/lobby) | owner | user: in-game look, `mrforge check-load --confirm` | - |
 | O1 | `mrforge clean --apply` on this PC: 146 MB of index, vanilla extracts and mappings of game builds 4042190/4066382/4117081. No project uses them and they cannot be rebuilt from the updated game. `--keep 3` spares build 4159728 (the projects under O2). Old Unreal cook output, exited-process files and unpinned tool copies were removed 2026-12-22 | owner | cmd:mrforge clean --keep 3 | - |
 | O2 | Old lesson/eval projects under `projects/` (donoreval, lesson-1032304, lesson-mesh-1032304, forge-v1-test; ~625 MB): keep or delete | owner | - | - |

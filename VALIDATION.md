@@ -4,7 +4,18 @@ Evidence per tier. `static`, `build`, `package` are proven by the forge; `load` 
 look (`mrforge check-load --confirm`). "live" = run on the build machine against the installed game and tools.
 Earlier releases: this file at their tags.
 
-## v1.11.0 - 2026-12-22 (measured previews, mesh reference check; game build 1.1.4228930; not released yet)
+## v1.12.0 - 2026-12-23 (preview from every side, rim-light shell; game build 1.1.4228930)
+
+| Check | Result | How |
+|---|---|---|
+| Rim-light shell measured | the lobby mesh of 1061303: 2,950 triangles 1-5 mm (median 2.7) outside the costume, first hit of 29 / 29 / 43 % of the rays from front / back / side; the in-match mesh has no such slot. 627 skins' `MI_<skin>_Rim_HeroDetails` names are in the game index | live (Blender, no render) |
+| Preview without the shell | the preview's own Blender code on that mesh: 2,950 faces dropped, 997 of 15,339 crossing triangle pairs were the shell's and are gone | live (no views rendered) |
+| Tests bite | default views, shell choice and its hand-over to Blender fail without the change; docs tests pass | unittest |
+| GLB check in `mesh-route` | the documented export command and `eyeproof model` on the vanilla 1061303 mesh: 148,376 triangles, 6 % of the surface with open edges, 3 suspects, 18 s | live |
+| Folded-pose recipe | read against the build script and parameters that produced it (steps, distances, passes); `mesh check` 4 errors -> 0 there | source |
+| Not run | a rendered five-view sheet, the mesh cook, anything in game | - |
+
+## v1.11.0 - 2026-12-22 (measured previews, mesh reference check; game build 1.1.4228930; released at 4000a25)
 
 | Check | Result | How |
 |---|---|---|

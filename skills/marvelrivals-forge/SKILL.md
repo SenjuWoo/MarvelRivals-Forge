@@ -1,10 +1,10 @@
 ---
 name: marvelrivals-forge
 description: Make, check, package and deploy Marvel Rivals skin mods (recolors, retextures, logos, skin tone, material tints and glow, body-shape and outfit mesh edits, jiggle/hair/cloth physics, custom weapon/ability/hero-select sounds) with the mrforge CLI. Use for any Marvel Rivals mod, .pak/.utoc/.ucas, ~mods, skin id, texture, material, mesh, physics or sound edit request, and for Project Galacta, the Skin Swapper, Skin VFX or a GAL_ModSkinConfig request.
-version: 1.11.0
+version: 1.12.0
 ---
 
-# MarvelRivals-Forge (mrforge 1.11.0)
+# MarvelRivals-Forge (mrforge 1.12.0)
 
 Every command prints JSON `{ok, data, errors[{code,message,fix}], warnings, gaps}`; exit 0/1/2 (usage)/3
 (environment). Follow `errors[].fix` (a usage error also names the `next` command). Commands: `mrforge capabilities`
@@ -37,8 +37,9 @@ Every command prints JSON `{ok, data, errors[{code,message,fix}], warnings, gaps
      `mrforge phys set <Param> <value> --bone "<glob>"`
    - meshes: edit `work/mesh/*.blend` in Blender, or `mrforge mesh inflate --region chest|butt|thighs --factor 1.2` (or `--bone <bone>`; 0.9 = smaller)
 6. Look before building: `mrforge tex sheet` -> `build/preview/sheet.png`; `mrforge mesh preview` ->
-   `build/preview/<mesh>.png`; `mrforge mesh check` must pass (bones, slots, and seams that tear under jiggle;
-   `mrforge build` runs it before the cook).
+   `build/preview/<mesh>.png` (front, back, side, below, three-quarter: judge every side);
+   `mrforge mesh check` must pass (bones, slots, and seams that tear under jiggle; `mrforge build` runs it before the
+   cook).
 7. `mrforge build` (one container for every edit; cooks only edited meshes), `mrforge validate` (all
    static/build/package rules pass: V-TEX, V-MAT, V-PHYS, V-MESH as applicable; V-CONFLICT names deployed mods,
    including other mrforge projects, that ship the same packages or sound banks, and the predicted winner),
@@ -98,7 +99,7 @@ A mod that passes `validate` can still be rejected in game. What the accepted on
 - Jiggle on chest and butt, chains (match) and springs (hero select); `--region butt` resolves on both rig types.
 - Look posed, not at rest: `mrforge mesh preview --pose 35 --jiggle 15 --focus chest --res 800` (also `crotch`,
   `hem`, `face`), read the contact sheet, compare with the reference per item of the brief.
-- Uncovered body from a clothed donor (chest rebuild order, shaping vs jiggle weights, hand/foot transplant (give the joined part the slot's vertex colour COL0, written through `color_attributes`, else it draws a black outline), neck weld
+- Uncovered body from a clothed donor or folded into a deep pose (chest rebuild order, folded-hip order, shaping vs jiggle weights, hand/foot transplant (give the joined part the slot's vertex colour COL0, written through `color_attributes`, else it draws a black outline), neck weld
   and colour match, cleaning baked clothing out of textures): `mrforge knowledge quality`. Judge shape with
   recomputed normals, arms down ~35 deg, in profile.
 - Keep pristine blends and rebuild by script, so an owner correction is a number changed and a rerun. Project
