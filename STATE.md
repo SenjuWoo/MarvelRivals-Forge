@@ -1,8 +1,8 @@
 # STATE
 
-Version: 1.12.0. History: CHANGELOG.md and git tags; evidence: VALIDATION.md.
+Version: 1.12.0, released and installed on this PC. History: CHANGELOG.md and git tags; evidence: VALIDATION.md.
 Updated: 2026-12-23
-Last known good: v1.11.0 (4000a25), published 2026-12-22.
+Last known good: v1.12.0 (e64a6f4), published 2026-12-23. Rollback: v1.11.0 (4000a25).
 Game build verified: 1.1.4228930 (Season 11.5, patch of 2026-12-17; retoc-rivals-cli 4.3.0).
 
 ## Goal
@@ -36,9 +36,10 @@ pinned tools, facts from the installed game, build -> validate -> package -> dep
 
 ## NEXT ACTION
 
-No agent work is open. The open PLAN rows need the owner (A3 isolation test, in-game look on the current build,
-clean, old projects; the projects under `projects/` are still on build 4159728 and are rebased only if kept). After the next game patch: `mrforge doctor` (DOCTOR_USMAP),
-`mrforge sync`, `mrforge index`, `mrforge rebase` in each project, `python tools/verify.py --live`. Tool pin
+Before the next change: `python tools/verify.py --live` and one rendered `mesh preview` of a lobby mesh (1.12.0 was
+released on CI's offline gate). The open PLAN rows need the owner (A3 isolation test, in-game look on the current
+build, clean, old projects; the projects under `projects/` are still on build 4159728 and are rebased only if kept).
+After the next game patch: `mrforge doctor` (DOCTOR_USMAP), `mrforge sync`, `mrforge index`, `mrforge rebase` in each project, `python tools/verify.py --live`. Tool pin
 updates: `upstreams.json` (checked by the bundle's update watch), then `tools.lock.json` (tag + both hashes),
 `mrforge setup`, `python tools/verify.py --live`.
 
