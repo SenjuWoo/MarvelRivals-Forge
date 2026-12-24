@@ -5,7 +5,7 @@ tasks are finished; this file says whether the result is good. Re-assess after
 every release or any change that touches what is scored here.
 
 Version: 1.12.0
-Commit: e64a6f4 (tag v1.12.0)
+Commit: 3bf8fa5 (release evidence on top of e64a6f4, tag v1.12.0)
 Date: 2026-12-23
 Assessor: maintainer agent session. 1.12.0 changes the preview's default views, leaves the rim-light shell out of it and adds knowledge; what it touches was re-assessed from the VALIDATION.md v1.12.0 table, the rest stands from 1.11.0: `python tools/verify.py --live` exit 0 (207 tests), `mrforge selftest mesh --lobby` exit 0, both at 027bb11; `python tools/verify.py` exit 0 (209 tests) at c6f9528, which adds tests and a line wrap. Nothing was looked at in game; the in-game evidence is that of earlier releases.
 Verdict: usable-with-gaps
