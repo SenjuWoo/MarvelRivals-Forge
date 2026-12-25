@@ -2,7 +2,7 @@
 
 Version: 1.13.0, released and installed on this PC. History: CHANGELOG.md and git tags; evidence: VALIDATION.md.
 Updated: 2026-12-25
-Last known good: v1.12.0 (e64a6f4), published 2026-12-23. Rollback: v1.11.0 (4000a25).
+Last known good: v1.13.0 (4b6ddad), published 2026-12-25. Rollback: v1.12.0 (e64a6f4).
 Game build verified: 1.1.4265000 (packages read back from it; 1.1.4228930 for the selftests and cooks).
 
 ## Goal
