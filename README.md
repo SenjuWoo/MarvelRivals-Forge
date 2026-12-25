@@ -74,7 +74,7 @@ mrforge build
 mrforge validate
 mrforge package          # dist\RedStorm-0.1.0.zip for your mod manager
 mrforge variant --option no-peek=dist\no-peek   # two looks in one zip (options/no-peek/ swap-in)
-mrforge deploy           # optional: copies into ~mods\ZZZ-mrforge-red-storm\
+mrforge deploy           # optional: copies into ~mods\000-mrforge-red-storm\
 ```
 
 Skin names come from a snapshot table; heroes added after it show by id only (`mrforge hero list`,
@@ -152,7 +152,7 @@ flowchart TD
   OPS --> BUILD["build: one container (retoc, UAssetTool, UE 5.3.2 for meshes)"]
   BUILD --> VAL["validate: read every edit back out"]
   VAL --> PKG["package: zip for a mod manager"]
-  PKG --> DEPLOY["deploy: ~mods/ZZZ-mrforge-id + receipt"]
+  PKG --> DEPLOY["deploy: ~mods/000-mrforge-id + receipt"]
   DEPLOY -->|"look in game, then check-load --confirm"| GAME
 ```
 
@@ -162,7 +162,7 @@ flowchart TD
 
 ## Safety
 
-The forge never writes into the game folder except `mrforge deploy` into its own `ZZZ-mrforge-<id>` folder (with a
+The forge never writes into the game folder except `mrforge deploy` into its own `000-mrforge-<id>` folder (with a
 receipt that `undeploy` uses to remove exactly what it added), never edits mod-manager state, and only builds plain
 containers. See [SECURITY.md](SECURITY.md).
 

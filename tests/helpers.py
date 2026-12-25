@@ -10,6 +10,7 @@ import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
@@ -198,6 +199,9 @@ class ForgeCase(unittest.TestCase):
         os.environ.pop("MRFORGE_PROJECT", None)
         from mrforge import index
         index._LOADED.clear()
+        still = mock.patch("mrforge.deploy.game_running", return_value=False)  # the real game may be open on this PC
+        still.start()
+        self.addCleanup(still.stop)
         if self.with_game:
             self.game = make_game(self.tmp / "game")
             os.environ["MRFORGE_GAME"] = str(self.game)

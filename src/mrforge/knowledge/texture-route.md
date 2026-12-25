@@ -40,4 +40,6 @@ Rules
   textures), so the extracted PNG is 1024. Every op runs on vanilla scaled to the declared size and ships that size;
   `tex list` notes such textures. Give a 2048 source for real detail.
 - Block compression (DXT1/BC5/...) loses a little: round trip RMSE about 0.3% on a 2048 DXT1 body texture.
-- A texture under another skin id (e.g. `<hero>001`) changes every skin that uses it; build warns.
+- A texture under another skin id (e.g. `<hero>001`) changes every skin that uses it, and changing the base skin's own
+  textures changes the skins that borrow them; build warns for both. To keep a change on one skin, ship the edited
+  texture under a new path (list it under `adds` in `mrforge.json`) and point only that skin's material instances at it.

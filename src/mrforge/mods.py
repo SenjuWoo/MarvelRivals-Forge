@@ -143,12 +143,22 @@ def package_owners(mods: list[dict]) -> dict[str, list[str]]:
     return owners
 
 
-WINNER_BASIS = "later-sorted ~mods path wins (assumption A3, unverified in game)"
+# Measured on the mount list Project Galacta v1.7.1 writes to Galacta.log (263 mods, 2026-12-25; highest priority
+# first, the game's own paks last): the number in _<n>_P decides, then the EARLIER ~mods path, case-insensitive. An
+# earlier log printed the orders themselves: an AEM- folder 1052 against 1006 for a ZZZ- one, and the AEM mod showed.
+WINNER_BASIS = ("higher _<n>_P number wins, then the earlier-sorted ~mods path (measured from Project Galacta v1.7.1's "
+                "mount list; not measured without it)")
 PHYSICS_NOTE = "physics asset: the winner's chain params are what deforms the mesh"
 
 
-def _order_key(provider: str) -> str:
-    return provider.lower()
+_PATCH_NO = re.compile(r"_(\d+)_P$", re.I)
+
+
+def pak_order(container: str) -> int:
+    """Mount order the _<n>_P suffix gives: 100 per n in 32 bits, so eight nines (1410065308) beat nine (1215752092)
+    and nine beat the usual seven (999999900). The measured list sorts exactly so."""
+    m = _PATCH_NO.search(container)
+    return (100 * int(m.group(1))) % 2 ** 32 if m else 0
 
 
 def _is_physics(pkg: str) -> bool:
@@ -157,9 +167,8 @@ def _is_physics(pkg: str) -> bool:
 
 
 def predicted_order(providers: list[str]) -> list[str]:
-    """Providers of one package in predicted load order (last wins): sorted by their ~mods relative path, case-
-    insensitive, the convention every AAA-/ZZZ- folder name assumes. Not proven in game (PLAN assumption A3)."""
-    return sorted(providers, key=_order_key)
+    """Providers of one package in predicted load order, last wins (WINNER_BASIS)."""
+    return sorted(sorted(providers, key=str.lower, reverse=True), key=pak_order)
 
 
 def _row(pkg: str, others: list[str], mine: str | None) -> dict:
@@ -192,9 +201,9 @@ def conflicts(mods: list[dict], only_packages: list[str] | None = None, mine: st
 def own_path(mod_id: str, pak_name: str) -> str:
     """Where this project's container sits (or would sit) in ~mods: its deploy receipt, else the configured prefix."""
     from .deploy import folder_name, receipt_path
-    from .home import config
+    from .home import DEFAULT_PREFIX, config
     rec = load_json(receipt_path(mod_id), {})
-    folder = Path(rec["folder"]).name if rec.get("folder") else folder_name(config().get("deploy_prefix") or "ZZZ", mod_id)
+    folder = Path(rec["folder"]).name if rec.get("folder") else folder_name(config().get("deploy_prefix") or DEFAULT_PREFIX, mod_id)
     return f"{folder}/{pak_name}_9999999_P"
 
 

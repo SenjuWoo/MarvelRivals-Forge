@@ -80,8 +80,17 @@ def main():
         phys_path = phys.get_path_name().split(".")[0] if phys else None
         if phys and (phys_path == job["physics_path"] or eal.rename_asset(phys_path, job["physics_path"])):
             step("physics asset -> " + job["physics_path"])
-        else:
-            report["warnings"].append("physics asset missing or rename failed")
+        elif not phys:
+            # Unreal builds no physics asset for a mesh too small to hold a body (a hidden prop of a few mm), and the
+            # cooked mesh then has no physics reference where vanilla has one. An empty asset at the vanilla path
+            # restores it; only the mesh is packed, so the game binds its own physics asset.
+            pf, pn = split(job["physics_path"])
+            phys = tools.create_asset(pn, pf, unreal.PhysicsAsset, None)
+            if phys:
+                mesh.set_editor_property("physics_asset", phys)
+                step("physics asset placeholder -> " + job["physics_path"])
+        bound = mesh.get_editor_property("physics_asset")
+        report["physics_bound"] = bool(bound) and bound.get_path_name().split(".")[0] == job["physics_path"]
 
     if job.get("postprocess_path"):
         pf, pn = split(job["postprocess_path"])

@@ -1,10 +1,10 @@
 ---
 name: marvelrivals-forge
 description: Make, check, package and deploy Marvel Rivals skin mods (recolors, retextures, logos, skin tone, material tints and glow, body-shape and outfit mesh edits, jiggle/hair/cloth physics, custom weapon/ability/hero-select sounds) with the mrforge CLI. Use for any Marvel Rivals mod, .pak/.utoc/.ucas, ~mods, skin id, texture, material, mesh, physics or sound edit request, and for Project Galacta, the Skin Swapper, Skin VFX or a GAL_ModSkinConfig request.
-version: 1.12.0
+version: 1.13.0
 ---
 
-# MarvelRivals-Forge (mrforge 1.12.0)
+# MarvelRivals-Forge (mrforge 1.13.0)
 
 Every command prints JSON `{ok, data, errors[{code,message,fix}], warnings, gaps}`; exit 0/1/2 (usage)/3
 (environment). Follow `errors[].fix` (a usage error also names the `next` command). Commands: `mrforge capabilities`
@@ -79,7 +79,7 @@ Every command prints JSON `{ok, data, errors[{code,message,fix}], warnings, gaps
 - Physics-only loop: retuning chains or springs needs only `build` + `validate` + `deploy` (no sculpt, no variant).
   `phys add-chain`/`set` warn on values far outside every preset (`mrforge phys presets`); warn only.
 - Verify the winner before tuning the loser: when `conflicts --mine` shows rival providers of `Post_<skin>_Physics`
-  (`ours_wins: false`, or any rival at all, since the load order is an unproven assumption), have the owner move
+  (`ours_wins: false`, or any rival at all while tuning), have the owner move
   those folders out of `~mods` and relaunch before any param change.
 - A rest or posed preview that passes is not the in-game shape. When the owner says nothing changed in game, stop
   sculpting: get an in-game screenshot (side, 3/4, lobby) and isolate mesh vs physics vs conflict first.
@@ -136,4 +136,5 @@ Skin Swapper/Skin VFX framework other mods plug into - not a skin, and not shipp
 - use obfuscate/strip/encrypt options; report load/gameplay as passed without the user's confirmation.
 - rename bones or material slots in Blender; skip `mrforge mesh check` before building meshes.
 - assume your mod wins over an installed mod for the same skin: V-CONFLICT names them and the predicted winner
-  (later-sorted folder, unproven in game); disable them to test.
+  (higher `_<n>_P` number, then the earlier folder name); disable them to test.
+- take a BUILD_REJECTED build with `--accept-failed` without having found out why its read-back failed.

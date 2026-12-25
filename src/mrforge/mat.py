@@ -10,7 +10,7 @@ import copy
 import re
 from pathlib import Path
 
-from .util import ForgeError, UsageError, load_json, save_json
+from .util import ForgeError, UsageError, ensure_name, load_json, save_json
 
 _LINEAR_COLOR = {"$type": "UAssetAPI.PropertyTypes.Structs.LinearColorPropertyData, UAssetAPI", "Name": "ParameterValue",
                  "ArrayIndex": 0, "IsZero": False, "PropertyTagFlags": "None", "PropertyTagExtensions": "NoExtension",
@@ -270,9 +270,7 @@ def add_param(d: dict, name: str, kind: str, guid: str = ZERO_GUID) -> bool:
             else:
                 g["Value"], g["IsZero"] = [], True
     arr["Value"].append(el)
-    names = d.setdefault("NameMap", [])
-    if name not in names:
-        names.append(name)
+    ensure_name(d, name)
     return True
 
 

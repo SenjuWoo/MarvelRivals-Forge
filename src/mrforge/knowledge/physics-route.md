@@ -106,7 +106,7 @@ Lobby / hero select: springs (v1.1, Unreal 5.3.2 headless)
 Limits
 - A chain that runs after a rivet leaves rivet-driven accessories following the un-jiggled pose.
 - Installed mods that replace the same `Post_*` asset win or lose by load order; V-CONFLICT and `conflicts --mine`
-  name them with a `predicted_winner` (later-sorted `~mods` path, assumption A3, unproven in game). Run the isolation
+  name them with a `predicted_winner` (`mrforge knowledge loading-and-anticheat`). Run the isolation
   test (rival folders out of `~mods`, relaunch) before tuning chain params: retuning a loser changes nothing.
 - Readback: build and V-PHYS compare each chain with the composed result of its recorded ops (an `add_chain`
   preset value followed by a `set` on the same chain expects the `set` value).

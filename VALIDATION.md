@@ -4,6 +4,21 @@ Evidence per tier. `static`, `build`, `package` are proven by the forge; `load` 
 look (`mrforge check-load --confirm`). "live" = run on the build machine against the installed game and tools.
 Earlier releases: this file at their tags.
 
+## v1.13.0 - 2026-12-25 (which mod wins, old builds, names, morphs, safe rebase; game build 1.1.4265000)
+
+| Check | Result | How |
+|---|---|---|
+| Load order | the predicted order of 263 installed mods equals the mount list in `Galacta.log` of Project Galacta 1.7.1, 0 differences | live |
+| Deployed for another build | `doctor` names four deployed mods without a build of the installed game and passes the ones built for it | live |
+| V-NAMES | a mod whose body was missing in the match: the six whole names in three blueprints are listed; its fixed version and three other mods (99 blueprints and effects) pass. The first version of the rule flagged imported names, which the game writes whole too | live |
+| V-SCHEMA | two mods built by the forge on 4265000 pass, two mods edited with their own tools warn (no vanilla copy to compare); 84 packages in 71 s; a changed byte fails | live + unittest |
+| Morph rule | 25 vertices given the same step in 38 morphs are found (1.2 cm, slot named); the untouched mesh gives 0 from the .blend and from the .uemodel | live |
+| Rebase | stopped in a later step: the project file is byte-identical and the second run finishes; stopped in the second mesh: the first is not imported twice, both backups hold the edited files, and the second run repeats the warnings; a file edited between two tries, or redone before the next patch, gets a backup of its own; a stopped sound step points the replacements at the new bank on the next run; a mesh the patch removed stops it with no file changed | unittest |
+| Physics placeholder | a real skin prop (335 bones, 11 slots, 2.5 mm tall) imported and cooked in Unreal 5.3.2 in 242 s: V-MESH passes and the packed mesh still names its own physics asset, V-LEAK passes | live |
+| Tests that failed when the game was open | `test_sound` deployed through the real process check; the shared fixture decides it now | unittest |
+| Full mesh route | `mrforge selftest mesh --lobby`, exit 0 in 5 min 34 s: export, Blender, Unreal 5.3.2 cook of the match and the lobby mesh, build, validate; V-MESH passes for both (481 and 646 bones) | live |
+| Not run | `--live`, a five-view sheet, anything in game | - |
+
 ## v1.12.0 - 2026-12-23 (preview from every side, rim-light shell; game build 1.1.4228930; released at e64a6f4)
 
 | Check | Result | How |

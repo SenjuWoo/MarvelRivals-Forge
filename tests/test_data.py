@@ -169,13 +169,13 @@ class Mods(ForgeCase):
         c = conflicts(mods)
         self.assertEqual(len(c), 1)
         self.assertEqual(len(c[0]["mods"]), 2)
-        self.assertEqual(c[0]["predicted_winner"], "AAB-two/Two_9999999_P")
+        self.assertEqual(c[0]["predicted_winner"], "AAA-one/One_9999999_P")
         self.assertNotIn("note", c[0])
         mods2 = scan(self.mods_dir)  # cached path
         self.assertEqual(mods2[0]["packages"], [pkg])
         phys = f"Marvel/Content/Marvel/Characters/1061/{SKIN}/Post_{SKIN}_Physics.uasset"
         c = conflicts([{"folder": "ZZZ-a", "name": "A", "packages": [phys]}, {"folder": "AAA-b", "name": "B", "packages": [phys]}])
-        self.assertEqual((c[0]["predicted_winner"], c[0]["mods"][0]), ("ZZZ-a/A", "AAA-b/B"))
+        self.assertEqual((c[0]["predicted_winner"], c[0]["mods"][0]), ("AAA-b/B", "ZZZ-a/A"))
         self.assertIn("deforms the mesh", c[0]["note"])
 
     def test_listings_stay_under_the_ceiling(self):
@@ -204,7 +204,7 @@ class Mods(ForgeCase):
         self.assertEqual((d["data"]["count"], d["data"]["total"]), (76, 76))  # 75 pairs + the shared asset
         row = next(r for r in d["data"]["conflicts"] if r["package"].endswith("_physics.uasset"))
         self.assertEqual((row["providers"], len(row["mods"])), (150, 5))
-        self.assertTrue(row["predicted_winner"].startswith("Mod folder number 149"))
+        self.assertTrue(row["predicted_winner"].startswith("Mod folder number 0"))
         code, d = self.cli("conflicts", "--full")
         self.assertEqual(len(d["data"]["conflicts"]), 76)
 

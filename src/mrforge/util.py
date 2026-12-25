@@ -160,6 +160,50 @@ def rel(path: Path, root: Path) -> str:
 _REDACT: list[str] = []
 
 
+_NUMBERED = re.compile(r"(.+)_(0|[1-9][0-9]{0,9})", re.S)
+
+
+def fname_split(name: str) -> tuple[str, int]:
+    """How the engine stores a name: 'SK_1042_1042001' is base 'SK_1042' and number 1042002 (the digits + 1).
+
+    Trailing _<digits> is a number unless it has a leading zero ('_08' stays text) or reaches 2^31 - 1. The same text
+    stored whole with number 0 prints alike but is another name: the game finds no asset, bone or parameter by it."""
+    m = _NUMBERED.fullmatch(name)
+    if m and int(m.group(2)) < 0x7FFFFFFF:
+        return m.group(1), int(m.group(2)) + 1
+    return name, 0
+
+
+def ensure_name(doc: dict, name: str) -> None:
+    """Make `name` writable by `uassettool from_json`: the tool splits a numbered name only when its base is in
+    NameMap, and otherwise adds the full text with number 0. So the base goes in, never the full string."""
+    names = doc.setdefault("NameMap", [])
+    base = fname_split(name)[0]
+    if name not in names and base not in names:
+        names.append(base)
+
+
+def full_numbered_names(doc: dict, known) -> list[str]:
+    """Name-map entries of an edited package that are missing in `known` (its vanilla NameMap), end in _<number> and
+    are used as a whole value: names the tool stored in full (fname_split). A base such as 'SK_1042' may itself end in
+    digits, so the entry text alone does not tell. Names of imported objects do not count: an extract writes those whole
+    for the game's own packages too, and the packed form refers to them by hash."""
+    imported = {x.get("ObjectName") for x in doc.get("Imports") or [] if isinstance(x, dict)}
+    values: set[str] = set()
+    todo = [v for k, v in doc.items() if k != "NameMap"]
+    while todo:
+        x = todo.pop()
+        if isinstance(x, dict):
+            todo += x.values()
+        elif isinstance(x, list):
+            todo += x
+        elif isinstance(x, str):
+            values.add(x)
+    known = set(known)
+    return sorted(n for n in doc.get("NameMap", []) if n not in known and fname_split(n)[1] and n in values
+                  and n not in imported)
+
+
 def add_redaction(secret: str) -> None:
     """Register a secret that must never reach output or logs."""
     # Both spellings: tools take the key without its 0x prefix, the depot stores it with one.

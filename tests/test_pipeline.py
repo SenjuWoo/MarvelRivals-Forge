@@ -218,16 +218,24 @@ class Pipeline(ForgeCase):
         fake_mod(self.mods_dir, "AAA-other", "Other_9999999_P", [pkg])
         code, d = self.run_cli("conflicts", "--mine")
         row = d["data"]["conflicts"][0]
-        self.assertEqual((row["predicted_winner"], row["ours_wins"]), ("ZZZ-mrforge-red-cat/RedCat_9999999_P", True))
-        self.assertIn("assumption A3", row["basis"])
-        fake_mod(self.mods_dir, "zzz-zz-later", "Later_9999999_P", [pkg])  # sorts after ZZZ-mrforge-..., any case
+        self.assertEqual((row["predicted_winner"], row["ours_wins"]), ("000-mrforge-red-cat/RedCat_9999999_P", True))
+        self.assertIn("earlier-sorted", row["basis"])
+        fake_mod(self.mods_dir, "zzz-last", "Eight_99999999_P", [pkg])  # one nine more beats any folder name
         code, d = self.run_cli("conflicts", "--mine")
         row = d["data"]["conflicts"][0]
-        self.assertEqual((row["predicted_winner"], row["ours_wins"]), ("zzz-zz-later/Later_9999999_P", False))
-        self.assertEqual(row["mods"], ["AAA-other/Other_9999999_P", "zzz-zz-later/Later_9999999_P"])
-        self.assertTrue(any("zzz-zz-later" in w and "out of ~mods" in w for w in d["warnings"]), d["warnings"])
+        self.assertEqual((row["predicted_winner"], row["ours_wins"]), ("zzz-last/Eight_99999999_P", False))
+        self.assertEqual(row["mods"], ["AAA-other/Other_9999999_P", "zzz-last/Eight_99999999_P"])
+        self.assertTrue(any("zzz-last" in w and "out of ~mods" in w for w in d["warnings"]), d["warnings"])
         code, r = self._rules()
-        self.assertIn("predicted winner zzz-zz-later/Later_9999999_P", r["V-CONFLICT"]["detail"])
+        self.assertIn("predicted winner zzz-last/Eight_99999999_P", r["V-CONFLICT"]["detail"])
+
+    def test_predicted_order_is_the_measured_mount_list(self):
+        # Order of a real Galacta.log (highest priority first): eight nines, nine nines, seven nines, then 9999998;
+        # within one number the earlier path, whatever its case.
+        from mrforge.mods import predicted_order
+        log = ["AAL/A_99999999_P", "zz/B_99999999_P", "AAA/C_999999999_P", "AA0-mrforge-x/X_9999999_P",
+               "AEM/BlackWidow_9999999_P", "AEM/BW_Suit_9999999_P", "ZZZ-mrforge-y/Y_9999999_P", "AAE/D_9999998_P", "AAA/plain"]
+        self.assertEqual(predicted_order(sorted(log)), list(reversed(log)))
 
     def test_deploy_undeploy_exact(self):
         self._built()
@@ -238,7 +246,8 @@ class Pipeline(ForgeCase):
             D.deploy(self.root, running=True)
         self.assertEqual(cm.exception.code, "GAME_RUNNING")
         r = D.deploy(self.root, running=False)
-        self.assertTrue(Path(r["folder"]).name.startswith("ZZZ-mrforge-red-cat"))
+        self.assertTrue(Path(r["folder"]).name.startswith("000-mrforge-red-cat"))
+        self.assertEqual(r["warnings"], [])
         self.assertEqual(len(r["files"]), 3)
         self.assertTrue(D.status()["deployed"][0]["intact"])
         D.undeploy("red-cat", running=False)
@@ -253,6 +262,127 @@ class Pipeline(ForgeCase):
         u = D.undeploy("red-cat", running=False)
         self.assertEqual(len(u["kept"]), 1)
         self.assertFalse(u["folder_removed"])
+
+    def test_a_deploy_built_for_another_game_build_is_named(self):
+        from mrforge import deploy as D
+        from mrforge.doctor import game_checks
+        self._built()
+        D.deploy(self.root, running=False)
+        row = lambda: next(c for c in game_checks(None, False)[0] if c["id"] == "deployed_builds")  # noqa: E731
+        self.assertEqual(row()["status"], "ok")
+        rec = json.loads(D.receipt_path("red-cat").read_text(encoding="utf-8"))
+        rec.pop("changelist")  # a receipt from before 1.13.0: the project's build receipt tells
+        D.receipt_path("red-cat").write_text(json.dumps(rec), encoding="utf-8")
+        self.assertEqual(D.status()["deployed"][0]["built_for"], CL)
+        self.patch_game()
+        self.assertEqual(row()["status"], "warn")
+        self.assertIn(f"red-cat ({CL})", row()["detail"])
+        code, d = self.run_cli("check-load")
+        self.assertTrue(any(str(CL) in w and "crash" in w for w in d["warnings"]), d["warnings"])
+        self.assertIn(f"built for game build {CL}", D.deploy(self.root, running=False)["warnings"][0])
+
+    def test_a_rejected_build_is_not_deployed_or_packaged(self):
+        from mrforge import build as B
+        from mrforge import deploy as D
+        self._built()
+        B._mark(self.root, "rejected", "SK_X: physics reference lost")
+        for call in (lambda **k: D.deploy(self.root, running=False, **k),
+                     lambda **k: __import__("mrforge.package", fromlist=["run"]).run(self.root, **k)):
+            with self.assertRaises(Exception) as cm:
+                call()
+            self.assertEqual(cm.exception.code, "BUILD_REJECTED")
+            self.assertIn("physics reference lost", cm.exception.message)
+            self.assertTrue(call(accept_failed="looked at in game"))
+        self.assertEqual(json.loads(D.receipt_path("red-cat").read_text(encoding="utf-8"))["accepted_failed_check"],
+                         "looked at in game")
+        B._mark(self.root, "failed", "PACK_FAILED")  # an older dist/ is never accepted
+        with self.assertRaises(Exception) as cm:
+            D.deploy(self.root, running=False, accept_failed="x")
+        self.assertEqual(cm.exception.code, "BUILD_INCOMPLETE")
+
+    def test_extract_and_rebase_recreate_missing_work_folders(self):
+        import shutil
+        self.run_cli("extract", "--textures", "T_*_Body_01_D", "--materials")
+        shutil.rmtree(self.root / "work" / "textures")
+        shutil.rmtree(self.root / "work" / "materials")
+        self.patch_game()
+        code, d = self.run_cli("rebase")
+        self.assertEqual(code, 0, d)
+        self.assertTrue((self.root / "work" / "textures" / f"T_{SKIN}_Body_01_D.png").is_file())
+
+    def test_a_failed_rebase_leaves_the_project_on_its_old_build(self):
+        from unittest import mock
+        self._built()
+        self.patch_game()
+        before = (self.root / "mrforge.json").read_bytes()
+        with mock.patch("mrforge.rebase._sounds", side_effect=RuntimeError("stop")):
+            for _ in range(2):
+                self.assertEqual(self.run_cli("rebase")[0], 1)
+        self.assertEqual((self.root / "mrforge.json").read_bytes(), before)
+        code, d = self.run_cli("rebase")
+        self.assertEqual(code, 0, d)
+        m = json.loads((self.root / "mrforge.json").read_text(encoding="utf-8"))
+        self.assertEqual([(x["from"], x["to"]) for x in m["rebased"]], [(CL, CL + 1000)])
+
+    def test_the_old_prefix_and_leftover_copies(self):
+        import shutil
+
+        from mrforge import deploy as D
+        from mrforge.home import config, home, save_config
+        self._built()
+        (home() / "config.json").write_text(json.dumps({"game": None, "deploy_prefix": "ZZZ"}), encoding="utf-8")
+        self.assertEqual(config()["deploy_prefix"], "000")  # setup of 1.12.0 saved its default
+        self.assertNotIn("projects_root", json.loads((home() / "config.json").read_text(encoding="utf-8")))
+        save_config({"ue_root": "x"})
+        self.assertNotIn("projects_root", json.loads((home() / "config.json").read_text(encoding="utf-8")))
+        first = D.deploy(self.root, prefix="ZZZ", running=False)
+        copy = self.tmp / "copy"
+        shutil.copytree(first["folder"], copy)
+        second = D.deploy(self.root, running=False)
+        self.assertFalse(Path(first["folder"]).exists())
+        self.assertEqual(second["warnings"], [])
+        shutil.copytree(copy, first["folder"])  # a copy no receipt knows
+        self.assertIn("ZZZ-mrforge-red-cat", D.deploy(self.root, running=False)["warnings"][0])
+        code, d = self.run_cli("conflicts", "--mine")
+        self.assertTrue(any("2 times" in w for w in d["warnings"]), d["warnings"])
+
+    def test_schema_rule_sees_a_blueprint_edited_from_old_bytes(self):
+        from mrforge import index as I
+        from mrforge.game import find_game
+        from mrforge.uat import extract_vanilla, pattern_for
+        from mrforge.validate import _schema_rule
+        base = f"Marvel/Content/Marvel/Characters/1061/{SKIN}"
+        bp, tex = f"{base}/Post_{SKIN}_Physics.uasset", f"{base}/Textures/T_{SKIN}_Body_01_D.uasset"
+        raw = self.root / "vanilla" / "raw"
+        extract_vanilla(self.paks, raw, [pattern_for(bp), pattern_for(tex)])
+
+        def rules(doc, pkgs=(bp, tex)):
+            stage = self.tmp / "stage"
+            f = stage / bp
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_bytes(b"".join(n.encode() + b"\0" for n in doc["NameMap"]))  # the name table
+            f.with_suffix(".uexp").write_text(json.dumps(doc), encoding="utf-8")
+            from mrforge.tools import run_tool
+            run_tool("uassettool", ["create_mod_iostore", str(self.tmp / "m"), str(stage)])
+            r = _schema_rule(self.root, self.tmp / "m.utoc", I.load(CL), list(pkgs), find_game(None)[0], CL)
+            return {x["rule"]: x for x in r}
+        doc = json.loads((raw / bp).with_suffix(".uexp").read_text(encoding="utf-8"))
+        self.assertEqual({k: v["status"] for k, v in rules(doc).items()}, {"V-SCHEMA": "pass", "V-NAMES": "pass"})
+        self.assertEqual(rules(doc, [tex]), {})  # textures stay byte-identical over a patch: nothing to compare
+        path = "/Game/Mod/SK_1042_1042001"
+        named = {**doc, "Soft": path, "NameMap": doc["NameMap"] + [path]}
+        self.assertEqual(rules(named)["V-NAMES"]["status"], "fail")
+        named["NameMap"][-1] = "/Game/Mod/SK_1042"  # the base alone is right, though it ends in digits itself
+        self.assertEqual(rules(named)["V-NAMES"]["status"], "pass")
+        named["NameMap"][-1] = path  # the game's own packages hold imported names whole as well
+        self.assertEqual(rules({**named, "Imports": [{"ObjectName": path}]})["V-NAMES"]["status"], "pass")
+        with open((raw / bp).with_suffix(".uexp"), "ab") as f:
+            f.write(b" ")
+        r = rules(doc)["V-SCHEMA"]
+        self.assertEqual(r["status"], "fail")
+        self.assertIn(f"Post_{SKIN}_Physics.uexp", r["detail"])
+        (raw / bp).unlink()
+        self.assertEqual(rules(doc)["V-SCHEMA"]["status"], "warn")
 
     def test_extract_rejects_unknown_package(self):
         code, d = self.run_cli("extract", "--package", "Marvel/Content/Marvel/Characters/1061/9999999/Nope.uasset")

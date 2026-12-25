@@ -7,6 +7,7 @@ The AES key is stored in .mrforge/keys.json and never printed or logged.
 from __future__ import annotations
 
 import json
+import os
 import re
 from pathlib import Path
 
@@ -19,11 +20,50 @@ AES_URL = f"https://raw.githubusercontent.com/{DEPOT}/main/AES.json"
 NAME_RE = re.compile(r"^(?P<engine>\d+\.\d+\.\d+)-(?P<build>\d+)\+\+\+depot_marvel\+S(?P<season>[\d._]+)_release-Marvel\.usmap$")
 
 
-def default_fetch(url: str) -> bytes:
+API_HOST = "https://api.github.com/"
+
+
+def api_token() -> str | None:
+    """GITHUB_TOKEN or GH_TOKEN: GitHub allows 60 unsigned API calls an hour per address, thousands with a token."""
+    for k in ("GITHUB_TOKEN", "GH_TOKEN"):
+        t = os.environ.get(k, "").strip()
+        if t:
+            add_redaction(t)
+            if re.fullmatch(r"[\x21-\x7e]+", t):  # anything else cannot be a header, and the error would quote it
+                return t
+    return None
+
+
+def request(url: str, token: str | None = None):
+    """The download request. The token goes to GitHub's API only, as an unredirected header, so neither the raw file
+    host nor a redirect target ever sees it."""
     import urllib.request  # lazy: only sync downloads
     req = urllib.request.Request(url, headers={"User-Agent": "mrforge", "Accept": "application/vnd.github+json"})
-    with urllib.request.urlopen(req, timeout=120) as r:
+    if token and url.startswith(API_HOST):
+        req.add_unredirected_header("Authorization", f"Bearer {token}")
+    return req
+
+
+def default_fetch(url: str) -> bytes:
+    import urllib.error
+    import urllib.request
+    token = api_token() if url.startswith(API_HOST) else None
+    try:
+        with urllib.request.urlopen(request(url, token), timeout=120) as r:
+            return r.read()
+    except urllib.error.HTTPError as e:
+        if not (token and e.code == 401):
+            raise
+    # An expired token is refused where an unsigned call to this public listing still works.
+    with urllib.request.urlopen(request(url), timeout=120) as r:
         return r.read()
+
+
+def _listing_fix(e: Exception) -> str:
+    if getattr(e, "code", None) in (403, 429):
+        return ("GitHub's hourly limit for calls without a token is used up: set GITHUB_TOKEN or GH_TOKEN (with the "
+                "GitHub CLI signed in: $env:GITHUB_TOKEN = gh auth token) and run mrforge sync again, or wait an hour")
+    return "check the network and retry"
 
 
 def usmap_dir() -> Path:
@@ -102,7 +142,7 @@ def sync(changelist: int, fetch=None, offline: bool = False, allow_nearest: bool
             return {"usmap": cached.name, "sha256": sha256_file(cached), "source": "cache",
                     "exact": cache_index()[cached.name]["build"] == changelist, "warning": f"depot unreachable: {e}",
                     "aes_key": "present" if aes_key() else "missing"}
-        raise EnvError("DEPOT_UNREACHABLE", f"cannot list {LIST_URL}: {e}", "check the network and retry") from e
+        raise EnvError("DEPOT_UNREACHABLE", f"cannot list {LIST_URL}: {e}", _listing_fix(e)) from e
     chosen, exact = pick(entries, changelist, allow_nearest)
     path = d / chosen["name"]
     idx = cache_index()

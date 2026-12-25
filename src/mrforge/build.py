@@ -28,7 +28,7 @@ from . import tools as T
 from .extract import load_lock
 from .sync import require_usmap
 from .tools import run_tool
-from .util import ForgeError, fwd, iter_files, load_json, save_json, sha256_file
+from .util import ForgeError, full_numbered_names, fwd, iter_files, load_json, save_json, sha256_file
 
 SUFFIX = "_9999999_P"
 TRIPLE = (".pak", ".utoc", ".ucas")
@@ -130,15 +130,24 @@ def unfinished(root: Path) -> dict | None:
     """The marker of a build that started staging and did not finish (failed or still running), else None: dist/
     then holds an older build than the project's edits."""
     st = _state(root)
-    return st if isinstance(st, dict) and st.get("state") in ("running", "failed") else None
+    return st if isinstance(st, dict) and st.get("state") in ("running", "failed", "rejected") else None
 
 
-def require_finished(root: Path) -> None:
+def require_finished(root: Path, accept_failed: str | None = None) -> bool:
+    """Refuse a dist/ that is not a good build. accept_failed: the caller's reason to take a build whose own mesh
+    read-back failed (`rejected`: the files are complete and match the edits); nothing accepts an older dist/. True when it was needed."""
     st = unfinished(root)
+    if st and st["state"] == "rejected":
+        if accept_failed:
+            return True
+        raise ForgeError("BUILD_REJECTED", f"the last mrforge build failed its own check of the packed mod: {st.get('error')}",
+                         "fix the mesh, then mrforge build again; if you looked into it and the difference is meant: "
+                         "--accept-failed \"<why>\" on deploy, package or variant")
     if st:
         raise ForgeError("BUILD_INCOMPLETE", f"the last mrforge build did not finish ({st['state']}"
                          + (f": {st['error']}" if st.get("error") else "") + f", {st.get('started')}): dist/ holds an "
                          "older build than this project's edits", "fix the build error, then mrforge build again")
+    return False
 
 
 def _mark(root: Path, state: str, error: str | None = None) -> None:
@@ -152,7 +161,8 @@ def _mark(root: Path, state: str, error: str | None = None) -> None:
 
 def run(root: Path, game_arg=None, force_meshes: bool = False, mesh_check: bool = True) -> dict:
     """mrforge build. Once staging starts, dist/build-state.json marks the build running; a failure leaves it
-    `failed` (validate, package and deploy then refuse dist/), success removes it."""
+    `failed`, a mesh that reads back wrong out of the finished files `rejected` (validate, package and deploy then
+    refuse dist/), success removes it."""
     root = Path(root).resolve()
     try:
         res = _run(root, game_arg, force_meshes, mesh_check)
@@ -161,7 +171,11 @@ def run(root: Path, game_arg=None, force_meshes: bool = False, mesh_check: bool 
         if isinstance(st, dict) and st.get("state") == "running" and st.get("pid") == __import__("os").getpid():
             _mark(root, "failed", f"{e.code}: {e.message}" if isinstance(e, ForgeError) else f"{type(e).__name__}: {e}")
         raise
-    state_path(root).unlink(missing_ok=True)
+    bad = [f"{Path(p).stem}: {x}" for p, c in res["mesh_checks"].items() for x in c["problems"]]
+    if bad:  # complete files, but the mesh read back out of them is wrong: validate, package and deploy must not pass it
+        _mark(root, "rejected", "; ".join(bad[:4]))
+    else:
+        state_path(root).unlink(missing_ok=True)
     return res
 
 
@@ -172,11 +186,11 @@ def _run(root: Path, game_arg=None, force_meshes: bool = False, mesh_check: bool
     meshes = mesh_packages(root, force_meshes)
     snd_state = SN.load_state(root, required=False)
     snd_changed = SN.changed(root) if snd_state.get("banks") else []
-    if not lk.get("changelist") and not meshes and not snd_state.get("banks"):
+    from .rebase import pending_path, stale_parts
+    if not lk.get("changelist") and not meshes and not snd_state.get("banks") and not pending_path(root).is_file():
         raise ForgeError("NOT_EXTRACTED", "this project has no vanilla extraction yet",
                          "mrforge extract --textures <glob> | --materials | --physics | --sounds | --all, or mrforge mesh export")
     from .game import find_game, version
-    from .rebase import stale_parts
     groot, _ = find_game(game_arg)
     cl = version(groot)["changelist"]
     stale = stale_parts(root, cl)
@@ -220,6 +234,14 @@ def _run(root: Path, game_arg=None, force_meshes: bool = False, mesh_check: bool
     stage = stage_root / m["pak_name"]
     stage.mkdir(parents=True)
     staged, warnings, inputs, routes = [], list(refreshed), {}, []
+
+    def names_ok(key: str, vanilla_json: str, built: dict) -> None:
+        full = full_numbered_names(built, load_json(root / vanilla_json, {}).get("NameMap", []))
+        if full:
+            raise ForgeError("NAME_NOT_SPLIT", f"{key}: {full[:4]} stored as whole text; the game looks for the base "
+                             "and the number and finds nothing", "in the edited JSON put the name without its trailing "
+                             "_<number> into NameMap instead of the full string (mrforge knowledge packaging)")
+
     for name in tex_changed:
         t = lk["textures"][name]
         van = root / "vanilla" / "raw" / t["package"]
@@ -236,6 +258,9 @@ def _run(root: Path, game_arg=None, force_meshes: bool = False, mesh_check: bool
             warnings.append(f"{name} lives under another skin id: every skin that uses it changes")
     if tex_changed:
         routes.append("texture")
+        if str(m["skin_id"]).endswith("001") and not all(lk["textures"][n].get("other_skin") for n in tex_changed):
+            warnings.append(f"{m['skin_id']} is the hero's base skin: its recolours can use the same textures and then "
+                            "change too; look at them, or give your textures their own path (mrforge knowledge texture-route)")
     mjson = root / "build" / "materials"
     for key in mat_changed:
         rec = lk["materials"][key]
@@ -249,7 +274,8 @@ def _run(root: Path, game_arg=None, force_meshes: bool = False, mesh_check: bool
             raise ForgeError("FROM_JSON_FAILED", f"{key}: {(r['stdout'] + r['stderr']).strip()[-400:]}",
                              "mrforge mat list to check values; reset with mrforge mat reset")
         want = M.load_ops(root)["materials"].get(key, {})
-        probs = _readback(out, usmap, lambda j, k=key, w=want: M.verify(j, k, w))
+        probs = _readback(out, usmap,
+                          lambda j, k=key, w=want, v=rec["vanilla_json"]: names_ok(k, v, j) or M.verify(j, k, w))
         if probs:
             raise ForgeError("MAT_READBACK_FAILED", "; ".join(probs[:6]),
                              f"the edit did not survive serialization: mrforge mat reset {key.split('/')[-1]} drops "
@@ -274,7 +300,8 @@ def _run(root: Path, game_arg=None, force_meshes: bool = False, mesh_check: bool
         if r["rc"] != 0 or not out.is_file():
             raise ForgeError("FROM_JSON_FAILED", f"{key}: {(r['stdout'] + r['stderr']).strip()[-400:]}",
                              "mrforge phys list to check the edits; reset with mrforge phys reset")
-        probs = _readback(out, usmap, lambda j, o=all_ops.get(key, []), x=d: PH.verify(j, o, x))
+        probs = _readback(out, usmap, lambda j, k=key, o=all_ops.get(key, []), x=d, v=rec["vanilla_json"]:
+                          names_ok(k, v, j) or PH.verify(j, o, x))
         if probs:
             raise ForgeError("PHYS_READBACK_FAILED", f"{key}: {'; '.join(probs[:6])}",
                              "the built asset differs from the recorded edits: compare mrforge phys list (composed "
@@ -380,12 +407,12 @@ def _run(root: Path, game_arg=None, force_meshes: bool = False, mesh_check: bool
         mesh_checks = {x["package"]: verify_against_vanilla(root, groot, tr[".utoc"], x["package"], x["vanilla_raw"], usmap, exists)
                        for x in mesh_done}
         # Bind pose read back from the built mod: names/slots/weights can match while a bone transform does not.
-        from .mesh import bind_check
+        from .mesh import bind_check, readback_problem
         for pkg, probs in bind_check(root, tr[".utoc"], meshes, game_arg).items():
             c = mesh_checks.setdefault(pkg, {"ok": True, "problems": []})
-            c["bind_pose"] = "equal to vanilla" if not probs else f"{len(probs)} bone transforms differ"
+            c["bind_pose"] = "equal to vanilla" if not probs else f"{len(probs)} differences from vanilla"
             if probs:
-                c["problems"] = c["problems"] + [f"bind pose: {x}" for x in probs[:6]]
+                c["problems"] = c["problems"] + [readback_problem(x) for x in probs[:6]]
                 c["ok"] = False
         if not any(p.endswith("_Lobby.uasset") for p in meshes):
             warnings.append("lobby mesh not in this build: hero select shows the vanilla (or another mod's) model")

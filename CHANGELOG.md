@@ -1,5 +1,42 @@
 # Changelog
 
+## 1.13.0 - 2026-12-25
+
+Which mod wins is measured now, a game patch no longer leaves old mods unnoticed, and a mod with broken morphs, names or
+references is stopped before it reaches the game.
+
+- **Changed: `deploy` writes to `~mods/000-mrforge-<id>`** (was `ZZZ-`). Among mods that replace the same package the
+  higher `_<n>_P` number wins, then the folder that sorts *earlier*; measured from the mount list Project Galacta prints
+  for 263 mods. `conflicts` and `validate` predict the winner by that rule. An existing deploy keeps its folder until it
+  is deployed again; `--prefix` and the `deploy_prefix` setting still override it. A saved setting of `ZZZ` counts as the
+  default, because `setup` used to write it unasked. `deploy` and `conflicts --mine` warn when an older copy of the mod
+  is still in `~mods`.
+- **Changed: a build whose own mesh read-back fails is marked rejected.** `package`, `variant`
+  and `deploy` stop with BUILD_REJECTED instead of shipping it; `--accept-failed "<why>"` takes it anyway, and `deploy`
+  keeps the reason in its receipt.
+- `doctor`, `deploy` and `check-load` warn when a deployed forge mod was built for another game build.
+- New rule V-SCHEMA: blueprints and data assets a mod replaces must have been edited from the bytes the installed game
+  has. A patch can shift the positions their properties are stored by, and a mod built from the old bytes crashes the game.
+- New rule V-NAMES, and `mat` / `phys` edits follow it: names ending in `_<number>` are stored as base and number, as the
+  game does. Written as one whole name the game does not find the asset or parameter.
+- `mesh check`, the build and V-MESH fail when vertices move in every morph target (what new vertices with copied
+  shape-key positions leave behind): they are pulled out of place whenever a morph plays.
+- Fixed: `rebase` writes the project's new game build only after every step went through, so a rebase that stopped can be
+  run again. It goes on where it was, repeats its warnings, and copies an edited .blend that no backup holds yet before
+  it imports the mesh again, also when the file was edited between two tries or another patch came. A backup is never
+  written over, and an import that fails leaves the old file alone.
+- Fixed: `rebase` failed on a mesh only the mod has (under its own path). It is kept as it is and named in a warning. An
+  edited mesh the patch removed stops the rebase before anything is written (REBASE_PACKAGE_GONE).
+- Fixed: `mesh export --mesh` replaced the list of exported meshes; it adds to it now. On a project of an older game build
+  `mesh export` asks for `mrforge rebase` first instead of mixing two builds.
+- Fixed: a very small mesh lost its physics asset reference in the Unreal import. An empty placeholder keeps it, and the
+  build stops before the cook when the reference is lost anyway.
+- Fixed: `extract` and `rebase` crashed when `work/textures` or `work/materials` was missing.
+- `sync` uses GITHUB_TOKEN or GH_TOKEN when set (sent to GitHub's API only), and says so when the request limit is used up.
+- Changing a base skin's own textures warns that other skins borrow them.
+- `knowledge`: the load-order rule, why an old build can crash the game, numbered names, hiding a prop, shape keys of new
+  vertices, keeping a shared texture's change on one skin.
+
 ## 1.12.0 - 2026-12-23
 
 A mesh preview shows every side, and the lobby costume is no longer hidden behind its rim-light shell.

@@ -51,10 +51,13 @@ def _readme(m: dict, options: list[str], description: str) -> bytes:
     return ("\n".join(lines) + "\n").replace("\r\n", "\n").encode("utf-8")
 
 
-def run(root: Path, default: str | None, options: list[str], description: str | None) -> dict:
+def run(root: Path, default: str | None, options: list[str], description: str | None,
+        accept_failed: str | None = None) -> dict:
     root = Path(root)
     m = P.manifest(root)
     warnings: list[str] = []
+    if not default or Path(default).resolve() == (root / "dist").resolve():
+        require_finished(root, accept_failed)
     if default:
         default_files = _triple_files(Path(default))
         # A --default folder captured before a rebuild ships the previous version as the new default while
@@ -73,7 +76,6 @@ def run(root: Path, default: str | None, options: list[str], description: str | 
         missing = [p.name for p in tr.values() if not p.is_file()]
         if missing:
             raise ForgeError("NOT_BUILT", f"missing {missing}", "mrforge build && mrforge validate")
-        require_finished(root)
         default_files = list(tr.values())
 
     opts: list[tuple[str, list[Path]]] = []

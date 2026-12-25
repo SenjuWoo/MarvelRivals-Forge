@@ -5,8 +5,10 @@ load and gameplay need the game running and are always `not_run` here.
 """
 from __future__ import annotations
 
+import re
 import shutil
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from . import index as I
@@ -20,7 +22,7 @@ from .mods import WINNER_BASIS, conflicts, is_own_deploy, own_path, parse_filter
 from .sync import require_usmap
 from .tools import run_tool
 from .uat import extract_vanilla, parse_extract_texture, pattern_for
-from .util import ForgeError, fwd, load_json, sha256_file
+from .util import ForgeError, full_numbered_names, fwd, load_json, sha256_file
 
 LEAK_CLASSES = ("skeleton", "physics")
 
@@ -91,6 +93,7 @@ def run(root: Path, game_arg=None, deep: bool = True) -> tuple[dict, bool]:
     res += _build_rules(root, receipt)
     if deep:
         res += _roundtrip(root, m, lk, pkgs, groot)
+        res += _schema_rule(root, tr[".utoc"], idx, pkgs, groot, lk["changelist"])
         if mesh_route:
             res.append(_mesh_rule(root, groot, utoc, receipt, lk["changelist"]))
         if "sound" in receipt.get("routes", []):
@@ -114,7 +117,7 @@ def run(root: Path, game_arg=None, deep: bool = True) -> tuple[dict, bool]:
 
 
 def _conflict_detail(cf: list[dict]) -> str:
-    """Per overlapping package: who else ships it and who is predicted to win (assumption A3, unverified in game)."""
+    """Per overlapping package: who else ships it and who is predicted to win (mods.predicted_order)."""
     parts = []
     for c in cf[:5]:
         who = "yours" if c.get("ours_wins") else c["predicted_winner"]
@@ -164,6 +167,8 @@ def _build_state_rule(root: Path) -> dict:
     """V-BUILD: the last build finished (one that failed after it started staging leaves an older dist/)."""
     from .build import unfinished
     st = unfinished(root)
+    if st and st["state"] == "rejected":
+        return _r("V-BUILD", "fail", f"the last build failed its own check of the packed mod: {st.get('error')}", "build")
     return _r("V-BUILD", "fail" if st else "pass",
               (f"the last build did not finish ({st['state']}" + (f": {st['error']}" if st.get("error") else "")
                + "): dist/ is older than the edits (rebuild)") if st else "the last build finished", "build")
@@ -303,6 +308,77 @@ def _roundtrip(root: Path, m: dict, lk: dict, pkgs: list[str], groot: Path) -> l
     return out
 
 
+BULK_NAMES = ("T_", "MI_", "M_", "SK_", "SM_")
+
+
+def _numbered(uasset: Path) -> set[str]:
+    """Names ending in _<number> in a package's name table (zero-terminated text)."""
+    return {n.decode() for n in re.findall(rb"([\x20-\x7e]+_\d+)\0", uasset.read_bytes())} if uasset.is_file() else set()
+
+
+def _schema_rule(root: Path, utoc: Path, idx: dict, pkgs: list[str], groot: Path, changelist: int) -> list[dict]:
+    """V-SCHEMA: blueprints and data assets the mod replaces were edited from the bytes the installed game has.
+
+    Their properties are stored by position in the class layout of one game build, and a patch that adds a property to
+    a class shifts every later one: a blueprint edited from the old bytes then reads the wrong fields and can crash the
+    game, while textures, materials and meshes stay byte-identical. Also V-NAMES: names stored whole (util.fname_split)."""
+    pick = [p for p in pkgs if I.exists(idx, p) and not Path(p).name.startswith(BULK_NAMES)]
+    if not pick:
+        return []
+    out = []
+    tmp = Path(tempfile.mkdtemp(prefix="mrf-schema-"))
+    try:
+        paks = layout(groot)["paks_dir"]
+        extract_vanilla(paks, tmp / "game", [pattern_for(p) for p in pick])
+        differs, absent = [], []
+        for p in pick:
+            have, now = root / "vanilla" / "raw" / p, tmp / "game" / p
+            if not now.is_file():
+                differs.append(f"{Path(p).stem} (not in the game)")
+            elif not have.is_file():
+                absent.append(Path(p).stem)
+            else:
+                differs += [Path(p).stem + e for e in (".uasset", ".uexp")
+                            if now.with_suffix(e).is_file()
+                            and (not have.with_suffix(e).is_file()
+                                 or have.with_suffix(e).read_bytes() != now.with_suffix(e).read_bytes())]
+        st = "fail" if differs else "warn" if absent else "pass"
+        detail = "; ".join(
+            ([f"the game changed since they were extracted: {differs[:8]}: rebuild them from the installed game"] if differs else [])
+            + ([f"no vanilla copy under vanilla/raw to compare: {absent[:8]}"] if absent else []))
+        out.append({**_r("V-SCHEMA", st, detail or f"{len(pick)} blueprint/data packages were edited from the installed "
+                         "game's bytes", "package"),
+                    **({"fix": "mrforge rebase (or extract them again with your own tool), redo or replay the edit, "
+                               "mrforge build, mrforge validate"} if differs else {})})
+        usmap = require_usmap(changelist)
+        extract_vanilla(paks, tmp / "mod", [pattern_for(p) for p in pick], mod=str(utoc))
+
+        def whole_names(job) -> list[str]:
+            i, p = job
+            known = _numbered(tmp / "game" / p)
+            if not _numbered(tmp / "mod" / p) - known:  # reading a package as JSON takes seconds
+                return []
+            d = tmp / f"json{i}"
+            d.mkdir()
+            run_tool("uassettool", ["to_json", fwd(tmp / "mod" / p), fwd(usmap), fwd(d)], timeout=600)
+            doc = load_json(d / (Path(p).stem + ".json"), None)
+            if doc is None:
+                raise ForgeError("READBACK_FAILED", f"{p}: no JSON from uassettool to_json", "mrforge doctor")
+            return [f"{Path(p).stem}: {n}" for n in full_numbered_names(doc, known)]
+        with ThreadPoolExecutor(4) as pool:
+            whole = [n for found in pool.map(whole_names, enumerate(pick)) for n in found]
+        out.append({**_r("V-NAMES", "fail" if whole else "pass",
+                         f"names ending in _<number> stored as whole text, which the game cannot find: {whole[:6]}" if whole
+                         else "names ending in _<number> are stored as base and number", "package"),
+                    **({"fix": "before uassettool from_json add the name without its trailing _<number> to NameMap, not "
+                               "the full string (mrforge knowledge packaging)"} if whole else {})})
+    except Exception as e:
+        out.append(_r("V-SCHEMA", "fail", f"not checked: {getattr(e, 'message', e)}", "package"))
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    return out
+
+
 def _mesh_rule(root: Path, groot: Path, utoc: Path, receipt: dict, changelist: int) -> dict:
     """V-MESH: every packed mesh parses with the game's mappings; bones, slot names/order and tags equal vanilla;
     the lobby mesh is paired with the in-match mesh."""
@@ -321,11 +397,11 @@ def _mesh_rule(root: Path, groot: Path, utoc: Path, receipt: dict, changelist: i
         problems += [f"{Path(pkg).stem}: {p}" for p in c["problems"]]
     present = [pkg for pkg in pkgs if pkg in details]
     if present:
-        from .mesh import bind_check
+        from .mesh import bind_check, readback_problem
         try:
             for pkg, probs in bind_check(root, utoc, present).items():
                 details[pkg]["bind_pose"] = "equal to vanilla" if not probs else probs[:6]
-                problems += [f"{Path(pkg).stem}: bind pose: {p}" for p in probs[:6]]
+                problems += [f"{Path(pkg).stem}: {readback_problem(p)}" for p in probs[:6]]
         except Exception as e:  # a read-back that cannot run is a failure: an unchecked bind pose deforms in game
             problems.append(f"bind pose not checked: {getattr(e, 'message', e)}")
     if pkgs and not any(p.endswith("_Lobby.uasset") for p in pkgs):

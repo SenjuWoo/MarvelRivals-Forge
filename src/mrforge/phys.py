@@ -18,7 +18,7 @@ import fnmatch
 import math
 from pathlib import Path
 
-from .util import ForgeError, UsageError, load_json, save_json
+from .util import ForgeError, UsageError, ensure_name, load_json, save_json
 
 KAWAII = "AnimNode_KawaiiPhysics"
 POSE_LINKS = ("PoseLink", "ComponentSpacePoseLink")
@@ -547,9 +547,7 @@ def add_chain(d: dict, root_bone: str, params: dict, host: str | None = None) ->
             pass
     for k, v in params.items():
         set_param(el, k, v)
-    names = d.setdefault("NameMap", [])
-    if root_bone not in names:
-        names.append(root_bone)
+    ensure_name(d, root_bone)
     chains["Value"].append(el)
     return {"host": host, "chain": int(el["Name"]), "root": root_bone, "params": {k: get_param(el, k) for k in PARAMS}}
 

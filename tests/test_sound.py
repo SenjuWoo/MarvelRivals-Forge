@@ -222,9 +222,13 @@ class SoundPipeline(ForgeCase):
         audio["Patch_-Windows_1.1.4066382_P.pak"]["files"][f"Content/WwiseAudio/bnk_sfx_{SKIN}.bnk"] =             base64.b64encode(patched).decode()
         (self.paks / "fake_audio.json").write_text(json.dumps(audio), encoding="utf-8")
         self.patch_game()
+        rel = f"bnk_sfx_{SKIN}.bnk"
+        from unittest import mock
+        with mock.patch.object(SN, "retarget", side_effect=RuntimeError("stopped")):  # the banks are the new ones already
+            self.assertEqual(self.cli("rebase", cwd=self.root)[0], 1)
+        self.assertEqual(self.cli("build", cwd=self.root)[1]["errors"][0]["code"], "PROJECT_BUILD_STALE")
         code, d = self.cli("rebase", cwd=self.root)
         self.assertEqual(code, 0, d)
-        rel = f"bnk_sfx_{SKIN}.bnk"
         self.assertEqual(d["data"]["sounds"]["changed_in_patch"], [rel])
         self.assertEqual(d["data"]["sounds"]["retargeted"][rel]["kept"], [EVENT])
         ops = SN.load_ops(self.root)["replace"][rel]
@@ -252,6 +256,18 @@ class SoundPipeline(ForgeCase):
         new = SN.load_ops(self.root)["replace"][rel]
         self.assertEqual(sorted(new), ["2001", "2002", "2003"])
         self.assertEqual(new["2001"]["for"], EVENT)
+
+    def test_a_replacement_made_on_the_new_bank_wins_over_the_old_one(self):
+        self.cli("extract", "--sounds", cwd=self.root)
+        self.cli("sound", "replace", EVENT, str(wav(self.tmp / "claw.wav")), cwd=self.root)
+        rel = f"bnk_sfx_{SKIN}.bnk"
+        ops = SN.load_ops(self.root)
+        new = dict(ops["replace"][rel]["1001"], sha256="newer")
+        ops["replace"][rel] = {"9001": ops["replace"][rel]["1001"], "1001": new}  # the media ids moved, then a second replace
+        from mrforge.util import save_json
+        save_json(SN.ops_path(self.root), ops)
+        SN.retarget(self.root, rel)
+        self.assertEqual({v.get("sha256") for v in SN.load_ops(self.root)["replace"][rel].values()}, {"newer"})
 
     def test_retarget_keeps_unnamed_event_and_media_records(self):
         self.cli("extract", "--sounds", cwd=self.root)

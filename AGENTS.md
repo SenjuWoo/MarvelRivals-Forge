@@ -47,7 +47,7 @@ mrforge tex ... / mat set ... / phys add-chain|set|limits ... / mesh inflate ...
 mrforge sound list "*left*" / mrforge sound replace <event> <audio file>
 mrforge tex sheet / mrforge mesh preview --pose 35 --jiggle 15 --focus chest --res 800   # read `measure`, then LOOK
 mrforge mesh check && mrforge build && mrforge validate    # fix every fail
-mrforge conflicts --mine     # overlaps with installed mods + predicted load-order winner (assumption A3)
+mrforge conflicts --mine     # overlaps with installed mods + predicted load-order winner
 mrforge package / mrforge deploy (only when the user wants it in game) / mrforge check-load --confirm "<seen>"
 ```
 

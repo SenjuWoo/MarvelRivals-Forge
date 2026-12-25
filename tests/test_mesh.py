@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 import unittest
 
-from helpers import SHIMS, SKIN, ForgeCase
+from helpers import CL, SHIMS, SKIN, ForgeCase
 
 
 
@@ -38,6 +38,168 @@ class MeshExport(ForgeCase):
         self.assertEqual(um.read_bytes(), b"UEMODEL")
         from mrforge.mesh import leftover_views
         self.assertEqual(leftover_views(self.game), [])
+
+    def _names(self):
+        rec = json.loads((self.root / "work" / "mesh" / "export.json").read_text(encoding="utf-8"))
+        return [Path(x["package"]).stem for x in rec["meshes"]], rec["changelist"]
+
+    def test_exporting_one_mesh_keeps_the_others(self):
+        self.cli("mesh", "export", "--lobby", "--project", str(self.root))
+        code, d = self.cli("mesh", "export", "--mesh", f"SK_1061_{SKIN}_Lobby", "--project", str(self.root))
+        self.assertEqual(code, 0, d)
+        self.assertEqual(d["data"]["kept_from_before"], [f"SK_1061_{SKIN}"])
+        self.assertEqual(self._names()[0], [f"SK_1061_{SKIN}", f"SK_1061_{SKIN}_Lobby"])
+        self.patch_game()  # the kept mesh would pass as one of the new build
+        code, d = self.cli("mesh", "export", "--mesh", f"SK_1061_{SKIN}_Lobby", "--project", str(self.root))
+        self.assertEqual(d["errors"][0]["code"], "PROJECT_BUILD_STALE")
+
+    def _with_own_mesh(self):
+        """Two game meshes with edited .blends plus one that only the mod has."""
+        self.cli("mesh", "export", "--lobby", "--project", str(self.root))
+        mdir = self.root / "work" / "mesh"
+        rec = json.loads((mdir / "export.json").read_text(encoding="utf-8"))
+        own = f"Marvel/Content/Marvel/Characters/1061/{SKIN}/Own/SK_1061_{SKIN}.uasset"
+        rec["meshes"].append({"package": own, "uemodel": own[:-7] + ".uemodel"})
+        (mdir / "export.json").write_text(json.dumps(rec), encoding="utf-8")
+        for x in rec["meshes"][:2]:
+            stem = Path(x["package"]).stem
+            (mdir / f"{stem}.blend").write_bytes(b"edited " + stem.encode())
+            (mdir / f"{stem}.vanilla.json").write_text(json.dumps({"blend_sha256": "import"}), encoding="utf-8")
+        return mdir, own
+
+    def test_rebase_keeps_a_mesh_only_the_mod_has(self):
+        mdir, own = self._with_own_mesh()
+        cl = self.patch_game()
+        code, d = self.cli("rebase", "--project", str(self.root))
+        self.assertEqual(code, 0, d)
+        self.assertEqual((d["data"]["meshes"]["own_kept"], d["data"]["meshes"]["meshes"]), ([own], 2))
+        self.assertEqual((len(self._names()[0]), self._names()[1]), (3, cl))
+        self.assertTrue(any("only in this mod" in w for w in d["warnings"]), d["warnings"])
+
+    def test_a_mesh_rebase_that_stopped_goes_on_with_the_backup_kept(self):
+        from unittest import mock
+
+        from mrforge import tools as T
+        mdir, _ = self._with_own_mesh()
+        for f in (mdir / "vanilla").rglob("*.uemodel"):
+            f.write_bytes(b"old build")  # the patch changes both game meshes
+        self.patch_game()
+        calls = []
+
+        def blender(args, timeout=900):
+            stem = Path(args[2]).stem
+            calls.append(stem)
+            if len(calls) == 2:
+                Path(args[3]).write_bytes(b"half")
+                raise RuntimeError("Blender died")
+            Path(args[3]).write_bytes(b"new import " + stem.encode())
+            return {"meshes": [], "armatures": []}
+        with mock.patch("mrforge.mesh.run_blender", blender), mock.patch.object(T, "require", lambda n: T.entry(n)):
+            self.assertEqual(self.cli("rebase", "--project", str(self.root))[0], 1)
+            from mrforge.rebase import stale_parts
+            self.assertIn("unfinished rebase", stale_parts(self.root, self._names()[1]))  # mrforge build refuses it
+            code, d = self.cli("rebase", "--project", str(self.root))
+        self.assertEqual(code, 0, d)
+        stems = sorted([f"SK_1061_{SKIN}", f"SK_1061_{SKIN}_Lobby"])
+        self.assertEqual((len(calls), sorted(set(calls))), (3, stems))  # the finished mesh is not imported twice
+        # the second run reports what the first one did
+        self.assertEqual(len(d["data"]["meshes"]["reimported"]), 2)
+        self.assertEqual(sum("must be redone" in w for w in d["warnings"]), 2)
+        self.assertEqual(len(d["data"]["meshes"]["backups"]), 2)
+        self.assertFalse(list(mdir.glob("*.importing.blend")))
+        baks = {p.name.split(".pre-")[0]: p.read_bytes() for p in mdir.glob("*.pre-*.blend")}
+        self.assertEqual(baks, {s: b"edited " + s.encode() for s in stems})
+        self.assertEqual(stale_parts(self.root, self._names()[1]), {})
+
+    def _rebase(self, fail=()):
+        """rebase with a Blender double; `fail`: stems whose import breaks."""
+        from unittest import mock
+
+        from mrforge import tools as T
+
+        def blender(args, timeout=900):
+            stem = Path(args[2]).stem
+            if args[0] == "import":
+                if stem in fail:
+                    Path(args[3]).write_bytes(b"half")
+                    raise RuntimeError("Blender died")
+                Path(args[3]).write_bytes(b"import " + stem.encode() + Path(args[2]).read_bytes()[:40])
+            return {"meshes": [], "armatures": []}
+        with mock.patch("mrforge.mesh.run_blender", blender), mock.patch.object(T, "require", lambda n: T.entry(n)):
+            return self.cli("rebase", "--project", str(self.root))
+
+    def test_no_edit_is_lost_between_two_tries_or_two_patches(self):
+        mdir, _ = self._with_own_mesh()
+        game, lobby = f"SK_1061_{SKIN}", f"SK_1061_{SKIN}_Lobby"
+
+        def survive(data):
+            return [p.name for p in mdir.glob("*.blend") if p.read_bytes() == data]
+
+        def change():
+            for f in (mdir / "vanilla").rglob("*.uemodel"):
+                f.write_bytes(b"another build")
+            pend = self.root / "work" / "rebase-pending.json"
+            if pend.is_file():  # as if the next export brought other bytes than the last import
+                d = json.loads(pend.read_text(encoding="utf-8"))
+                d["meshes"]["imported"] = {k: "x" for k in d["meshes"]["imported"]}
+                pend.write_text(json.dumps(d), encoding="utf-8")
+        change()
+        self.patch_game()
+        self.assertEqual(self._rebase(fail=(game, lobby))[0], 1)
+        self.assertTrue(survive(b"edited " + game.encode()))
+        (mdir / f"{game}.blend").write_bytes(b"edited between two tries")
+        self.assertEqual(self._rebase(fail=(lobby,))[0], 1)
+        self.assertEqual(survive(b"edited between two tries"), [f"{game}.pre-{CL}-2.blend"])
+        self.assertTrue(survive(b"edited " + game.encode()))
+        (mdir / f"{game}.blend").write_bytes(b"redone on the second build")
+        change()
+        self.patch_game(CL + 2000)  # the next patch comes before the rebase finished
+        code, d = self._rebase()
+        self.assertEqual(code, 0, d)
+        for data in (b"edited " + game.encode(), b"edited between two tries", b"redone on the second build",
+                     b"edited " + lobby.encode()):
+            self.assertEqual(len(survive(data)), 1, data)
+        self.assertEqual(self.cli("rebase", "--project", str(self.root))[1]["data"]["up_to_date"], True)
+
+    def test_a_missing_old_export_is_not_taken_for_an_unchanged_mesh(self):
+        import shutil
+        game, lobby = f"SK_1061_{SKIN}", f"SK_1061_{SKIN}_Lobby"
+        mdir, _ = self._with_own_mesh()
+        shutil.rmtree(mdir / "vanilla")
+        self.patch_game()
+        self.assertEqual(self._rebase(fail=(game, lobby))[0], 1)
+        self.assertFalse(list(mdir.glob("*.importing.blend")))
+        self.assertEqual(self.cli("build", "--project", str(self.root))[1]["errors"][0]["code"], "PROJECT_BUILD_STALE")
+        code, d = self._rebase()
+        self.assertEqual(code, 0, d)
+        self.assertEqual(len(d["data"]["meshes"]["reimported"]), 2)
+
+    def test_a_blend_without_a_record_counts_as_edited(self):
+        mdir, _ = self._with_own_mesh()
+        (mdir / f"SK_1061_{SKIN}.vanilla.json").unlink()
+        for f in (mdir / "vanilla").rglob("*.uemodel"):
+            f.write_bytes(b"old build")
+        self.patch_game()
+        self.assertEqual(self._rebase()[0], 0)
+        self.assertTrue((mdir / f"SK_1061_{SKIN}.pre-{CL}.blend").is_file())
+
+    def test_exporting_every_mesh_of_an_old_project_asks_for_the_rebase(self):
+        self.cli("mesh", "export", "--lobby", "--project", str(self.root))
+        self.patch_game()
+        code, d = self.cli("mesh", "export", "--lobby", "--project", str(self.root))
+        self.assertEqual(d["errors"][0]["code"], "PROJECT_BUILD_STALE")
+
+    def test_an_edited_mesh_the_patch_removed_stops_before_any_write(self):
+        self._with_own_mesh()
+        fv = json.loads((self.paks / "fake_vanilla.json").read_text(encoding="utf-8"))
+        gone = next(p for p in fv["packages"] if p.endswith(f"SK_1061_{SKIN}_Lobby.uasset"))
+        del fv["packages"][gone]
+        (self.paks / "fake_vanilla.json").write_text(json.dumps(fv), encoding="utf-8")
+        self.patch_game()
+        state = {p: p.read_bytes() for p in self.root.rglob("*.json")}
+        code, d = self.cli("rebase", "--project", str(self.root))
+        self.assertEqual(d["errors"][0]["code"], "REBASE_PACKAGE_GONE")
+        self.assertEqual(state, {p: p.read_bytes() for p in self.root.rglob("*.json")})
 
     def test_non_vanilla_archive_refused(self):
         os.environ["FAKE_MCP_ARCHIVE"] = "SomeMod_9999999_P.utoc"
@@ -170,6 +332,20 @@ class BindPose(ForgeCase):
         b = self._bones()
         b[1]["position"] = [0, -0.67, 110.0]
         self.assertIn("pelvis", compare_bind(self._bones(), b)[0])
+
+
+class Morphs(__import__("unittest").TestCase):
+    def test_vertices_moved_by_every_morph(self):
+        from mrforge.mesh import compare_morphs, readback_problem
+        bad = {"targets": 45, "moved_in_every": 2844, "min_cm": 1.2, "max_cm": 2.8, "slots": {"MI_Body": 2844}}
+        probs = compare_morphs({"targets": 45, "moved_in_every": 0}, bad)
+        self.assertEqual(len(probs), 1)
+        self.assertIn("2844 vertices move in every one of the 45 morphs", probs[0])
+        self.assertTrue(readback_problem(probs[0]).startswith("morph targets:"))
+        self.assertEqual(readback_problem("root: scale"), "bind pose: root: scale")
+        self.assertEqual(compare_morphs(bad, bad), [])  # vanilla does it too
+        self.assertEqual(compare_morphs({}, {**bad, "targets": 2}), [])  # two morphs can share a vertex honestly
+        self.assertEqual(compare_morphs({}, {}), [])
 
 
 class Normals(ForgeCase):

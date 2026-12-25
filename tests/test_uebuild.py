@@ -96,6 +96,17 @@ class Refs(unittest.TestCase):
         self.assertEqual(unresolved_slots(broken), ["MI_1061303_Equip_03"])
 
 
+class PhysicsReference(unittest.TestCase):
+    def test_a_lost_physics_reference_stops_before_the_cook(self):
+        from mrforge import uebuild
+        refs = {"physics": "/Game/X/SK_X_PhysicsAsset"}
+        uebuild.require_physics(refs, {"physics_bound": True}, "a/SK_X.uasset")
+        uebuild.require_physics({"physics": None}, {}, "a/SK_X.uasset")
+        with self.assertRaises(Exception) as cm:
+            uebuild.require_physics(refs, {"physics_bound": False, "warnings": []}, "a/SK_X.uasset")
+        self.assertEqual(cm.exception.code, "UE_PHYSICS_REFERENCE_LOST")
+
+
 class Project(ForgeCase):
     with_game = False
 
@@ -177,4 +188,9 @@ class BuiltMeshReferences(ForgeCase):
         self.assertFalse(check["ok"])
         self.assertIn(f"skeleton reference {moved} exists neither", check["problems"][0])
         self.assertEqual((code, vcode, rule["status"]), (1, 1, "fail"))
+        code, d = self.cli("deploy", cwd=self.root)  # the files are complete, the mesh in them is wrong
+        self.assertEqual((code, d["errors"][0]["code"]), (1, "BUILD_REJECTED"))
+        self.assertIn(moved, d["errors"][0]["message"])
+        self.assertEqual(self.built_with([self.SKELETON])[2], 0)  # a good build clears it
+        self.assertFalse((self.root / "dist" / "build-state.json").exists())
         self.assertIn(f"skeleton reference {moved} exists neither", rule["detail"])

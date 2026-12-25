@@ -17,14 +17,14 @@ def skin_line(m: dict) -> str:
     return " ".join(x for x in (str(m["skin_id"]), hero, skin) if x)
 
 
-def run(root: Path) -> dict:
+def run(root: Path, accept_failed: str | None = None) -> dict:
     root = Path(root)
     m = P.manifest(root)
     tr = built_files(root, m)
     missing = [p.name for p in tr.values() if not p.is_file()]
     if missing:
         raise ForgeError("NOT_BUILT", f"missing {missing}", "mrforge build && mrforge validate")
-    require_finished(root)
+    accepted = require_finished(root, accept_failed)
     entries: list[tuple[str, bytes]] = []
     for p in tr.values():
         # Inside the zip the triple sits in a folder named like the mod, so a mod manager keeps it together.
@@ -36,4 +36,4 @@ def run(root: Path) -> dict:
     out = root / "dist" / f"{m['pak_name']}-{m['version']}.zip"
     write_zip(out, entries)
     return {"zip": str(out), "sha256": sha256_file(out), "entries": [e[0] for e in entries],
-            "size": out.stat().st_size}
+            "size": out.stat().st_size, **({"accepted_failed_check": accept_failed} if accepted else {})}

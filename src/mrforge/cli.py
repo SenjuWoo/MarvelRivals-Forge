@@ -14,7 +14,7 @@ import traceback
 from pathlib import Path
 
 from . import __version__
-from .util import ForgeError, UsageError, redact
+from .util import ForgeError, UsageError, fname_split, redact
 
 
 class Out:
@@ -415,14 +415,20 @@ def cmd_conflicts(args, out):
         pk = _project_packages(root)
         if not pk:
             out.warn("the project names no packages yet (nothing extracted or built)")
+        from .deploy import deploy_folder, other_copies
         mods = [x for x in mods if not is_own_deploy(x["folder"], m["id"])]
+        copies = other_copies(lay["mods_dir"], m["id"])
+        if len(copies) > 1:
+            out.warn(f"this mod is in ~mods {len(copies)} times: {copies}; only one of them loads")
         mine = own_path(m["id"], m["pak_name"])
         rows = conflicts(mods, pk, mine)
         lost = losing(rows)
         if lost:
             out.warn(f"{len(lost)} package(s) predicted to load from another mod ({WINNER_BASIS}): "
                      f"{[r['package'].rsplit('/', 1)[-1] for r in lost[:5]]}; to see yours, move "
-                     f"{sorted({r['predicted_winner'].split('/')[0] for r in lost})[:5]} out of ~mods and relaunch")
+                     f"{sorted({r['predicted_winner'].split('/')[0] for r in lost})[:5]} out of ~mods and relaunch"
+                     + (f". Deploying again puts yours in {deploy_folder(m['id'])}, which can change this"
+                        if deploy_folder(m["id"]) != mine.split("/")[0] else ""))
         return _bound({"project": str(root), "packages": len(pk), "ours": mine, "conflicts": _trim_providers(rows, args)},
                       "conflicts", args, "mrforge conflicts --mine --full")
     rows = _trim_providers(conflicts(mods), args)
@@ -682,7 +688,8 @@ def cmd_phys(args, out):
             names |= set(load_json(root / lk["physics"][k]["vanilla_json"]).get("NameMap", []))
         # Region bones are the body rig's known soft-tissue joints; vanilla in-match assets rarely name them yet.
         known = {x for r in args.region or [] for alt in PH.REGION_RIGS.get(r, []) for x in alt["chain"]}
-        unknown = [b for b in roots if b not in names and b not in known]
+        # a bone like Tail_3 is in the name map as Tail
+        unknown = [b for b in roots if b not in names and fname_split(b)[0] not in names and b not in known]
         if unknown:
             out.warn(f"{unknown} not referenced by the vanilla asset: check the exact bone name (mrforge mesh blend + "
                      "Blender, or FModel); a wrong name simulates nothing")
@@ -917,12 +924,12 @@ def cmd_validate(args, out):
 
 def cmd_package(args, out):
     from .package import run
-    return run(_project(args))
+    return run(_project(args), args.accept_failed)
 
 
 def cmd_variant(args, out):
     from .variant import run
-    d = run(_project(args), args.default, args.option or [], args.description)
+    d = run(_project(args), args.default, args.option or [], args.description, args.accept_failed)
     out.warn(d.pop("warnings", []))
     out.gaps.append("load tier: each option triple must be looked at in game (swap in options/<name>/, then mrforge check-load --confirm)")
     return d
@@ -932,7 +939,8 @@ def cmd_deploy(args, out):
     from . import deploy as D
     if args.status:
         return D.status()
-    d = D.deploy(_project(args), args.prefix, args.game)
+    d = D.deploy(_project(args), args.prefix, args.game, accept_failed=args.accept_failed)
+    out.warn(d.pop("warnings"))
     out.gaps.append("load tier: start the game and look at the skin, then mrforge check-load --confirm \"<what you saw>\"")
     return d
 
@@ -981,9 +989,14 @@ def cmd_checkload(args, out):
         if args.confirm:
             raise
     d = run(args.id, root, args.game, args.confirm, args.tier)
+    out.warn(d.pop("warnings", []))
     if not args.confirm:
         out.gaps.append("load/gameplay are recorded only from your observation: mrforge check-load --confirm \"<note>\"")
     return d
+
+
+ACCEPT_HELP = ("take a build whose own mesh read-back failed (BUILD_REJECTED) after you looked into it; "
+               "deploy keeps the reason in its receipt")
 
 
 # --- parser -----------------------------------------------------------------
@@ -1048,7 +1061,7 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--refresh", action="store_true", help="re-scan instead of using the scan cache")
     s.add_argument("--full", action="store_true", help="every mod with its path and flags (large)")
     s = add("conflicts", cmd_conflicts, "packages provided by more than one mod (or by deployed mods and this project), "
-                                        "with the predicted load-order winner (assumption A3, unverified in game)")
+                                        "with the predicted load-order winner (rule measured from Project Galacta's mount list)")
     s.add_argument("--mine", action="store_true", help="compare the current project with deployed mods")
     s.add_argument("--full", action="store_true", help="every overlapping package (the global scan can be large)")
 
@@ -1248,14 +1261,17 @@ def parser() -> argparse.ArgumentParser:
                    help="cook edited meshes even when mesh check finds problems (bones, slots, seams that tear)")
     s = add("validate", cmd_validate, "rules over the built mod; evidence tiers")
     s.add_argument("--quick", action="store_true", help="skip the round-trip extraction")
-    add("package", cmd_package, "byte-identical zip of the built triple for a mod manager (same triple in, same zip out)")
+    s = add("package", cmd_package, "byte-identical zip of the built triple for a mod manager (same triple in, same zip out)")
+    s.add_argument("--accept-failed", metavar="WHY", help=ACCEPT_HELP)
     s = add("variant", cmd_variant, "one zip (byte-identical for the same triples): default triple at the root + options/<name>/ swap-in triples")
     s.add_argument("--default", help="folder with the default triple (default: the project's built triple in dist/)")
     s.add_argument("--option", action="append", metavar="NAME=DIR",
                    help="alternate triple folder -> options/NAME/ (repeatable; DIR holds a built .utoc/.ucas/.pak)")
     s.add_argument("--description", help="text for the README.txt (default: the manifest description)")
+    s.add_argument("--accept-failed", metavar="WHY", help=ACCEPT_HELP)
     s = add("deploy", cmd_deploy, "copy the mod into ~mods/<prefix>-mrforge-<id>/")
-    s.add_argument("--prefix", help="folder prefix (default ZZZ, sorts after mod-manager folders)")
+    s.add_argument("--prefix", help="folder prefix (default 000: the earlier-sorted ~mods folder wins)")
+    s.add_argument("--accept-failed", metavar="WHY", help=ACCEPT_HELP)
     s.add_argument("--status", action="store_true", help="list deployed forge mods")
     s = add("undeploy", cmd_undeploy, "remove a deployed forge mod (receipt-listed files only)")
     s.add_argument("id", nargs="?")

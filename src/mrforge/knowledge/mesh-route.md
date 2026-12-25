@@ -75,7 +75,12 @@ Rules
 Body-shape op: `mesh inflate` moves each vertex away from (factor > 1) or toward (< 1) the bone's head by
 `(factor - 1) x weight`, where weight is the vertex's weight on the bone and its children. Bones, weights, slots
 and shape-key deltas stay as they are, so `mesh check` passes. Every edit is logged in `work/mesh/edits.json`;
-`mesh blend --force` re-imports vanilla.
+`mesh blend --force` re-imports vanilla for every mesh of the project, edited ones included.
+
+Hiding a prop (a mesh that must draw nothing): put every vertex on the root bone and shape the mesh into a needle
+about 30 cm long and 0.05 mm wide, hanging down from the root. Scaled to a speck of a few mm it gets no physics body
+in Unreal; the build then binds an empty placeholder at the vanilla path, or stops with UE_PHYSICS_REFERENCE_LOST
+before the cook, where the needle needs neither.
 
 One container: `mrforge build` puts edited meshes and any texture, material and physics edits into one mod (packed
 with UAssetTool when meshes are present). It cooks only meshes whose `.blend` differs from the import;
@@ -105,7 +110,10 @@ Sculpting beyond `mesh inflate` (field-proven on 1020800 "Perky Mantis", 2026-12
   weights, UVs and shape keys interpolate, and a changed vertex count is fine (V-MESH matches normals by position).
 - Normals: keep vanilla custom normals where nothing moved; for moved/new vertices use area-weighted face normals
   within ~1.6 local edge lengths, skipping faces > 60 deg off; set with normals_split_custom_set.
-- Shape keys: give the basis and every key layer the same offset (morph deltas unchanged).
+- Shape keys: give the basis and every key layer the same offset (morph deltas unchanged). `bm.verts.new(co, example)`
+  copies the example's key positions, so the new vertex gets the same step in every morph and is pulled away in game
+  whenever one plays: set `v[layer] = v.co` in every shape layer. `mesh check`, the build and V-MESH fail when more
+  vertices than in vanilla move in every morph.
 - Weights of fitted cloth and new parts: interpolate from the closest body triangle, never copy the nearest vertex;
   prune influences only on edited regions and leave the head's stock weights untouched (`mrforge knowledge
   quality`, rule 4).

@@ -8,7 +8,7 @@ Commands
   inflate <in.blend> <spec.json> [out.blend]         scale the skin around bones by their weights, save (in place)
   render <spec.json>                                 textured/posed/close-up workbench renders per spec (never saves)
   render <in.blend> <out_prefix> [focus_bone]        legacy: front + side renders (<prefix>_front.png, _side.png)
-  bones <addon_parent> <file.uemodel>                raw reference-skeleton transforms (position, rotation, scale)
+  bones <addon_parent> <file.uemodel>                raw reference-skeleton transforms, vertices moved by every morph
   normals <addon_parent> <a.uemodel> <b.uemodel>     per-corner normal deviation of b from a (degrees)
 Every command prints one line `MRFORGE_JSON:{...}`.
 """
@@ -35,7 +35,63 @@ def summary() -> dict:
             bones = [{"name": b.name, "parent": b.parent.name if b.parent else None} for b in ob.data.bones]
             h = hashlib.sha256(json.dumps(bones).encode()).hexdigest()
             arms.append({"name": ob.name, "bone_count": len(bones), "bones": bones, "hierarchy_sha256": h})
-    return {"meshes": meshes, "armatures": arms, "vertex_colors": vertex_colors()}
+    return {"meshes": meshes, "armatures": arms, "vertex_colors": vertex_colors(), "morphs": moved_in_every_morph()}
+
+
+MORPH_EPS = 1e-5  # metres (0.001 cm)
+
+
+def moved_in_every_morph() -> dict:
+    """{"targets", "moved_in_every", "min_cm", "max_cm", "slots": {slot: vertices}}: vertices with an offset in every
+    shape key (mesh.py compare_morphs)."""
+    import numpy as np
+    out = {"targets": 0, "moved_in_every": 0, "slots": {}}
+    low, high = [], []
+    for ob in [o for o in bpy.data.objects if o.type == "MESH" and o.data.shape_keys]:
+        keys = ob.data.shape_keys.key_blocks
+        n = len(ob.data.vertices)
+        if len(keys) < 2 or not n:
+            continue
+        base, co = np.empty(n * 3), np.empty(n * 3)
+        least = np.full(n, np.inf)
+        for kb in keys[1:]:
+            kb.relative_key.data.foreach_get("co", base)
+            kb.data.foreach_get("co", co)
+            least = np.minimum(least, np.linalg.norm((co - base).reshape(-1, 3), axis=1))
+        hit = np.nonzero(least > MORPH_EPS)[0]
+        out["targets"] = max(out["targets"], len(keys) - 1)
+        if not len(hit):
+            continue
+        out["moved_in_every"] += int(len(hit))
+        low.append(float(least[hit].min()))
+        high.append(float(least[hit].max()))
+        names = [s.material.name if s.material else s.name for s in ob.material_slots]
+        bad, per = set(hit.tolist()), {}
+        for p in ob.data.polygons:
+            for v in p.vertices:
+                if v in bad:
+                    per.setdefault(names[p.material_index] if p.material_index < len(names) else "?", set()).add(v)
+        for slot, vs in sorted(per.items(), key=lambda x: -len(x[1])):
+            out["slots"][slot] = out["slots"].get(slot, 0) + len(vs)
+    if low:
+        out["min_cm"], out["max_cm"] = round(min(low) * 100, 4), round(max(high) * 100, 4)
+    return out
+
+
+def moved_in_every_target(morphs) -> dict:
+    """moved_in_every_morph for the MORPHTARGETS of a .uemodel (deltas in centimetres, only moved vertices listed)."""
+    least = None
+    for m in morphs:
+        cur = {}
+        for d in m.deltas:
+            size = sum(float(x) ** 2 for x in d.position) ** 0.5
+            if size > MORPH_EPS * 100:
+                cur[int(d.vertex_index)] = size
+        least = cur if least is None else {v: min(s, cur[v]) for v, s in least.items() if v in cur}
+    out = {"targets": len(morphs), "moved_in_every": len(least or {})}
+    if least:
+        out["min_cm"], out["max_cm"] = round(min(least.values()), 4), round(max(least.values()), 4)
+    return out
 
 
 def vertex_colors() -> dict:
@@ -578,7 +634,8 @@ def main(argv):
         model = parse_body(header, body)
         res = {"bones": [{"name": b.name, "parent": int(b.parent_index), "position": [float(x) for x in b.position],
                           "rotation": [float(x) for x in b.rotation], "scale": [float(x) for x in b.scale]}
-                         for b in model.skeleton.bones]}
+                         for b in model.skeleton.bones],
+               "morphs": moved_in_every_target(model.lods[0].morphs) if model.lods else {}}
     elif cmd == "normals":
         import math
         from mathutils import kdtree

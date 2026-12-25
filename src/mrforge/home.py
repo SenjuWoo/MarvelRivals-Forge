@@ -10,7 +10,8 @@ from .util import load_json, save_json
 
 SUBDIRS = ("tools", "cache/usmap", "cache/index", "cache/vanilla", "logs", "receipts")
 _MADE: set[str] = set()
-DEFAULT_CONFIG = {"game": None, "projects_root": None, "deploy_prefix": "ZZZ"}
+DEFAULT_PREFIX = "000"  # sorts before the AAA-..ZZZ- folders of a mod manager: the earlier path wins (mods.py)
+DEFAULT_CONFIG = {"game": None, "projects_root": None, "deploy_prefix": DEFAULT_PREFIX}
 
 
 def forge_root() -> Path:
@@ -38,16 +39,15 @@ def home(create: bool = True) -> Path:
 
 
 def config() -> dict:
-    cfg = dict(DEFAULT_CONFIG)
-    cfg.update(load_json(home() / "config.json", {}))
-    return cfg
+    saved = load_json(home() / "config.json", {})
+    if saved.get("deploy_prefix") == "ZZZ":  # the default until 1.12.0, which setup wrote into the file unasked
+        del saved["deploy_prefix"]
+    return {**DEFAULT_CONFIG, **saved}
 
 
 def save_config(updates: dict) -> dict:
-    cfg = config()
-    cfg.update(updates)
-    save_json(home() / "config.json", cfg)
-    return cfg
+    save_json(home() / "config.json", {**load_json(home() / "config.json", {}), **updates})  # no defaults: they can change
+    return config()
 
 
 def projects_root() -> Path:

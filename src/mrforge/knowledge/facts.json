@@ -205,10 +205,10 @@
     },
     {
       "id": "load.order",
-      "statement": "Among mods providing the same package, the later-sorted folder is assumed to win.",
-      "tier": "reported",
-      "source": "community practice; unverified (assumption A3)",
-      "date": "2026-11-15"
+      "statement": "Among mods providing the same package, the higher _<n>_P number wins ((100 * n) mod 2^32 as pak order), then the earlier-sorted path, ignoring case.",
+      "tier": "verified-local",
+      "source": "mount order printed in Galacta.log by Project Galacta 1.7.1 (263 mods in five number groups); not measured without Galacta",
+      "date": "2026-12-25"
     },
     {
       "id": "load.resolution",

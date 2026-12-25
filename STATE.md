@@ -1,9 +1,9 @@
 # STATE
 
-Version: 1.12.0, released and installed on this PC. History: CHANGELOG.md and git tags; evidence: VALIDATION.md.
-Updated: 2026-12-23
+Version: 1.13.0, released and installed on this PC. History: CHANGELOG.md and git tags; evidence: VALIDATION.md.
+Updated: 2026-12-25
 Last known good: v1.12.0 (e64a6f4), published 2026-12-23. Rollback: v1.11.0 (4000a25).
-Game build verified: 1.1.4228930 (Season 11.5, patch of 2026-12-17; retoc-rivals-cli 4.3.0).
+Game build verified: 1.1.4265000 (packages read back from it; 1.1.4228930 for the selftests and cooks).
 
 ## Goal
 
@@ -27,7 +27,7 @@ pinned tools, facts from the installed game, build -> validate -> package -> dep
 ## Not done / open limits
 
 - In game: nothing built on 4190311 or 4228930 has been looked at; butt/thigh springs and in-match chains never looked at.
-- Load-order winner rule (assumption A3) unproven; `conflicts` labels its `predicted_winner` as such.
+- Load-order rule measured with Project Galacta mounting the mods only (PLAN A3).
 - In-game chest "bump" on a 1032304 field mod unsolved; owner accepted the mod as-is (VALIDATION.md field reports).
 - LOD0-only cooked meshes, no animation route, no Galacta authoring, Wwise metadata-FX stride unverified, Unreal
   failure paths only success-tested (PLAN ideas F1-F5).
@@ -36,8 +36,8 @@ pinned tools, facts from the installed game, build -> validate -> package -> dep
 
 ## NEXT ACTION
 
-Before the next change: `python tools/verify.py --live` and one rendered `mesh preview` of a lobby mesh (1.12.0 was
-released on CI's offline gate). The open PLAN rows need the owner (A3 isolation test, in-game look on the current
+Before the next change, with the game closed: `python tools/verify.py --live`, `mrforge selftest mesh --lobby` and one rendered `mesh preview` of a lobby mesh. The open
+PLAN rows need the owner (load order without Galacta, in-game look on the current
 build, clean, old projects; the projects under `projects/` are still on build 4159728 and are rebased only if kept).
 After the next game patch: `mrforge doctor` (DOCTOR_USMAP), `mrforge sync`, `mrforge index`, `mrforge rebase` in each project, `python tools/verify.py --live`. Tool pin
 updates: `upstreams.json` (checked by the bundle's update watch), then `tools.lock.json` (tag + both hashes),

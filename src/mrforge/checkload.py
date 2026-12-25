@@ -10,8 +10,8 @@ import time
 from pathlib import Path
 
 from . import project as P
-from .deploy import receipt_path
-from .game import find_game, loader
+from .deploy import STALE_FIX, STALE_WHY, _built_for, receipt_path
+from .game import find_game, loader, version
 from .knowledge import errors
 from .util import ForgeError, load_json, sha256_file
 
@@ -66,6 +66,10 @@ def run(mod_id: str | None, root: Path | None, game_arg=None, confirm: str | Non
            "look_for": ["open the hero in the lobby with this skin equipped",
                         "the changed area shows the edit (compare build/preview/sheet.png)",
                         "play one match or practice range: no missing textures, no crash"]}
+    cl, built = version(groot)["changelist"], _built_for(rec) if rec else None
+    if rec and built != cl:
+        out["warnings"] = [f"the deployed files were built for game build {built or 'unknown'}, the game is {cl}: {STALE_WHY} "
+                           f"({STALE_FIX})"]
     if confirm:
         if not root:
             raise ForgeError("NO_PROJECT", "--confirm records into a project", "run inside the project or pass --project")

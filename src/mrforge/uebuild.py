@@ -190,6 +190,15 @@ def unresolved_slots(refs: dict) -> list[str]:
     return [x["slot"] for x in refs["materials"] if not x["path"] and not x.get("null_in_vanilla")]
 
 
+def require_physics(refs: dict, rep: dict, pkg: str) -> None:
+    """Stops before the cook (minutes) when the imported mesh lost the physics asset vanilla names."""
+    if refs.get("physics") and not rep.get("physics_bound"):
+        raise ForgeError("UE_PHYSICS_REFERENCE_LOST", f"{Path(pkg).stem}: Unreal did not bind {refs['physics']} to the "
+                         f"imported mesh ({'; '.join(rep.get('warnings', [])) or 'no reason given'})",
+                         f"see {logs_dir()}; a hidden prop needs about 30 cm of length to get a physics body "
+                         "(mrforge knowledge mesh-route)")
+
+
 def _cook_one(root: Path, groot: Path, pkg: str, usmap: Path, stage: Path, postprocess: str | None = None) -> dict:
     with ue_project_lock(root):
         return _cook_one_locked(root, groot, pkg, usmap, stage, postprocess)
@@ -240,6 +249,7 @@ def _cook_one_locked(root: Path, groot: Path, pkg: str, usmap: Path, stage: Path
     if not rep.get("slot_order_matches"):
         raise ForgeError("UE_SLOT_ORDER", f"imported slots {rep.get('slots')} != vanilla {rep.get('vanilla_slots')}",
                          "keep material slots in vanilla order in Blender (mrforge mesh check)")
+    require_physics(refs, rep, pkg)
     # Versioned (tagged) cook on purpose: an -unversioned cook writes properties by stock UE's class schema, which
     # differs from the game's, so the game's mappings misread it (verified). UAssetTool converts the tagged cook to
     # the game's unversioned layout and injects FSkeletalMaterial gameplay tags while packing.

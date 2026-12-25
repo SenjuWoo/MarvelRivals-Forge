@@ -59,8 +59,8 @@ the files load. It does not prove the mod looks right in motion. The rules below
     for real detail).
 11. **Physics-only iteration.** Retuning chains or springs needs only `build` + `validate` + `deploy` (minutes, no
     sculpt, no variant zip; `package` for a test zip). Before tuning, run `mrforge conflicts --mine`: every rival
-    `Post_<skin>_Physics` provider is a suspect, because which one the game loads is unproven (it reports a
-    predicted winner by folder sort, assumption A3). Isolation test first: the owner moves the rival folders out of
+    `Post_<skin>_Physics` provider is a suspect, and `ours_wins: false` means the
+    game loads the other mod's (`mrforge knowledge loading-and-anticheat`). Isolation test first: the owner moves the rival folders out of
     `~mods` and relaunches (two minutes), then tune.
 12. **When the owner says nothing changed, stop sculpting.** Rest and posed renders are not the in-game shape: five
     versions of one field mod "fixed" a junction from clay renders while the complaint was the in-game form (1032304,
@@ -77,7 +77,8 @@ the files load. It does not prove the mod looks right in motion. The rules below
 15. **Hiding a part: keep one tiny face per slot, do not collapse it.** A hidden part scaled to a speck puts tens of
     thousands of vertices inside a fraction of a millimetre; `mesh check` handles it (1.10.0+), but the cook still
     carries the dead geometry. Delete the faces and keep one ~0.5 mm triangle per slot (the slot must keep a face or
-    Unreal drops it), the way the forge itself keeps LOD-only slots.
+    Unreal drops it), the way the forge itself keeps LOD-only slots. A whole mesh that must draw nothing (a prop) needs
+    length instead: `mrforge knowledge mesh-route`, "Hiding a prop".
 
 ## Uncovered body from a clothed donor (second field round on 1032304, five rejected rounds before this order)
 
@@ -189,7 +190,7 @@ The rest-pose preview hides exactly the faults that get a mod rejected. Before `
 - A material parameter the instance does not override needs `mat set --add`; some parents may not accept it.
 - Vanilla leg-raise shape keys are deltas for the vanilla thigh: extreme poses can pinch on a much thicker one.
 - Another installed mod that ships the same physics asset conflicts (V-CONFLICT and `conflicts --mine` name it and the
-  predicted winner); the later folder name wins by sort order, unconfirmed in game (assumption A3).
+  predicted winner): higher `_<n>_P` number first, then the earlier folder name.
 - In-game chest "bump", unsolved (field mod on Squirrel Girl 1032304, 0.6.0-0.6.4, 2026-12-11; accepted as-is). In
   game the chest reads as two cones/bumps attached to the body instead of round volumes. Rest-pose renders of the
   shipped blend read round from every angle and the measured profile is globe-like (radius peaks at 40-50% of the

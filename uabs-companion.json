@@ -52,7 +52,7 @@
   "platforms": [
    "windows"
   ],
-  "notes": "Makes, checks, packages and deploys Marvel Rivals skin mods: texture recolors and retextures, material tints and glow, body-shape and outfit mesh edits through Blender and Unreal Engine 5.3.2, jiggle/hair/cloth physics (in-match chains and lobby springs) and custom sounds without Wwise. Every command prints one JSON object. Facts come from the installed game build; it writes to the game folder only through mrforge deploy, into its own ZZZ-mrforge-<id> folder. Install.ps1 creates .venv in the checkout and puts mrforge on the user PATH; Install.ps1 -Skills copies the marvelrivals-forge skill. Start with mrforge doctor, then mrforge plan \"<task>\". An opt-in stdio MCP bridge (python forge_mcp.py) ships with the checkout; nothing registers or starts it (capabilities.mcp stays false).",
+  "notes": "Makes, checks, packages and deploys Marvel Rivals skin mods: texture recolors and retextures, material tints and glow, body-shape and outfit mesh edits through Blender and Unreal Engine 5.3.2, jiggle/hair/cloth physics (in-match chains and lobby springs) and custom sounds without Wwise. Every command prints one JSON object. Facts come from the installed game build; it writes to the game folder only through mrforge deploy, into its own 000-mrforge-<id> folder. Install.ps1 creates .venv in the checkout and puts mrforge on the user PATH; Install.ps1 -Skills copies the marvelrivals-forge skill. Start with mrforge doctor, then mrforge plan \"<task>\". An opt-in stdio MCP bridge (python forge_mcp.py) ships with the checkout; nothing registers or starts it (capabilities.mcp stays false).",
   "launch": [
    {
     "name": "mrforge",

@@ -258,7 +258,8 @@ def run_export(c, sid: str, paths: list[str], mode: str, code: str, fix: str, ta
             shutil.rmtree(Path(st["outputDirectory"]), ignore_errors=True)
 
 
-def export(root: Path, lobby: bool = False, game_arg=None, names: list[str] | None = None) -> dict:
+def export(root: Path, lobby: bool = False, game_arg=None, names: list[str] | None = None, rebasing: bool = False) -> dict:
+    """Export the named (or body) meshes and record them in work/mesh/export.json next to the ones already there."""
     root = Path(root)
     m = P.manifest(root)
     groot, _ = find_game(game_arg)
@@ -268,6 +269,12 @@ def export(root: Path, lobby: bool = False, game_arg=None, names: list[str] | No
     missing = [t for t in targets if not I.exists(idx, t)]
     if missing:
         raise ForgeError("MESH_NOT_IN_BUILD", f"not in build {cl}: {missing}", "mrforge skin inspect <id> lists the meshes")
+    old = load_json(root / "work" / "mesh" / "export.json", {})
+    now = {t.lower() for t in targets}
+    kept = [x for x in old.get("meshes", []) if x["package"].lower() not in now]
+    if old.get("meshes") and not rebasing and old.get("changelist") not in (None, cl):
+        raise ForgeError("PROJECT_BUILD_STALE", f"{[Path(x['package']).stem for x in old['meshes']][:6]} were exported for game "
+                         f"build {old['changelist']}, the game is {cl}", "mrforge rebase, then mrforge mesh export again")
     usmap, key = _fmodel_prereqs(groot)
     dest = root / "work" / "mesh" / "vanilla"
     t0 = time.time()
@@ -298,10 +305,12 @@ def export(root: Path, lobby: bool = False, game_arg=None, names: list[str] | No
                                  f"({len(files)} other files)", "mrforge doctor (fmodel-mcp version, mapping); "
                                  "then mrforge mesh export again")
             results.append({"package": t, "archive": arch[0], "files": len(files), "uemodel": uemodel})
-    rec = {"changelist": cl, "exported": time.strftime("%Y-%m-%dT%H:%M:%S"), "meshes": results,
+    fresh = {x["package"].lower(): x for x in results}
+    rows = [fresh.pop(x["package"].lower(), x) for x in old.get("meshes", [])] + list(fresh.values())
+    rec = {"changelist": cl, "exported": time.strftime("%Y-%m-%dT%H:%M:%S"), "meshes": rows,
            "seconds": round(time.time() - t0, 1)}
     save_json(root / "work" / "mesh" / "export.json", rec)
-    return rec
+    return {**rec, **({"kept_from_before": [Path(x["package"]).stem for x in kept]} if kept else {})}
 
 
 # --- Blender leg --------------------------------------------------------------
@@ -844,9 +853,31 @@ def compare_bind(vanilla: list[dict], built: list[dict], pos_tol: float = 0.05, 
     return probs
 
 
-def raw_bones(uemodel: Path) -> list[dict]:
+def raw_mesh(uemodel: Path) -> dict:
+    """{"bones": reference skeleton, "morphs": moved_in_every_morph counts} read from a .uemodel."""
     addon = T.tool_dir(T.require("ueformat-blender"))
-    return run_blender(["bones", str(addon), str(uemodel)])["bones"]
+    return run_blender(["bones", str(addon), str(uemodel)])
+
+
+MORPHS_MIN = 3  # with one or two morph targets a vertex can honestly move in all of them
+MORPH_FIX = ("give those vertices no offset in the shape keys (new vertices copied from others keep the source's key "
+             "positions: in bmesh set v[layer] = v.co for every shape layer; moves outside edit mode must move every key)")
+
+
+def compare_morphs(vanilla: dict, current: dict) -> list[str]:
+    """Vertices that move in every morph target, more than vanilla has. No real morph set does that: it is what new
+    vertices with copied shape-key positions leave, and the game pulls them away whenever any morph is active."""
+    n, was = current.get("moved_in_every", 0), vanilla.get("moved_in_every", 0)
+    if current.get("targets", 0) < MORPHS_MIN or n <= was:
+        return []
+    where = "".join(f"; {k} {v}" for k, v in list(current.get("slots", {}).items())[:4])
+    return [f"morph targets: {n} vertices move in every one of the {current['targets']} morphs (vanilla {was}), by "
+            f"{current.get('min_cm', 0):g} to {current.get('max_cm', 0):g} cm{where}: they are pulled out of place "
+            f"whenever a morph plays; {MORPH_FIX}"]
+
+
+def readback_problem(text: str) -> str:
+    return text if text.startswith(("normals:", "morph targets:")) else f"bind pose: {text}"
 
 
 def export_from_mod(utoc: Path | None, packages: list[str], dest: Path, game_arg=None, mode: str = "converted",
@@ -1052,7 +1083,8 @@ def bind_check(root: Path, utoc: Path, packages: list[str], game_arg=None) -> di
         elif pkg not in built:
             out[pkg] = ["mesh did not export from the built mod"]
         else:
-            out[pkg] = compare_bind(raw_bones(vanilla[pkg]), raw_bones(built[pkg]))
+            van, got = raw_mesh(vanilla[pkg]), raw_mesh(built[pkg])
+            out[pkg] = compare_bind(van["bones"], got["bones"]) + compare_morphs(van.get("morphs", {}), got.get("morphs", {}))
             out[pkg] += normals_problem(normal_stats(vanilla[pkg], built[pkg]))
     return out
 
@@ -1166,6 +1198,11 @@ def check(root: Path) -> tuple[dict, bool]:
                 save_json(root / "work" / "mesh" / (um.stem + ".vanilla.json"), van)
             cprobs, cwarns = compare_colors(van["vertex_colors"], cur["vertex_colors"])
             probs += cprobs
+        if edited and compare_morphs({}, cur.get("morphs", {})):  # only a suspect needs vanilla's own count
+            if "morphs" not in van:
+                van["morphs"] = run_blender(["summary", str(vanilla_blend(root, um))]).get("morphs", {})
+                save_json(root / "work" / "mesh" / (um.stem + ".vanilla.json"), van)
+            probs += compare_morphs(van["morphs"], cur["morphs"])
         entry = {"mesh": um.stem, "problems": probs,
                  "triangles": sum(x["triangles"] for x in cur["meshes"]),
                  "vanilla_triangles": sum(x["triangles"] for x in van["meshes"])}

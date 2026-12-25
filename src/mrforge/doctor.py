@@ -157,6 +157,12 @@ def game_checks(game_arg, flagged_scan: bool = True) -> tuple[list[dict], dict]:
                           "mrforge clean --apply removes the ones whose process has exited (links only; the game files stay)"))
     except OSError:
         pass
+    from .deploy import STALE_FIX, STALE_WHY, stale_deploys
+    old = stale_deploys(info["changelist"])
+    out.append(_c("deployed_builds", "warn" if old else "ok",
+                  f"{len(old)} deployed forge mod(s) not built for game build {info['changelist']}: "
+                  + ", ".join(f"{x['mod']} ({x['built_for'] or 'build not recorded'})" for x in old[:10]) + f"; {STALE_WHY}"
+                  if old else "every deployed forge mod was built for the installed game build", STALE_FIX if old else ""))
     if info["running"]:
         out.append(_c("game_running", "warn", "the game is running", "close it before deploy/undeploy"))
     if flagged_scan:

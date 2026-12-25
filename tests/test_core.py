@@ -188,7 +188,7 @@ class Home(ForgeCase):
         h = home()
         for s in ("tools", "cache/usmap", "cache/index", "logs", "receipts"):
             self.assertTrue((h / s).is_dir(), s)
-        self.assertEqual(config()["deploy_prefix"], "ZZZ")
+        self.assertEqual(config()["deploy_prefix"], "000")
         save_config({"deploy_prefix": "ZZY"})
         self.assertEqual(config()["deploy_prefix"], "ZZY")
 
@@ -779,3 +779,56 @@ class PackageReadme(unittest.TestCase):
         # a skin title that only shares the hero's first letters keeps the hero
         self.assertEqual(skin_line({"skin_id": "2", "hero": "Thor", "skin": "Thorough"}), "2 Thor Thorough")
         self.assertEqual(skin_line({"skin_id": "3", "hero": "Thor", "skin": "Thor"}), "3 Thor")
+
+
+class DepotRequest(unittest.TestCase):
+    def test_the_token_goes_to_the_api_only_and_never_along_a_redirect(self):
+        import os
+        from unittest import mock
+
+        from mrforge import sync as S
+        with mock.patch.dict(os.environ, {"GITHUB_TOKEN": "", "GH_TOKEN": " tok-for-this-test "}):
+            self.assertEqual(S.api_token(), "tok-for-this-test")
+        with mock.patch.dict(os.environ, {"GITHUB_TOKEN": "two\nlines-for-this-test", "GH_TOKEN": ""}):
+            self.assertIsNone(S.api_token())  # http.client would quote it in its error
+        r = S.request(S.LIST_URL, "tok-for-this-test")
+        self.assertEqual(r.unredirected_hdrs.get("Authorization"), "Bearer tok-for-this-test")
+        self.assertNotIn("Authorization", r.headers)
+        for url in (S.AES_URL, "https://api.github.com.example.org/x"):
+            self.assertFalse(S.request(url, "tok-for-this-test").has_header("Authorization"))
+
+    def test_expired_token_falls_back_and_a_used_up_limit_names_the_token(self):
+        import io
+        import os
+        import urllib.error
+        from unittest import mock
+
+        from mrforge import sync as S
+        seen = []
+
+        def urlopen(req, timeout=0):
+            seen.append(req.has_header("Authorization"))
+            if seen[-1]:
+                raise urllib.error.HTTPError(req.full_url, 401, "Bad credentials", None, None)
+            return io.BytesIO(b"[]")
+        with mock.patch.dict(os.environ, {"GITHUB_TOKEN": "old-token-for-test"}), mock.patch("urllib.request.urlopen", urlopen):
+            self.assertEqual(S.default_fetch(S.LIST_URL), b"[]")
+        self.assertEqual(seen, [True, False])
+        self.assertIn("GITHUB_TOKEN", S._listing_fix(urllib.error.HTTPError("u", 403, "rate limit exceeded", None, None)))
+        self.assertIn("network", S._listing_fix(OSError("x")))
+
+
+class NumberedNames(unittest.TestCase):
+    def test_names_are_split_like_the_engine_does(self):
+        from mrforge.util import ensure_name, fname_split, full_numbered_names
+        for name, want in (("SK_1042_1042001", ("SK_1042", 1042002)), ("Bone_0", ("Bone", 1)), ("Tail_08", ("Tail_08", 0)),
+                           ("Big_2147483647", ("Big_2147483647", 0)), ("Big_2147483646", ("Big", 2147483647)),
+                           ("L_Breast_01_Jnt", ("L_Breast_01_Jnt", 0)), ("_5", ("_5", 0))):
+            self.assertEqual(fname_split(name), want)
+        d = {"NameMap": ["Known_7"], "v": ["Tail_3", "Known_7"]}
+        for n in ("Tail_3", "Tail_4", "Known_7", "Plain"):
+            ensure_name(d, n)
+        self.assertEqual(d["NameMap"], ["Known_7", "Tail", "Plain"])
+        self.assertEqual(full_numbered_names(d, ["Known_7"]), [])
+        d["NameMap"].append("Tail_3")
+        self.assertEqual(full_numbered_names(d, ["Known_7"]), ["Tail_3"])

@@ -549,8 +549,9 @@ def retarget(root: Path, rel: str) -> dict:
     st = load_state(root)
     ops = load_ops(root)
     old = ops["replace"].get(rel, {})
+    now = {str(mid) for e in st["banks"][rel]["events"].values() for mid in e["primary"]}
     by_label: dict[tuple[str, str], dict] = {}
-    for mid, v in old.items():
+    for mid, v in sorted(old.items(), key=lambda kv: kv[0] not in now):  # a replacement made on this bank is the newer one
         g = by_label.setdefault((record_kind(mid, v), v["for"]), {"rec": None, "silence": False, "media": []})
         if v.get("silence"):
             g["silence"] = True

@@ -10,6 +10,7 @@ re-extracts the same vanilla data for the new build and checks what the patch ch
 """
 from __future__ import annotations
 
+import os
 import shutil
 import time
 from pathlib import Path
@@ -20,6 +21,26 @@ from .extract import load_lock
 from .util import ForgeError, load_json, save_json, sha256_file
 
 
+def pending_path(root: Path) -> Path:
+    """What an unfinished rebase did so far, from its first write until everything is through: the build it left, which
+    export each .blend and which bank each sound replacement comes from, the backups, and the warnings to repeat."""
+    return Path(root) / "work" / "rebase-pending.json"
+
+
+def _pending(root: Path) -> dict:
+    return load_json(pending_path(root), {})
+
+
+def _save(root: Path, pend: dict) -> None:
+    save_json(pending_path(root), pend)
+
+
+def _warn(root: Path, pend: dict, text: str) -> None:
+    if text not in pend["warnings"]:
+        pend["warnings"].append(text)
+        _save(root, pend)
+
+
 def _stale(root: Path, cl: int) -> dict:
     m = P.manifest(root)
     lk = load_lock(root, required=False)
@@ -28,7 +49,11 @@ def _stale(root: Path, cl: int) -> dict:
     have = {"project": m.get("game_changelist"), "packages": lk.get("changelist") if lk.get("packages") else None,
             "meshes": exp.get("changelist") if exp.get("meshes") else None,
             "sounds": st.get("changelist") if st.get("banks") else None}
-    return {k: v for k, v in have.items() if v and v != cl}
+    stale = {k: v for k, v in have.items() if v and v != cl}
+    pend = _pending(root)
+    if pend:  # also when the game went back to the old build meanwhile
+        stale["unfinished rebase"] = pend["from"] or pend["to"]
+    return stale
 
 
 def stale_parts(root: Path, cl: int) -> dict:
@@ -77,7 +102,21 @@ def _drop_from_lock(lk: dict, gone: set[str]) -> None:
             del lk[kind][key]
 
 
-def _packages(root: Path, cl: int, game_arg, warnings: list[str]) -> dict | None:
+def _package_plan(root: Path, cl: int) -> tuple[dict[str, str], set[str]]:
+    """_edited_packages, refused when the patch removed a package this mod edits."""
+    from . import index as I
+    lk = load_lock(root, required=False)
+    hand, edited = _edited_packages(root, lk)
+    idx = I.load(cl)
+    gone_edited = sorted(p for p in lk.get("packages", {}) if p in edited and not I.exists(idx, p))
+    if gone_edited:
+        raise ForgeError("REBASE_PACKAGE_GONE", f"edited assets not in build {cl} any more: {gone_edited[:10]}",
+                         "the patch removed or renamed assets this mod edits; start a new project for the new names "
+                         "(mrforge skin inspect <id> lists them) and redo those edits there")
+    return hand, edited
+
+
+def _packages(root: Path, cl: int, game_arg, pend: dict, hand: dict[str, str], edited: set[str]) -> dict | None:
     from . import extract as E
     from . import index as I
     lk = load_lock(root, required=False)
@@ -85,14 +124,7 @@ def _packages(root: Path, cl: int, game_arg, warnings: list[str]) -> dict | None
     if not before:
         return None
     idx = I.load(cl)
-    hand, edited = _edited_packages(root, lk)
-    gone = [p for p in before if not I.exists(idx, p)]
-    gone_edited = sorted(p for p in gone if p in edited)
-    if gone_edited:
-        raise ForgeError("REBASE_PACKAGE_GONE", f"edited assets not in build {cl} any more: {gone_edited[:10]}",
-                         "the patch removed or renamed assets this mod edits; start a new project for the new names "
-                         "(mrforge skin inspect <id> lists them) and redo those edits there")
-    dropped = sorted(gone)
+    dropped = sorted(p for p in before if not I.exists(idx, p))
     if dropped:
         # Never edited (field report 2026-12-11, S11.5 removed T_1032304_Head_N): the mod does not need them.
         _drop_from_lock(lk, set(dropped))
@@ -100,23 +132,33 @@ def _packages(root: Path, cl: int, game_arg, warnings: list[str]) -> dict | None
         save_json(lock_path(root), lk)
         for p in dropped:
             before.pop(p)
-        warnings.append(f"{len(dropped)} unedited package(s) are not in build {cl} any more and were dropped from "
-                        f"vanilla.lock.json: {dropped[:10]}")
+            pend.get("package_files", {}).pop(p, None)
+        _warn(root, pend, f"{len(dropped)} unedited package(s) are not in build {cl} any more and were dropped from "
+              f"vanilla.lock.json: {dropped[:10]}")
         if not before:
             return {"packages": 0, "changed_in_patch": [], "hand_edits_kept": [], "dropped_unedited": dropped}
-    r = E.run(root, extra=list(before), game_arg=game_arg)
+    seen = pend.setdefault("package_files", {})  # what each package was when its warnings were last written down
+    for p, files in before.items():
+        seen.setdefault(p, files)
+    _save(root, pend)
+    r = E.run(root, extra=list(before), game_arg=game_arg, rebasing=True)
     after = load_lock(root)["packages"]
-    changed = sorted(p for p in before if after.get(p, {}).get("files") != before[p])
-    warnings += [w for w in r["warnings"] if "kept your edited" not in w]
+    changed = sorted(p for p in before if after.get(p, {}).get("files") != seen[p])
+    pend["packages_changed"] = sorted({*pend.get("packages_changed", []), *changed})
+    for w in r["warnings"]:
+        if "kept your edited" not in w:
+            _warn(root, pend, w)
     for p in changed:
         if p in hand:
-            warnings.append(f"{hand[p]}: hand edit kept, but its vanilla changed in the patch; re-check it "
-                            "(or reset it and redo the edit as ops)")
-    return {"packages": len(before), "changed_in_patch": changed, "hand_edits_kept": sorted(hand.values()),
+            _warn(root, pend, f"{hand[p]}: hand edit kept, but its vanilla changed in the patch; re-check it "
+                  "(or reset it and redo the edit as ops)")
+    seen.update({p: after.get(p, {}).get("files") for p in before})
+    _save(root, pend)
+    return {"packages": len(before), "changed_in_patch": pend["packages_changed"], "hand_edits_kept": sorted(hand.values()),
             "dropped_unedited": dropped}
 
 
-def _replay_inflate(root: Path, stem: str, warnings: list[str]) -> list[dict]:
+def _replay_inflate(root: Path, stem: str) -> list[dict]:
     from . import mesh as X
     log = load_json(root / "work" / "mesh" / "edits.json", {"edits": []})
     lobby = stem.endswith("_Lobby")
@@ -133,59 +175,149 @@ def _replay_inflate(root: Path, stem: str, warnings: list[str]) -> list[dict]:
     return done
 
 
-def _meshes(root: Path, game_arg, warnings: list[str]) -> dict | None:
+def _edited_blend(mdir: Path, stem: str) -> bool:
+    """The .blend is not the import mrforge recorded (without a record nobody knows, so it counts as edited)."""
+    blend, van = mdir / f"{stem}.blend", load_json(mdir / f"{stem}.vanilla.json", {})
+    return blend.is_file() and sha256_file(blend) != van.get("blend_sha256")
+
+
+def _keep_blend(mdir: Path, stem: str, old_cl) -> str:
+    """Copy an edited .blend before a new import takes its place; returns the copy's name. A copy that is already there
+    is never written over: other bytes get a name of their own."""
+    blend = mdir / f"{stem}.blend"
+    sha = sha256_file(blend)
+    for f in sorted(mdir.glob("*.blend")):
+        if f.name.startswith(f"{stem}.pre-") and sha256_file(f) == sha:
+            return f.name
+    n, bak = 1, mdir / f"{stem}.pre-{old_cl}.blend"
+    while bak.exists():
+        n += 1
+        bak = mdir / f"{stem}.pre-{old_cl}-{n}.blend"
+    tmp = bak.with_suffix(".copying")
+    shutil.copyfile(blend, tmp)
+    os.replace(tmp, bak)
+    return bak.name
+
+
+def _mesh_plan(root: Path, cl: int) -> dict:
+    """Which exported meshes the new build still has. {"game": [...], "own": [...], "gone": [...]}
+
+    own: packages only the mod has (a copy under its own path, listed in the manifest's `adds` or absent in the old
+    build's index too): nothing to export again, they stay as they are. gone: the patch removed them; an edited one
+    stops the rebase here, before anything is written."""
+    from . import index as I
+    mdir = root / "work" / "mesh"
+    exp = load_json(mdir / "export.json", {})
+    rows = [x["package"] for x in exp.get("meshes", []) if x.get("uemodel")]
+    plan = {"game": [], "own": [], "gone": []}
+    if not rows:
+        return plan
+    idx = I.load(cl)
+    before = I.load(_pending(root).get("meshes", {}).get("from") or exp.get("changelist") or cl, required=False)
+    adds = {I.norm_pkg(a).lower() for a in P.manifest(root).get("adds", [])}
+    for p in rows:
+        if I.exists(idx, p):
+            plan["game"].append(p)
+        elif p.lower() in adds or (before and not I.exists(before, p)):
+            plan["own"].append(p)
+        else:
+            plan["gone"].append(p)
+    lost = [Path(p).stem for p in plan["gone"] if _edited_blend(mdir, Path(p).stem)]
+    if lost:
+        raise ForgeError("REBASE_PACKAGE_GONE", f"edited meshes not in build {cl}: {lost[:10]}",
+                         "if this mod adds them under its own path, list their packages under \"adds\" in mrforge.json "
+                         "and rebase again; if the patch renamed them, start a new project for the new names "
+                         "(mrforge skin inspect <id>)")
+    return plan
+
+
+def _meshes(root: Path, plan: dict, game_arg, pend: dict, cl: int) -> dict | None:
+    """Export the game's meshes again and re-import the ones that changed since their .blend was imported."""
     from . import mesh as X
+    from . import tools as T
     mdir = root / "work" / "mesh"
     exp = load_json(mdir / "export.json", {})
     if not exp.get("meshes"):
         return None
-    old_cl = exp.get("changelist")
-    um = {x["package"]: mdir / "vanilla" / x["uemodel"] for x in exp["meshes"] if x.get("uemodel")}
-    before = {p: sha256_file(f) for p, f in um.items() if f.is_file()}
-    lobby = any(Path(p).stem.endswith("_Lobby") for p in um)
-    X.export(root, lobby=lobby, game_arg=game_arg, names=sorted(um))  # the same meshes as before
-    out = {"meshes": len(um), "changed_in_patch": [], "reimported": [], "replayed": {}, "backups": []}
-    from . import tools as T
+    st = pend.setdefault("meshes", {"from": exp.get("changelist"), "imported": {}, "edited": [], "changed_in_patch": [],
+                                    "reimported": [], "replayed": {}, "backups": []})
+    um = {x["package"]: mdir / "vanilla" / x["uemodel"] for x in exp["meshes"]
+          if x.get("uemodel") and x["package"] in plan["game"]}
+    for pkg, f in um.items():  # which export each .blend comes from (None: gone, unknown); stays until a new import
+        st["imported"].setdefault(pkg, sha256_file(f) if f.is_file() else None)
+    _save(root, pend)
+    if um:
+        X.export(root, game_arg=game_arg, names=sorted(um), rebasing=True)  # the same meshes as before
+    exp = load_json(mdir / "export.json", {})
+    exp["changelist"] = cl
+    exp["meshes"] = [x for x in exp["meshes"] if x["package"] not in plan["gone"]]
+    save_json(mdir / "export.json", exp)
+    if plan["own"]:
+        _warn(root, pend, f"{[Path(p).stem for p in plan['own']][:10]}: not in the game, only in this mod: kept as they "
+              "are; if a mesh they were copied from changed in the patch, copy them again")
+    if plan["gone"]:
+        _warn(root, pend, f"unedited meshes not in build {cl} any more, dropped from work/mesh/export.json: {plan['gone'][:10]}")
     addon = None
     for pkg, f in um.items():
-        if f.is_file() and before.get(pkg) == sha256_file(f):
+        stem, now = Path(pkg).stem, sha256_file(f)
+        if st["imported"].get(pkg) == now:
             continue
-        stem = Path(pkg).stem
-        out["changed_in_patch"].append(pkg)
         blend = mdir / f"{stem}.blend"
-        van = load_json(mdir / f"{stem}.vanilla.json", {})
-        edited = blend.is_file() and van.get("blend_sha256") and sha256_file(blend) != van["blend_sha256"]
-        if edited:
-            bak = mdir / f"{stem}.pre-{old_cl}.blend"
-            shutil.copyfile(blend, bak)
-            out["backups"].append(bak.name)
+        bak = None
+        if _edited_blend(mdir, stem):
+            bak = _keep_blend(mdir, stem, st["from"])
+            st["backups"] = sorted({*st["backups"], bak})
+            st["edited"] = sorted({*st["edited"], stem})  # a stop after the import must not skip the replay
+        _save(root, pend)
         addon = addon or T.tool_dir(T.require("ueformat-blender"))
-        res = X.run_blender(["import", str(addon), str(f), str(blend)])
+        new = mdir / f"{stem}.importing.blend"  # an import that fails leaves the old file alone
+        try:
+            res = X.run_blender(["import", str(addon), str(f), str(new)])
+            os.replace(new, blend)
+        finally:
+            new.unlink(missing_ok=True)
         save_json(mdir / f"{stem}.vanilla.json",
                   {**{k: res[k] for k in ("meshes", "armatures")}, "blend_sha256": sha256_file(blend)})
-        out["reimported"].append(blend.name)
-        if edited:
-            out["replayed"][stem] = _replay_inflate(root, stem, warnings)
-            warnings.append(f"{stem}: the patch changed this mesh; scripted edits were replayed on the new mesh, "
-                            f"hand edits made in Blender must be redone (old file: work/mesh/{stem}.pre-{old_cl}.blend)")
-    return out
+        if stem in st["edited"]:
+            st["replayed"][stem] = _replay_inflate(root, stem)
+        st["imported"][pkg] = now
+        st["changed_in_patch"] = sorted({*st["changed_in_patch"], pkg})
+        st["reimported"] = sorted({*st["reimported"], blend.name})
+        if stem in st["edited"]:
+            old = [n for n in st["backups"] if n.startswith(f"{stem}.pre-")]
+            _warn(root, pend, f"{stem}: the patch changed this mesh; scripted edits were replayed on the new mesh, "
+                  f"hand edits made in Blender must be redone (old file: work/mesh/{bak or old[-1]})")
+        _save(root, pend)
+    return {"meshes": len(um), **{k: st[k] for k in ("changed_in_patch", "reimported", "replayed", "backups")},
+            "own_kept": plan["own"], "dropped_unedited": plan["gone"]}
 
 
-def _sounds(root: Path, groot: Path, cl: int, warnings: list[str]) -> dict | None:
+def _sounds(root: Path, groot: Path, cl: int, pend: dict) -> dict | None:
     st = SN.load_state(root, required=False)
     if not st.get("banks"):
         return None
     m = P.manifest(root)
-    before = {rel: b["sha256"] for rel, b in st["banks"].items()}
-    r = SN.extract_banks(root, groot, cl, m["skin_id"], list(before))
-    warnings += r["warnings"]
+    # bank -> the bytes its replacements point into; moves only when they were pointed at the new ones
+    aimed = pend.setdefault("banks", {})
+    for rel, b in st["banks"].items():
+        aimed.setdefault(rel, b["sha256"])
+    _save(root, pend)
+    r = SN.extract_banks(root, groot, cl, m["skin_id"], list(aimed))
+    for w in r["warnings"]:
+        _warn(root, pend, w)
     st = SN.load_state(root)
-    changed = sorted(rel for rel in before if st["banks"].get(rel, {}).get("sha256") != before[rel])
-    retargeted = {rel: SN.retarget(root, rel) for rel in changed if SN.load_ops(root)["replace"].get(rel)}
-    for rel, res in retargeted.items():
-        for g in res["lost"]:
-            warnings.append(f"{rel}: {g} is not in the patched bank; its replacement was dropped (mrforge sound list)")
-    return {"banks": len(before), "changed_in_patch": changed, "retargeted": retargeted}
+    done = pend.setdefault("banks_changed", {})
+    for rel in sorted(aimed):
+        now = st["banks"].get(rel, {}).get("sha256")
+        if now == aimed[rel]:
+            continue
+        res = SN.retarget(root, rel) if SN.load_ops(root)["replace"].get(rel) else None
+        for g in (res or {}).get("lost", []):
+            _warn(root, pend, f"{rel}: {g} is not in the patched bank; its replacement was dropped (mrforge sound list)")
+        done[rel] = res or done.get(rel)
+        aimed[rel] = now
+        _save(root, pend)
+    return {"banks": len(aimed), "changed_in_patch": sorted(done), "retargeted": {k: v for k, v in done.items() if v}}
 
 
 def rebase(root: Path, game_arg=None) -> dict:
@@ -201,16 +333,24 @@ def rebase(root: Path, game_arg=None) -> dict:
     require_usmap(cl)
     load_index(cl)
     t0 = time.time()
-    warnings: list[str] = []
+    plan = _mesh_plan(root, cl)  # everything that can be refused is refused before the first write
+    hand, edited = _package_plan(root, cl)
+    pend = _pending(root) or {"from": P.manifest(root).get("game_changelist"), "warnings": []}
+    pend["to"] = cl
+    _save(root, pend)
+    out = {"from": sorted(set(stale.values())), "to": cl,
+           "packages": _packages(root, cl, game_arg, pend, hand, edited),
+           "meshes": _meshes(root, plan, game_arg, pend, cl),
+           "sounds": _sounds(root, groot, cl, pend),
+           "seconds": round(time.time() - t0, 1), "warnings": pend["warnings"],
+           "next": "mrforge build, then mrforge validate (and look in game again: a patch can change how a mod shows)"}
+    # Last: a rebase that stopped leaves the project on its old build. Each part's own record (vanilla.lock.json,
+    # export.json, the sound state) moves when that part is through, because it says what is on disk.
     m = P.manifest(root)
     old = m.get("game_changelist")
     m["game_changelist"] = cl
-    m.setdefault("rebased", []).append({"from": old, "to": cl, "date": time.strftime("%Y-%m-%d")})
+    if old != cl:
+        m.setdefault("rebased", []).append({"from": old, "to": cl, "date": time.strftime("%Y-%m-%d")})
     P.save_manifest(root, m)
-    out = {"from": sorted(set(stale.values())), "to": cl,
-           "packages": _packages(root, cl, game_arg, warnings),
-           "meshes": _meshes(root, game_arg, warnings),
-           "sounds": _sounds(root, groot, cl, warnings),
-           "seconds": round(time.time() - t0, 1), "warnings": warnings,
-           "next": "mrforge build, then mrforge validate (and look in game again: a patch can change how a mod shows)"}
+    pending_path(root).unlink(missing_ok=True)
     return out

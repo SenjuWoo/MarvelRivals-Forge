@@ -71,12 +71,13 @@ def select(idx: dict, skin_id: str, textures: list[str] | None, materials: bool,
 
 
 def run(root: Path, textures: list[str] | None = None, materials: bool = False, all_: bool = False,
-        extra: list[str] | None = None, vfx: bool = False, game_arg=None, physics: bool = False) -> dict:
+        extra: list[str] | None = None, vfx: bool = False, game_arg=None, physics: bool = False,
+        rebasing: bool = False) -> dict:
     m = P.manifest(root)
     groot, _ = find_game(game_arg)
     lay = layout(groot)
     cl = version(groot)["changelist"]
-    if m.get("game_changelist") and m["game_changelist"] != cl:
+    if m.get("game_changelist") and m["game_changelist"] != cl and not rebasing:
         raise ForgeError("PROJECT_BUILD_STALE", f"project was created for build {m['game_changelist']}, game is {cl}",
                          "mrforge rebase  (re-extracts this project's vanilla data for the installed build, keeps edits)")
     usmap = require_usmap(cl)
@@ -138,6 +139,7 @@ def run(root: Path, textures: list[str] | None = None, materials: bool = False, 
             if name in lk["textures"] and work.is_file() and sha256_file(work) != lk["textures"][name]["png_sha256"]:
                 warnings.append(f"{name}: kept your edited work PNG")
             else:
+                work.parent.mkdir(parents=True, exist_ok=True)  # a tidied project has no work/ folders left
                 shutil.copyfile(png, work)
             lk["textures"][name] = {"package": tp, "width": info.get("width"), "height": info.get("height"),
                                     "format": info.get("format"), "mips": info.get("mips"),
@@ -158,6 +160,7 @@ def run(root: Path, textures: list[str] | None = None, materials: bool = False, 
                 continue
             key = _mat_key(mp, m["skin_id"])
             work = Path(root) / "work" / "materials" / (key.replace("/", "__") + ".json")
+            work.parent.mkdir(parents=True, exist_ok=True)
             if key in lk["materials"] and work.is_file() and sha256_file(work) != lk["materials"][key]["json_sha256"]:
                 warnings.append(f"{key}: kept your edited work JSON")
             else:
