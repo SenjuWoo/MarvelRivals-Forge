@@ -323,6 +323,12 @@ def cmd_skin(args, out):
         out.warn(f"{len(ov)} packages of this skin are overridden by deployed mods")
     if d.get("deep", {}).get("shared_from_other_skins"):
         out.warn("materials reference assets of other skin ids: editing those changes other skins too")
+    if d.get("deep", {}).get("textures_other_skins_use"):
+        out.warn("other skins use some of this skin's textures (textures_other_skins_use): mrforge tex own <texture> gives "
+                 "this skin its own copy (not extracted yet: mrforge extract --package <its path>)")
+    if d.get("deep", {}).get("recolours_drawing_this_mesh"):
+        out.warn(f"{', '.join(d['deep']['recolours_drawing_this_mesh'])} draw this skin's mesh: a mesh mod shows on them with "
+                 "their own textures (mrforge mat copy-to <skin>)")
     return d
 
 
@@ -518,6 +524,9 @@ def cmd_tex(args, out):
         return X.sheet(root, lk, args.names or None)
     if a == "reset":
         return {"reset": X.reset(root, lk, args.texture)}
+    if a == "own":
+        from .share import own_texture
+        return own_texture(root, args.texture, args.name, args.skin)
     if a == "hue":
         op = {"op": "hue", "shift": args.shift}
     elif a == "tint":
@@ -550,21 +559,28 @@ def cmd_tex(args, out):
 
 def cmd_mat(args, out):
     from . import mat as M
-    from .util import load_json
     root = _project(args)
     lk = _lock(root)
     if args.action == "list":
         keys = M.resolve_keys(lk, args.material) if args.material else sorted(lk["materials"])
-        ops = M.load_ops(root)["materials"]
-        res = []
-        added = M.load_ops(root)["added"]
+        every = M.load_ops(root)
+        ops, added, res = every["materials"], every["added"], []
         docs: dict = {}  # each material JSON loaded once for every sibling lookup
         for k in keys:
-            d = docs.get(k) or load_json(root / lk["materials"][k]["work_json"])
+            try:
+                d = docs.get(k) or M.base_json(root, lk, k)
+                M.params(d)
+            except M.ForgeError as e:  # one broken material must not hide the others
+                out.warn(f"{k}: {e.message}. {e.fix}")
+                res.append({"material": k, "error": e.message})
+                continue
             docs[k] = d
             can = M.addable(d, M.siblings(root, lk, k, d, docs))
             res.append({"material": k, "parent": M.parent(d), "params": M.params(d), "edits": ops.get(k, {}),
                         "added": added.get(k, {}),
+                        **({"copy_of": every["copies"][k]} if k in every["copies"] else {}),
+                        **({"own_textures": [new.rsplit("/", 1)[1] for _, new in every["textures"][k]]}
+                           if every["textures"].get(k) else {}),
                         "addable": [{"name": n, "type": s["type"], "from": s["from"]} for n, s in can.items()
                                     if n not in added.get(k, {})]})
         out.gaps.append("addable = parameters sibling instances of the same parent override (their ExpressionGUID is "
@@ -582,6 +598,11 @@ def cmd_mat(args, out):
         return {"set": done, "next": "mrforge build, then mrforge validate"}
     if args.action == "reset":
         return {"reset": M.reset(root, lk, args.material)}
+    if args.action == "copy-to":
+        from .share import copy_materials
+        d = copy_materials(root, args.skin, args.game)
+        out.warn(d.pop("warnings"))
+        return d
     raise UsageError("unknown mat action", "mrforge mat --help")
 
 
@@ -1122,6 +1143,11 @@ def parser() -> argparse.ArgumentParser:
     t.add_argument("image", help="PNG")
     t.add_argument("--keep-size", action="store_true",
                    help="keep the image's own size (default: resize to the size the game package declares, tex list)")
+    t = ts.add_parser("own", description="give this skin its own copy of a texture, so other skins that use it stay as "
+                                         "they are; edits made so far move to the copy")
+    t.add_argument("texture")
+    t.add_argument("--name", help="name of the copy, e.g. T_MyMod_Body_D (default: made from the mod and texture name)")
+    t.add_argument("--skin", help="for a recolour skin prepared with mat copy-to: only its materials use the copy")
     for name, sp in ts.choices.items():
         sp.set_defaults(fn=cmd_tex, cmdname=f"tex {name}")
 
@@ -1136,8 +1162,11 @@ def parser() -> argparse.ArgumentParser:
     t.add_argument("--add", action="store_true",
                    help="append the override when the instance does not have it yet (mat list: addable; identity from a "
                         "sibling instance of the same parent, else a zero ExpressionGUID)")
-    t = ms.add_parser("reset", description="drop edits for a material")
+    t = ms.add_parser("reset", description="drop edits for a material (values, own textures, copy-to)")
     t.add_argument("material")
+    t = ms.add_parser("copy-to", description="make another skin's materials copies of this skin's (a recolour without a mesh "
+                                             "of its own draws the mesh this mod replaces)")
+    t.add_argument("skin", help="7-digit skin id; mrforge skin inspect lists the skins without a mesh")
     for name, sp in ms.choices.items():
         sp.set_defaults(fn=cmd_mat, cmdname=f"mat {name}")
 
@@ -1336,7 +1365,7 @@ def main(argv: list[str] | None = None) -> int:
         args.game, args.project = g["game"], g["project"]
         command = getattr(args, "cmdname", command)
         action = getattr(args, "action", None)
-        usage_next = f"mrforge {command}{' ' + action if isinstance(action, str) else ''} --help"
+        usage_next = f"mrforge {command}{' ' + action if isinstance(action, str) and not command.endswith(' ' + action) else ''} --help"
         data = args.fn(args, out)
         code = 1 if out.errors else 0
     except ForgeError as e:

@@ -1,10 +1,10 @@
 ---
 name: marvelrivals-forge
 description: Make, check, package and deploy Marvel Rivals skin mods (recolors, retextures, logos, skin tone, material tints and glow, body-shape and outfit mesh edits, jiggle/hair/cloth physics, custom weapon/ability/hero-select sounds) with the mrforge CLI. Use for any Marvel Rivals mod, .pak/.utoc/.ucas, ~mods, skin id, texture, material, mesh, physics or sound edit request, and for Project Galacta, the Skin Swapper, Skin VFX or a GAL_ModSkinConfig request.
-version: 1.13.0
+version: 1.14.0
 ---
 
-# MarvelRivals-Forge (mrforge 1.13.0)
+# MarvelRivals-Forge (mrforge 1.14.0)
 
 Every command prints JSON `{ok, data, errors[{code,message,fix}], warnings, gaps}`; exit 0/1/2 (usage)/3
 (environment). Follow `errors[].fix` (a usage error also names the `next` command). Commands: `mrforge capabilities`
@@ -31,6 +31,9 @@ Every command prints JSON `{ok, data, errors[{code,message,fix}], warnings, gaps
    its mech; `--mesh <SK_name|glob>` for exactly the named ones, weapons and props included).
 5. Edit:
    - textures: `mrforge tex hue|tint|levels|overlay|replace <texture> ... [--mask m.png]` (never colour-edit `_N`)
+   - other skins share assets (`skin inspect` names them; V-SHARED after the build): `mrforge tex own <texture>` gives
+     this skin its own copy of a shared texture (`mrforge extract --package <path>` first); when you replace the mesh, `mrforge mat copy-to <skin>` for each recolour
+     that draws it, then `mrforge tex own <texture> --skin <skin>` for that recolour's own colours
    - materials: `mrforge mat set <MI> <Param> <value>` (`--add` for a parameter the instance does not override yet;
      `mrforge mat list` shows what can be added)
    - physics: `mrforge phys list`, `mrforge phys add-chain --region chest|butt|thighs` (or `--root <bone>`, repeatable) `--preset jiggle|bouncy|firm`,
@@ -41,7 +44,7 @@ Every command prints JSON `{ok, data, errors[{code,message,fix}], warnings, gaps
    `mrforge mesh check` must pass (bones, slots, and seams that tear under jiggle; `mrforge build` runs it before the
    cook).
 7. `mrforge build` (one container for every edit; cooks only edited meshes), `mrforge validate` (all
-   static/build/package rules pass: V-TEX, V-MAT, V-PHYS, V-MESH as applicable; V-CONFLICT names deployed mods,
+   static/build/package rules pass: V-TEX, V-MAT, V-PHYS, V-MESH as applicable; V-SHARED names other skins that change; V-CONFLICT names deployed mods,
    including other mrforge projects, that ship the same packages or sound banks, and the predicted winner),
    `mrforge conflicts --mine` (not the global `conflicts`: it lists every hero in `~mods`), `mrforge package`.
    Before the owner tests: sha256 of the zip root vs `dist/` vs the deployed folder (settles "is the old version

@@ -7,6 +7,7 @@ from pathlib import Path
 
 from . import index as I
 from . import mat as M
+from . import share as SH
 from .catalog import resolve_skin
 from .game import find_game, layout, version
 from .home import home
@@ -43,6 +44,7 @@ def inspect(skin_text: str, quick: bool = False, game_arg=None, refresh: bool = 
         out["overridden_by_mods"] = {p: owners[p.lower()] for p in (x["path"] for x in pk) if p.lower() in owners}
     except Exception as e:  # advisory; retoc may be missing
         out["overridden_by_mods"] = {"skipped": str(e)}
+    out["hero_skins_without_a_mesh"] = SH.meshless_skins(idx, sid[:4])  # each draws the mesh of another skin
     if quick:
         return out
     out["deep"] = _deep(groot, cl, sid, groups, refresh)
@@ -53,7 +55,9 @@ def _deep(groot: Path, cl: int, sid: str, groups: dict, refresh: bool) -> dict:
     cache = home() / "cache" / "vanilla" / str(cl) / sid
     marker = cache / "inspect.json"
     if marker.is_file() and not refresh:
-        return load_json(marker)
+        known = load_json(marker)
+        if "textures_other_skins_use" in known:  # written since 1.14.0
+            return known
     usmap = require_usmap(cl)
     if cache.exists():
         shutil.rmtree(cache)
@@ -89,6 +93,12 @@ def _deep(groot: Path, cl: int, sid: str, groups: dict, refresh: bool) -> dict:
         except Exception:
             deep["materials"][key] = {"error": "not a material instance"}
     deep["shared_from_other_skins"] = sorted(shared)
+    imported = {t for x in deep["materials"].values() for t in x.get("textures", []) if "/Characters/" in t}
+    every = SH.hero_imports(groot, cl, sid[:4])
+    found = SH.users(every, [I.norm_pkg(t) for t in sorted(imported)])
+    deep["recolours_drawing_this_mesh"] = SH.recolours(every, I.load(cl), sid)
+    deep["textures_other_skins_use"] = {M.game_path(p): [s for s in skins if s != sid] for p, skins in found.items()
+                                        if set(skins) - {sid}}  # paths: tex own and extract --package take them
     r = run_tool("uassettool", ["batch_extract_texture", fwd(raw), fwd(cache / "mip"), "--usmap", fwd(usmap), "--mip", "8"],
                  timeout=1800)
     for t in parse_batch_textures(r["stdout"] + r["stderr"]):

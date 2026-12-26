@@ -22,6 +22,7 @@ from .mods import WINNER_BASIS, conflicts, is_own_deploy, own_path, parse_filter
 from .sync import require_usmap
 from .tools import run_tool
 from .uat import extract_vanilla, parse_extract_texture, pattern_for
+from .share import own_copies
 from .util import ForgeError, full_numbered_names, fwd, load_json, sha256_file
 
 LEAK_CLASSES = ("skeleton", "physics")
@@ -75,9 +76,10 @@ def run(root: Path, game_arg=None, deep: bool = True) -> tuple[dict, bool]:
     idx = I.load(lk["changelist"])
     adds = {I.norm_pkg(a).lower() for a in m.get("adds", [])}
     unknown = [p for p in pkgs if not I.exists(idx, p) and p.lower() not in adds]
+    own = sum(not I.exists(idx, p) and p.lower() in adds for p in pkgs)
     res.append(_r("V-PATHS", "fail" if (unknown or not pkgs) else "pass",
                   (f"not in vanilla build {lk['changelist']}: {unknown[:10]}" if unknown else
-                   f"{len(pkgs)} packages, all vanilla paths") if pkgs else "container lists no packages", "static"))
+                   f"{len(pkgs)} packages, all vanilla paths" + (f" but {own} of the mod's own (adds)" if own else "")) if pkgs else "container lists no packages", "static"))
     # Deliberate edits of the skin's post-process AnimBlueprint (physics route) are not placeholder leaks.
     allow = {I.norm_pkg(a).lower() for a in m.get("allow", []) + receipt.get("physics_edits", [])}
     leaks = [p for p in pkgs if (I.classify(p) in LEAK_CLASSES or "placeholder" in p.lower()) and p.lower() not in allow]
@@ -94,6 +96,7 @@ def run(root: Path, game_arg=None, deep: bool = True) -> tuple[dict, bool]:
     if deep:
         res += _roundtrip(root, m, lk, pkgs, groot)
         res += _schema_rule(root, tr[".utoc"], idx, pkgs, groot, lk["changelist"])
+        res += _shared_rule(root, m, lk, idx, pkgs, groot, allow)
         if mesh_route:
             res.append(_mesh_rule(root, groot, utoc, receipt, lk["changelist"]))
         if "sound" in receipt.get("routes", []):
@@ -258,7 +261,9 @@ def _roundtrip(root: Path, m: dict, lk: dict, pkgs: list[str], groot: Path) -> l
                 continue
             jd_ = load_json(j)
             want = M.load_ops(root)["materials"].get(k, {})
-            probs = M.verify(jd_, k, want)
+            probs = M.verify(jd_, k, want) + M.check_imports(root, lk, k, jd_)
+            probs += [f"{k}: imports {n}, which only this mod has and the container does not hold"
+                      for n in sorted(own_copies(lk, M.package_refs(jd_))) if not (tmp / "raw" / lk["textures"][n]["package"]).is_file()]
             mprob += probs
             if not probs:
                 got = {p["name"]: p["value"] for p in M.params(jd_)}
@@ -306,6 +311,63 @@ def _roundtrip(root: Path, m: dict, lk: dict, pkgs: list[str], groot: Path) -> l
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     return out
+
+
+def _shared_rule(root: Path, m: dict, lk: dict, idx: dict, pkgs: list[str], groot: Path, allow: set[str]) -> list[dict]:
+    """V-SHARED: other skins of the hero that change with this mod: they use a texture it replaces, or they draw the mesh
+    it replaces with their own colour textures, which are laid out for the game's mesh."""
+    from . import share as SH
+    sid = str(m["skin_id"])
+    hero = sid[:4]
+    tex = [p for p in pkgs if I.classify(p) == "texture" and I.exists(idx, p) and p.lower() not in allow]
+    mesh = [p for p in pkgs if I.classify(p) == "mesh" and Path(p).stem.startswith(f"SK_{hero}") and f"/{sid}/" in p
+            and p.lower() not in allow]
+    if not tex and not mesh:
+        return []
+    try:
+        imports = SH.hero_imports(groot, lk["changelist"], hero)
+        key = {r["package"].lower(): n for n, r in lk.get("textures", {}).items()}
+        users = {key.get(p.lower(), M.game_path(p)): skins for p, skins in SH.users(imports, tex).items()}
+        shared = {t: [s for s in skins if s != sid] for t, skins in users.items() if set(skins) - {sid}}
+        copies = {lk["materials"][k]["package"].lower() for k in M.load_ops(root)["copies"] if k in lk.get("materials", {})}
+        fitted = copies & {p.lower() for p in pkgs}
+        slots = {s: SH.counterparts(idx, sid, s) for s in SH.recolours(imports, idx, sid)} if mesh else {}
+        bare = [s for s, c in slots.items() if not c or any(p.lower() not in fitted for p in c)]
+        odd = {s: n for s, c in slots.items() if s not in bare and (n := len(SH.body_materials(idx, s)) - len(c))}
+    except Exception as e:  # advisory: the mod itself is fine
+        return [_r("V-SHARED", "skip", f"other skins not checked: {getattr(e, 'message', e)}", "package")]
+    parts, fix = [], []
+    if shared:
+        rows = [f"{t}: {', '.join(s)}" for t, s in sorted(shared.items())]
+        parts.append(f"{len(rows)} replaced texture(s) are used by other skins, which change too: {'; '.join(rows[:8])}"
+                     + (f" (+{len(rows) - 8})" if len(rows) > 8 else ""))
+        first = sorted(shared)[0]
+        own = next((n for n, r in lk.get("textures", {}).items() if r.get("own_copy_of") == first and r.get("own_for") == sid), None)
+        if own:  # on how many of the materials that import the original in the game
+            path, orig = (M.game_path(lk["textures"][n]["package"]) for n in (own, first))
+            on = sum(any(new == path for _, new in pairs) for pairs in M.load_ops(root)["textures"].values())
+            every = on >= sum(orig.lower() in refs for refs in imports.get(sid, []))
+        if own and every:
+            step = f"this skin draws its own copy {own}: edit that one; mrforge tex reset {first} takes the edits off the shared original"
+        elif own:
+            step = f"mrforge tex own {own} puts this skin's own copy back on every material, then mrforge tex reset {first}"
+        elif sid in users[first]:
+            step = f"mrforge tex own {first} gives this skin its own copy"
+        else:
+            step = f"no material of this skin uses {first}: mrforge tex reset {first} leaves it out"
+        fix.append(step + "; meant to change them all: list the package under \"allow\" in mrforge.json")
+    allowed = f"list {' and '.join(mesh)} under \"allow\" in mrforge.json"
+    if odd:
+        parts.append("recolours fitted to the mesh, except for materials with no counterpart in this skin: "
+                     + ", ".join(f"{s} ({n})" for s, n in odd.items()))
+        fix.append(f"look at {next(iter(odd))} in game (mrforge mat copy-to {next(iter(odd))} names the materials); when it is right: {allowed}")
+    if bare:
+        parts.append(f"recolours without a mesh of their own draw this one with their own colour textures: {', '.join(bare)}")
+        fix.append((f"mrforge mat copy-to {bare[0]}" if slots[bare[0]] else f"{bare[0]} has no material named like one of {sid}, so "
+                    "mat copy-to cannot fit it: look at it in game")
+                   + f"; fitted another way or left on purpose: {allowed}")
+    return [{**_r("V-SHARED", "warn" if parts else "pass", " | ".join(parts) or "no other skin of the hero uses what this mod "
+                  "replaces", "package"), **({"skins": shared, "recolours": bare, "fix": " | ".join(fix)} if parts else {})}]
 
 
 BULK_NAMES = ("T_", "MI_", "M_", "SK_", "SM_")

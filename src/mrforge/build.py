@@ -22,6 +22,7 @@ from pathlib import Path
 from . import mat as M
 from . import phys as PH
 from . import project as P
+from . import share as SH
 from . import snd as SN
 from . import tex as X
 from . import tools as T
@@ -46,8 +47,7 @@ def built_files(root: Path, m: dict) -> dict[str, Path]:
 
 
 def _changed_materials(root: Path, lk: dict) -> list[str]:
-    ops = M.load_ops(root)["materials"]
-    out = set(k for k, v in ops.items() if v and k in lk["materials"])
+    out = {k for k in M.edited_keys(M.load_ops(root)) if k in lk["materials"]}
     for k, rec in lk["materials"].items():
         w = Path(root) / rec["work_json"]
         if w.is_file() and sha256_file(w) != rec["json_sha256"]:
@@ -218,6 +218,13 @@ def _run(root: Path, game_arg=None, force_meshes: bool = False, mesh_check: bool
     refreshed = X.refresh_sources(root, lk) if lk.get("textures") else []
     tex_changed = X.changed(root, lk) if lk.get("textures") else []
     mat_changed = _changed_materials(root, lk)
+    own_used, own_unused = SH.own_in_use(root, lk, mat_changed)
+    unedited = own_used - set(tex_changed)
+    tex_changed = sorted({*tex_changed, *own_used})  # the game has no such texture: edited or not, it ships with its materials
+    for n in tex_changed:
+        if not (root / lk["textures"][n]["work_png"]).is_file():
+            raise ForgeError("WORK_PNG_MISSING", f"{lk['textures'][n]['work_png']} is gone",
+                             f"mrforge tex reset {n} puts the game's picture back")
     phys_changed = _changed_physics(root, lk)
     if not (tex_changed or mat_changed or phys_changed or meshes or snd_changed):
         raise ForgeError("NOTHING_TO_BUILD", "no texture, material, physics asset, mesh or sound differs from vanilla",
@@ -248,7 +255,8 @@ def _run(root: Path, game_arg=None, force_meshes: bool = False, mesh_check: bool
         out = stage / t["package"]
         out.parent.mkdir(parents=True, exist_ok=True)
         png = root / t["work_png"]
-        r = run_tool("uassettool", ["inject_texture", fwd(van), fwd(png), fwd(out), "--usmap", fwd(usmap)], timeout=900)
+        src = X.at_game_size(root, t, root / "build" / "scaled") if name in unedited else png
+        r = run_tool("uassettool", ["inject_texture", fwd(van), fwd(src), fwd(out), "--usmap", fwd(usmap)], timeout=900)
         if r["rc"] != 0 or not out.is_file():
             raise ForgeError("INJECT_FAILED", f"{name}: {(r['stdout'] + r['stderr']).strip()[-400:]}",
                              "check the PNG opens and is RGBA/RGB; rerun mrforge extract if vanilla files are missing")
@@ -258,9 +266,10 @@ def _run(root: Path, game_arg=None, force_meshes: bool = False, mesh_check: bool
             warnings.append(f"{name} lives under another skin id: every skin that uses it changes")
     if tex_changed:
         routes.append("texture")
-        if str(m["skin_id"]).endswith("001") and not all(lk["textures"][n].get("other_skin") for n in tex_changed):
-            warnings.append(f"{m['skin_id']} is the hero's base skin: its recolours can use the same textures and then "
-                            "change too; look at them, or give your textures their own path (mrforge knowledge texture-route)")
+        if str(m["skin_id"]).endswith("001") and not all(lk["textures"][n].get("other_skin")
+                                                         or lk["textures"][n].get("own_copy_of") for n in tex_changed):
+            warnings.append(f"{m['skin_id']} is the hero's base skin: other skins can use the same textures and then change "
+                            "too; validate names them (V-SHARED), mrforge tex own <texture> gives this skin its own")
     mjson = root / "build" / "materials"
     for key in mat_changed:
         rec = lk["materials"][key]
@@ -275,7 +284,8 @@ def _run(root: Path, game_arg=None, force_meshes: bool = False, mesh_check: bool
                              "mrforge mat list to check values; reset with mrforge mat reset")
         want = M.load_ops(root)["materials"].get(key, {})
         probs = _readback(out, usmap,
-                          lambda j, k=key, w=want, v=rec["vanilla_json"]: names_ok(k, v, j) or M.verify(j, k, w))
+                          lambda j, k=key, w=want, v=rec["vanilla_json"]: names_ok(k, v, j) or M.verify(j, k, w)
+                          + M.check_imports(root, lk, k, j))
         if probs:
             raise ForgeError("MAT_READBACK_FAILED", "; ".join(probs[:6]),
                              f"the edit did not survive serialization: mrforge mat reset {key.split('/')[-1]} drops "
@@ -283,8 +293,20 @@ def _run(root: Path, game_arg=None, force_meshes: bool = False, mesh_check: bool
                              "OriginalStructHeader set to null (or copy the vanilla JSON back); report it if it repeats")
         staged.append(rec["package"])
         inputs[P.rel_project(root, jp)] = sha256_file(jp)
-        if rec.get("other_skin"):
+        if rec.get("other_skin") and key not in M.load_ops(root)["copies"]:
             warnings.append(f"{key} lives under another skin id: every skin that uses it changes")
+    gone = [k for k, r in lk["materials"].items() if not (root / r["work_json"]).is_file()]
+    if gone and len(gone) < len(lk["materials"]):  # all of them: a tidied project
+        warnings.append(f"work JSON missing for {', '.join(gone[:6])}: hand edits made there are not in this build (mrforge mat list)")
+    for n in sorted(own_unused & set(tex_changed)):
+        skin = lk["textures"][n].get("own_for")
+        first = f"mrforge mat copy-to {skin}, then " if skin != str(m["skin_id"]) else ""
+        warnings.append(f"no material in this mod uses {n} (a mat reset takes the import back): {first}mrforge tex own {n} puts "
+                        f"it back with its edits; mrforge tex reset {n} drops them")
+    for n in tex_changed:
+        if X.sharing(lk, n):
+            e = X.shared_png(lk, n)
+            warnings.append(f"{e.message}, so one of them has the wrong picture; {e.fix}")
     if mat_changed:
         routes.append("material")
     pjson = root / "build" / "physics"

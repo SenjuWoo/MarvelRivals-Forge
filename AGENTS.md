@@ -44,6 +44,7 @@ cd <project>
 mrforge extract --textures "<glob>" | --materials | --physics | --sounds | --all
 mrforge mesh export --lobby && mrforge mesh blend          # mesh kind (--mesh <SK_name>: one mesh; --from-mod: donor)
 mrforge tex ... / mat set ... / phys add-chain|set|limits ... / mesh inflate ... (or Blender)
+mrforge tex own <texture> / mrforge mat copy-to <skin>    # keep other skins as they are / fit recolours to a new mesh
 mrforge sound list "*left*" / mrforge sound replace <event> <audio file>
 mrforge tex sheet / mrforge mesh preview --pose 35 --jiggle 15 --focus chest --res 800   # read `measure`, then LOOK
 mrforge mesh check && mrforge build && mrforge validate    # fix every fail

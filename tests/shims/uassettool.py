@@ -7,6 +7,7 @@ import base64
 import io
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -47,6 +48,16 @@ def vanilla(paks):
     return json.load(open(Path(paks) / "fake_vanilla.json", encoding="utf-8"))["packages"]
 
 
+def game_path(pkg):
+    return "/Game/" + pkg.removeprefix("Marvel/Content/").removesuffix(".uasset")
+
+
+def name_table(doc):
+    """What the real tool writes for a material: its imported paths are zero-terminated text, numbered ones as their base."""
+    names = [re.sub(r"_[1-9][0-9]*$", "", i["ObjectName"]) for i in doc.get("Imports", [])]
+    return json.dumps({"kind": "material"}).encode() + b"\0" + b"".join(n.encode() + b"\0" for n in names)
+
+
 def write_pkg(out_root, path, meta, files_b64=None):
     base = Path(out_root) / path
     base.parent.mkdir(parents=True, exist_ok=True)
@@ -58,11 +69,11 @@ def write_pkg(out_root, path, meta, files_b64=None):
     kind = meta["kind"]
     if kind == "texture":
         stem.with_suffix(".uasset").write_text(json.dumps({"kind": "texture", "fmt": meta["fmt"], "mips": meta["mips"],
-                                                            "w": meta["w"], "h": meta["h"]}), encoding="utf-8")
+                                                            "w": meta["w"], "h": meta["h"], "path": game_path(path)}), encoding="utf-8")
         stem.with_suffix(".uexp").write_bytes(png_bytes(meta["w"], meta["h"], meta.get("color", [200, 120, 100])))
         stem.with_suffix(".ubulk").write_bytes(b"bulk")
     elif kind in ("material", "json"):
-        stem.with_suffix(".uasset").write_text(json.dumps({"kind": "material"}), encoding="utf-8")
+        stem.with_suffix(".uasset").write_bytes(name_table(meta["json"]))
         stem.with_suffix(".uexp").write_text(json.dumps(meta["json"]), encoding="utf-8")
     else:
         stem.with_suffix(".uasset").write_text(json.dumps(meta), encoding="utf-8")  # a mesh may name its "refs"
@@ -176,7 +187,7 @@ def main(a):
             items = [(u, dst / u.relative_to(src).with_suffix(".png")) for u in sorted(src.rglob("*.uasset"))]
         ok = 0
         for u, png in items:
-            meta = json.loads(u.read_text(encoding="utf-8"))
+            meta = json.loads(u.read_bytes().split(b"\0")[0])
             rel = str(u).replace("/", "\\")
             if meta.get("kind") != "texture":
                 print(f"  {rel} ... SKIP: No Texture2D export found in asset.")
@@ -215,13 +226,29 @@ def main(a):
     if cmd == "to_json":
         src, outdir = Path(a[1]), Path(a[3])
         outdir.mkdir(parents=True, exist_ok=True)
+        head = src.read_bytes().split(b"\0")[0]  # a test may put a bare name table there
+        meta = json.loads(head) if head.startswith(b"{") else {}
+        if meta.get("kind") == "texture":
+            path = meta["path"]
+            (outdir / (src.stem + ".json")).write_text(json.dumps({
+                "FolderName": path, "NameMap": [re.sub(r"_[1-9][0-9]*$", "", x) for x in (path, path.rsplit("/", 1)[1])],
+                "Exports": [{"ObjectName": path.rsplit("/", 1)[1]}], "meta": {k: v for k, v in meta.items() if k != "path"},
+                "pixels": base64.b64encode(src.with_suffix(".uexp").read_bytes()).decode()}), encoding="utf-8")
+            return 0
         (outdir / (src.stem + ".json")).write_text(src.with_suffix(".uexp").read_text(encoding="utf-8"), encoding="utf-8")
         print(f"Asset exported to JSON: {outdir / (src.stem + '.json')}")
         return 0
     if cmd == "from_json":
         js, out = Path(a[1]), Path(a[2])
         out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(json.dumps({"kind": "material"}), encoding="utf-8")
+        doc = json.loads(js.read_text(encoding="utf-8"))
+        if "pixels" in doc:
+            for name in (doc["FolderName"], doc["Exports"][0]["ObjectName"]):
+                assert re.sub(r"_[1-9][0-9]*$", "", name) in doc["NameMap"], f"{name} is not in the name map"
+            out.write_text(json.dumps({**doc["meta"], "path": doc["FolderName"]}), encoding="utf-8")
+            out.with_suffix(".uexp").write_bytes(base64.b64decode(doc["pixels"]))
+            return 0
+        out.write_bytes(name_table(doc))
         out.with_suffix(".uexp").write_text(js.read_text(encoding="utf-8"), encoding="utf-8")
         print("Asset imported from JSON")
         return 0

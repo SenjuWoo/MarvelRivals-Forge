@@ -5,7 +5,7 @@
   flags `Compressed | Indexed`). `dist/receipt.json` records inputs, tool versions and hashes, build and usmap.
 - Never `--obfuscate`, `--strip` or encryption: since Season 11 the game reports such mods.
 - `mrforge validate` rules: V-NAME, V-BUILD, V-FLAGS, V-PATHS, V-LEAK, V-STALE, V-RECEIPT, V-INPUTS, V-TEX, V-MAT,
-  V-SCHEMA, V-NAMES, V-CONFLICT. V-BUILD fails when the last build stopped after it started staging (`dist/build-state.json` says
+  V-SCHEMA, V-NAMES, V-SHARED, V-CONFLICT. V-BUILD fails when the last build stopped after it started staging (`dist/build-state.json` says
   `failed` or `running`: `dist/` still holds the older build); `package`, `deploy` and `variant` then stop with
   BUILD_INCOMPLETE until a build succeeds. When the files are complete but the build's own mesh read-back failed, it
   is marked `rejected` and they stop with BUILD_REJECTED; `--accept-failed "<why>"` on `package`, `variant` and

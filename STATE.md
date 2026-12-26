@@ -1,6 +1,6 @@
 # STATE
 
-Version: 1.13.0, released and installed on this PC. History: CHANGELOG.md and git tags; evidence: VALIDATION.md.
+Version: 1.14.0, being released. History: CHANGELOG.md and git tags; evidence: VALIDATION.md.
 Updated: 2026-12-25
 Last known good: v1.13.0 (4b6ddad), published 2026-12-25. Rollback: v1.12.0 (e64a6f4).
 Game build verified: 1.1.4265000 (packages read back from it; 1.1.4228930 for the selftests and cooks).
@@ -16,7 +16,7 @@ pinned tools, facts from the installed game, build -> validate -> package -> dep
   UE 5.3.2 with the MrforgeAnimTools plugin, `--new-lobby`; `--new-match` for an in-match mesh without one, built,
   not seen in game), mesh (fmodel-mcp export of every body mesh or `--mesh` picks, Blender, UE 5.3.2 import + cook
   one at a time across projects, seam/vertex-colour/bind-pose checks), sound (in-place PCM media in the skin's Wwise banks, pak-only mods),
-  variant zips, rebase after a game patch, Project Galacta detection + knowledge (no Galacta authoring).
+  variant zips, own copies of shared textures and recolour materials (`tex own`, `mat copy-to`, V-SHARED), rebase after a game patch, Project Galacta detection + knowledge (no Galacta authoring).
 - Agent surface: AGENTS.md is the contract; listings brief under 8 KB with `--full`; usage errors carry `next`;
   doctor reports installed-skill drift by content hash.
 - Seen in game by the owner: texture + mesh (v1.0.1), lobby chest springs (v1.1.0), sound beep (v1.2.0).

@@ -30,3 +30,18 @@ mrforge build && mrforge validate
   and the whole export reads back as raw bytes (MI_1032304_Body RoughnessPower, verified). `mrforge build` reads
   every material back at once and stops with MAT_READBACK_FAILED instead of shipping such an asset; V-MAT names an
   unparsed export instead of crashing.
+
+Recolours that draw a replaced mesh
+
+- Many recolours have no mesh of their own: they draw the mesh of the skin they recolour with their own material
+  instances and colour textures. Replace that mesh and those textures land on it with the wrong layout.
+  `skin inspect` lists them (`recolours_drawing_this_mesh`), and V-SHARED names the ones a mesh mod leaves out.
+- The index does not say which mesh a skin draws; the forge tells it by the textures a skin borrows. Counted on five
+  heroes: a recolour of the base skin borrows more than one texture for each material instance (1.9 to 6), other skins
+  without a mesh less than half of one (eyes, masks). It is a strong hint, not proof: look at the skin in game.
+- `mrforge mat copy-to <skin>` makes the recolour's instances copies of this skin's finished ones, slot by slot; it then
+  looks like this skin. The copies follow later `mat set` edits of the originals, and values set on a copy stay its own.
+  `without_a_counterpart` lists slots of this skin the recolour has no instance for: the mesh brings those itself.
+- For the recolour's own colours: `mrforge tex own <texture> --skin <skin>`, then `tex hue` or `tex replace` on that copy.
+  `<texture>` is one this skin uses, not one of the recolour's old ones.
+  Its old colour textures (`its_colour_textures`) show the colours it had.

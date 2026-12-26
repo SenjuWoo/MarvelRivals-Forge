@@ -1,5 +1,33 @@
 # Changelog
 
+## 1.14.0 - 2026-12-26
+
+A mod for one skin no longer changes the hero's other skins without a word, and there are commands to keep them apart.
+
+- New: `mrforge tex own <texture>` gives a skin its own copy of a texture other skins use too. Only this skin's materials
+  import the copy, the edits made so far move to it, and the shared original stays as the game has it. A rebase after a
+  game patch makes the copy again from the new original.
+- New: `mrforge mat copy-to <skin>` fits a recolour to a replaced mesh. Recolours without a mesh of their own draw the mesh
+  of the skin they recolour with their own textures, which do not fit a new one. Their materials become copies of this
+  skin's; `mrforge tex own <texture> --skin <skin>` then gives the recolour its own colours.
+- New rule V-SHARED: warns when a mod replaces a texture other skins of the hero use, or a mesh recolours draw, and names
+  those skins. A package listed under `allow` in `mrforge.json` is not reported.
+- `skin inspect` names the textures other skins use, the recolours that draw this skin's mesh and the skins without a mesh.
+- V-MAT also reads back which textures a copied or repointed material imports, and that it is the asset its path says.
+- `mat reset` drops own textures and copies of a material too. The build names an edited own texture no material uses any
+  more, and `mrforge tex own <that copy>` puts it back with its edits.
+- Fixed: a shared texture with the hero's number behind its ending (`T_Common_Body_N_1062`) was not recognised as a normal
+  map, so colour edits on it were not refused.
+- Fixed: two extracted textures whose names differ only in case shared one work picture on Windows. The second one gets
+  its folder in the name now, as same-named textures do.
+  A project extracted earlier is told so, and `extract --package` on both separates them.
+- Changed: `tex replace` with a picture from `work/textures` keeps that picture. The build used to take the file again, which
+  ran later edits twice, or shipped the game's picture after a reset of the texture it came from.
+- Fixed: a texture scaled to the size the game declares lost its colour wherever its alpha is 0, which is often a mask.
+- The build names materials whose work JSON is missing, and messages that suggest `mat reset` say which values it drops.
+- Fixed: one material that cannot be read no longer stops `mat list`; it is named in a warning.
+- Fixed: the help hint after an error in `tex`, `mat`, `phys` and other commands with an action named the action twice.
+
 ## 1.13.0 - 2026-12-25
 
 Which mod wins is measured now, a game patch no longer leaves old mods unnoticed, and a mod with broken morphs, names or

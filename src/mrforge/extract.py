@@ -12,6 +12,7 @@ from pathlib import Path
 
 from . import index as I
 from . import project as P
+from . import tex as X
 from .game import find_game, layout, version
 from .sync import require_usmap
 from .uat import extract_vanilla, parse_batch_textures, pattern_for
@@ -126,6 +127,7 @@ def run(root: Path, textures: list[str] | None = None, materials: bool = False, 
         for i in parsed:
             by_stem.setdefault(Path(i["rel"]).stem, []).append(i)
         keys = texture_keys(tex, lk["textures"], m["skin_id"])
+        warnings += split_twins(root, lk, m["skin_id"])
         for tp in tex:
             name = keys[tp]
             stem = Path(tp).stem
@@ -135,8 +137,9 @@ def run(root: Path, textures: list[str] | None = None, materials: bool = False, 
             if not info or not info.get("ok") or not png.is_file():
                 warnings.append(f"{name}: texture decode failed ({(info or {}).get('error', 'no output')})")
                 continue
-            work = Path(root) / "work" / "textures" / (name.replace("/", "__") + ".png")
-            if name in lk["textures"] and work.is_file() and sha256_file(work) != lk["textures"][name]["png_sha256"]:
+            old = lk["textures"].get(name)
+            work = Path(root) / (old["work_png"] if old else f"work/textures/{name.replace('/', '__')}.png")
+            if old and work.is_file() and sha256_file(work) != old["png_sha256"]:
                 warnings.append(f"{name}: kept your edited work PNG")
             else:
                 work.parent.mkdir(parents=True, exist_ok=True)  # a tidied project has no work/ folders left
@@ -209,22 +212,55 @@ def run(root: Path, textures: list[str] | None = None, materials: bool = False, 
                                         not in wanted | {k.lower() for k in lk["packages"]})[:20]}
 
 
+def split_twins(root: Path, lk: dict, skin_id: str) -> list[str]:
+    """Give textures whose names differ only in case a work PNG each; before 1.14 they shared one on Windows, which holds
+    the last one extracted, the last one edited, or paint. Returns warnings."""
+    out, ops, done = [], X.load_ops(root), set()
+    for name in sorted(lk["textures"]):
+        group = [name, *X.sharing(lk, name)]
+        recs = {n: lk["textures"][n] for n in group}
+        work = Path(root) / recs[name]["work_png"]
+        if len(group) == 1 or name in done or not work.is_file() or not all((Path(root) / r["vanilla_png"]).is_file() for r in recs.values()):
+            continue
+        done |= set(group)
+        made = {r["png_sha256"] for r in recs.values()} | {ops["textures"].get(n, {}).get("generated_sha256") for n in group}
+        painted = sha256_file(work) not in made
+        for n in group[1:]:
+            stem = _mat_key(recs[n]["package"], skin_id).replace("/", "__")
+            recs[n]["work_png"] = next(w for i in range(1, 1000) if not (Path(root) / (  # never over a file that is there
+                w := f"work/textures/{stem}{f'_copy{i}' if i > 1 else ''}.png")).exists())
+            shutil.copyfile(work, Path(root) / recs[n]["work_png"])
+        if painted:
+            out.append(f"{' and '.join(group)} shared one work PNG and it was painted: each has a file with that paint now; mrforge "
+                       "tex reset the one it was not meant for")
+        else:
+            for n in group:
+                X.regenerate(root, lk, n, ops)  # its own ops on its own picture, or the game's picture
+            out.append(f"{' and '.join(group)} shared one work PNG: each has its own now")
+    if done:
+        X.save_ops(root, ops)
+        save_json(lock_path(root), lk)
+    return out
+
+
 def texture_keys(packages: list[str], existing: dict, skin_id: str) -> dict[str, str]:
     """package -> lock key. A texture keeps the key it already has; otherwise its bare name, unless another texture
     of the project (extracted now or before) has that name in another folder: then its path under the skin folder
-    (Weapons/SpiderMine/Texture/T_x), like material keys. Same-named textures never collapse into one entry."""
+    (Weapons/SpiderMine/Texture/T_x), like material keys. Same-named textures never collapse into one entry; names that
+    differ only in case count as the same, because their work PNGs would be one file on Windows."""
     have = {r["package"].lower(): k for k, r in existing.items()}
-    taken = {k: r["package"].lower() for k, r in existing.items()}
+    taken = {k.lower(): r["package"].lower() for k, r in existing.items()}
     count: dict[str, set] = {}
     for p in list(packages) + [r["package"] for r in existing.values()]:
-        count.setdefault(Path(p).stem, set()).add(p.lower())
+        count.setdefault(Path(p).stem.lower(), set()).add(p.lower())
     out = {}
     for p in packages:
         if p.lower() in have:
             out[p] = have[p.lower()]
             continue
         stem = Path(p).stem
-        clash = len(count[stem]) > 1 or (stem in taken and taken[stem] != p.lower())
+        low = stem.lower()
+        clash = len(count[low]) > 1 or (low in taken and taken[low] != p.lower())
         out[p] = _mat_key(p, skin_id) if clash else stem
     return out
 

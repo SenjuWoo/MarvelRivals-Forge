@@ -41,5 +41,15 @@ Rules
   `tex list` notes such textures. Give a 2048 source for real detail.
 - Block compression (DXT1/BC5/...) loses a little: round trip RMSE about 0.3% on a 2048 DXT1 body texture.
 - A texture under another skin id (e.g. `<hero>001`) changes every skin that uses it, and changing the base skin's own
-  textures changes the skins that borrow them; build warns for both. To keep a change on one skin, ship the edited
-  texture under a new path (list it under `adds` in `mrforge.json`) and point only that skin's material instances at it.
+  textures changes the skins that borrow them. `Characters/Common/Textures/T_Common_*_<hero>` (skin, head, teeth) is shared
+  by many skins. `skin inspect` lists what other skins use (`textures_other_skins_use`), V-SHARED names the skins a build
+  changes. When the change is meant for all of them, list the package under `allow` in `mrforge.json`.
+- `--textures` selects from the skin's own folder. A shared texture comes with `mrforge extract --package <path>`, the path
+  `skin inspect` shows (`/Game/...` or `Marvel/Content/...`).
+- `tex replace` with a picture from any project's `work/textures` keeps the picture as it was then. Any other source file is
+  followed: when it changes, the next build takes it again.
+- To keep a change on one skin: `mrforge tex own <texture>`. The texture gets a copy at a path only this mod has
+  (`<skin>/Textures/<PakName>/T_<PakName>_...`, listed under `adds`), this skin's material instances import the copy, edits
+  made so far move to it, and the shared original goes back to vanilla and stays out of the mod. Edit the copy with every
+  `tex` command. After a game patch `rebase` makes it again from the new original. `mat reset` takes the import back;
+  `mrforge tex own <the copy>` puts the copy on those materials again, with its edits.

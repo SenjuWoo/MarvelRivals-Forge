@@ -4,10 +4,10 @@ How good the current version really is, scored from evidence. "Done" means the
 tasks are finished; this file says whether the result is good. Re-assess after
 every release or any change that touches what is scored here.
 
-Version: 1.13.0
+Version: 1.14.0
 Commit: e1773aa
 Date: 2026-12-25
-Assessor: maintainer agent session, checked by a second agent. 1.13.0 works off eleven field notes; what it touches was re-assessed from the VALIDATION.md v1.13.0 table, with `mrforge selftest mesh --lobby` (exit 0, two meshes cooked in Unreal) and `python tools/verify.py` (exit 0); the rest stands from 1.11.0 (`python tools/verify.py --live`, exit 0 at 027bb11). Nothing was looked at in game by this release; the in-game evidence is that of earlier releases.
+Assessor: maintainer agent session, checked by a second agent. 1.14.0 adds own copies of shared textures, recolour materials and V-SHARED, assessed from the VALIDATION.md v1.14.0 table (real game files) and `python tools/verify.py`; 1.13.0 works off eleven field notes; what it touches was re-assessed from the VALIDATION.md v1.13.0 table, with `mrforge selftest mesh --lobby` (exit 0, two meshes cooked in Unreal) and `python tools/verify.py` (exit 0); the rest stands from 1.11.0 (`python tools/verify.py --live`, exit 0 at 027bb11). Nothing was looked at in game by this release; the in-game evidence is that of earlier releases.
 Verdict: usable-with-gaps
 Bar: the community Marvel Rivals modding toolchain it wraps and competes with as a workflow: repak-rivals/retoc (packing), UAssetGUI/UAssetToolRivals (asset edits), FModel (export), the Project Galacta companion app, and hand-run Unreal 5.3 cooking - none of which offers a scripted extract -> edit -> build -> validate -> package loop with evidence tiers
 
@@ -29,6 +29,7 @@ than the lowest score allows.
 - No mod built on the current game build (1.1.4228930) has been looked at in game: load and gameplay tiers are unproven for this build.
 - The last field body mod still shows a chest bump in game; the isolation test (rival jiggle-physics mods moved out of `~mods`) has not been run.
 - The load-order rule was measured with Project Galacta mounting the mods; without it the order is not measured.
+- Which mesh a recolour draws is told by the textures it borrows, not read from the game; right on the one hero checked by hand.
 - Meshes cook with LOD0 only; requests for animation edits or Galacta-native skins have no build route.
 
 ## Not checked

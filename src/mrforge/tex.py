@@ -8,6 +8,7 @@ ops ran; regenerating would lose that paint, so the forge stops with HAND_EDIT_C
 from __future__ import annotations
 
 import fnmatch
+import re
 import shutil
 from pathlib import Path
 
@@ -38,7 +39,8 @@ def _open(path: Path):
 
 
 def kind_of(name: str) -> dict:
-    name = name.rsplit("/", 1)[-1]  # a folder-qualified key
+    # A folder-qualified key; shared textures carry the hero's number behind the ending (T_Common_Body_N_1062).
+    name = re.sub(r"(_\d+)+$", "", name.rsplit("/", 1)[-1])
     data = load_json(KNOWLEDGE_DIR / "texture_kinds.json")
     for k in sorted(data["kinds"], key=lambda k: -len(k["suffix"])):
         if name.upper().endswith(k["suffix"].upper()):
@@ -139,11 +141,10 @@ def op_overlay(img, overlay_path: Path, opacity: float, at: tuple[int, int] | No
 def op_replace(img, src: Path, keep_size: bool, size: tuple[int, int] | None = None):
     """The new image at `size` (the game's texture size; default: the current image's size), or at its own size with
     keep_size."""
-    Image = _img()
     new = _open(src).convert("RGBA")
     target = tuple(size) if size else img.size
     if not keep_size and new.size != target:
-        new = new.resize(target, Image.LANCZOS)
+        new = _resize(new, target)
     return new
 
 
@@ -166,17 +167,16 @@ def apply_mask(original, edited, mask_path: Path):
     if m.size != edited.size:
         m = m.resize(edited.size, Image.LANCZOS)
     if original.size != edited.size:
-        original = original.resize(edited.size, Image.LANCZOS)
+        original = _resize(original, edited.size)
     return Image.composite(edited.convert("RGBA"), original.convert("RGBA"), m)
 
 
 def run_ops(vanilla_png: Path, ops: list[dict], sources: Path, size: tuple[int, int] | None = None):
     """Ops on vanilla. `size` = the game's texture size: a vanilla PNG smaller than that (top mip not stored) is scaled
     up first, so every op, and a replace without --keep-size, ships the size the game package declares."""
-    Image = _img()
     img = _open(vanilla_png).convert("RGBA")
     if size and tuple(size) != img.size:
-        img = img.resize(tuple(size), Image.LANCZOS)
+        img = _resize(img, size)
     for op in ops:
         before = img
         k = op["op"]
@@ -201,6 +201,34 @@ def run_ops(vanilla_png: Path, ops: list[dict], sources: Path, size: tuple[int, 
 
 # --- project integration ----------------------------------------------------
 
+def _resize(img, size):
+    """Scale each channel by itself. Pillow scales RGBA weighted by alpha, which blackens the colour wherever alpha is 0,
+    and in the game's textures alpha is often a mask, not transparency."""
+    Image = _img()
+    if img.mode != "RGBA":
+        return img.resize(tuple(size), Image.LANCZOS)
+    return Image.merge("RGBA", [c.resize(tuple(size), Image.LANCZOS) for c in img.split()])
+
+
+def sharing(lock: dict, name: str) -> list[str]:
+    """Other textures with the same work PNG: names that differ only in case, extracted before 1.14."""
+    recs = lock.get("textures", {})
+    mine = recs[name]["work_png"].lower() if name in recs else None
+    return sorted(n for n, r in recs.items() if n != name and r["work_png"].lower() == mine)
+
+
+def shared_png(lock: dict, name: str) -> ForgeError:
+    other = sharing(lock, name)
+    return ForgeError("WORK_PNG_SHARED", f"{name} and {other[0]} share {lock['textures'][name]['work_png']}: their names differ only "
+                      "in case", "give each its own file: mrforge extract " + " ".join(f"--package {lock['textures'][n]['package']}"
+                                                                                       for n in (name, *other)))
+
+
+def _is_work_picture(p: Path) -> bool:
+    """A project's own work PNG: a result the forge rewrites (reset, own, an op), not a source to follow."""
+    return p.parent.name == "textures" and p.parent.parent.name == "work" and (p.parents[2] / "mrforge.json").is_file()
+
+
 def textures(lock: dict) -> dict:
     return lock.get("textures", {})
 
@@ -217,7 +245,8 @@ def match(lock: dict, pattern: str) -> list[str]:
              or ("/" not in pat and fnmatch.fnmatchcase(n.rsplit("/", 1)[-1], pat))]
     if not names:
         raise ForgeError("TEXTURE_NOT_EXTRACTED", f"no extracted texture matches {pattern!r}",
-                         "mrforge tex list; mrforge extract --textures <glob>")
+                         "mrforge tex list; mrforge extract --textures <glob>; a shared one or another skin's: "
+                         "mrforge extract --package <path from mrforge skin inspect>")
     if not any(c in pat for c in "*?[") and len(names) > 1:
         raise ForgeError("TEXTURE_AMBIGUOUS", f"{pattern!r} names {len(names)} textures in different folders: "
                          f"{', '.join(sorted(names))}", "give the folder too, e.g. " + sorted(names)[0])
@@ -253,7 +282,8 @@ def add_op(root: Path, lock: dict, pattern: str, op: dict, force: bool = False, 
                 warnings.append(f"{n}: {k['note']}")
     if src:
         op["file"] = _copy_source(root, src, op["op"])
-        op["origin"] = str(Path(src).resolve())  # build re-captures the image when a recipe rewrites it here
+        if not _is_work_picture(Path(src).resolve()):
+            op["origin"] = str(Path(src).resolve())  # build re-captures the image when a recipe rewrites it here
     if mask:
         op["mask"] = _copy_source(root, mask, "mask")
     ops = load_ops(root)
@@ -280,6 +310,8 @@ def refresh_sources(root: Path, lock: dict) -> list[str]:
     for n, rec in ops["textures"].items():
         for op in rec.get("ops", []):
             org = Path(op["origin"]) if op.get("origin") else None
+            if org and _is_work_picture(org):
+                continue  # recorded before 1.14: the captured picture stays what it was
             if op.get("file") and org and org.is_file():
                 now = _copy_source(root, str(org), op["op"])
                 if now != op["file"]:
@@ -297,6 +329,8 @@ def refresh_sources(root: Path, lock: dict) -> list[str]:
 def _check_hand_edit(root: Path, lock: dict, ops: dict, name: str) -> None:
     rec = ops["textures"].get(name)
     work = Path(root) / lock["textures"][name]["work_png"]
+    if sharing(lock, name):
+        raise shared_png(lock, name)
     if rec and rec.get("ops") and rec.get("generated_sha256") and work.is_file():
         if sha256_file(work) != rec["generated_sha256"]:
             raise ForgeError("HAND_EDIT_CONFLICT", f"{work.name} was painted after its ops ran; regenerating would lose that paint",
@@ -345,7 +379,21 @@ def regenerate_all(root: Path, lock: dict) -> list[str]:
         if rec.get("ops") and name in lock.get("textures", {}):
             _check_hand_edit(root, lock, ops, name)
             out.append(regenerate(root, lock, name, ops))
-    save_ops(root, ops)
+    if out:
+        save_ops(root, ops)
+    return out
+
+
+def at_game_size(root: Path, rec: dict, tmp: Path) -> Path:
+    """The work PNG, or a scaled copy in tmp when the game declares a larger size than it stores (see game_size)."""
+    work = Path(root) / rec["work_png"]
+    with _open(work) as im:
+        size = game_size(rec, im.size)
+        if size == im.size:
+            return work
+    out = Path(tmp) / work.name
+    out.parent.mkdir(parents=True, exist_ok=True)
+    run_ops(work, [], Path(root) / "work" / "sources", size).save(out, format="PNG")
     return out
 
 

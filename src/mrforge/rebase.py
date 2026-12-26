@@ -81,10 +81,14 @@ def _edited_packages(root: Path, lk: dict) -> tuple[dict[str, str], set[str]]:
             hand[rec["package"]] = rec["work_png"]
         if ops.get("ops") or (w.is_file() and sha256_file(w) != rec["png_sha256"]):
             edited.add(rec["package"])
-    mat_ops = load_json(root / "work" / "mat_ops.json", {})
-    for key in set(mat_ops.get("materials", {})) | set(mat_ops.get("added", {})):
-        if (mat_ops.get("materials", {}).get(key) or mat_ops.get("added", {}).get(key)) and key in lk.get("materials", {}):
+    from . import mat as M
+    mat_ops = M.load_ops(root)
+    for key in M.edited_keys(mat_ops) | set(mat_ops["copies"].values()):
+        if key in lk.get("materials", {}):
             edited.add(lk["materials"][key]["package"])
+    for rec in lk.get("textures", {}).values():
+        if rec.get("own_copy_of") in lk["textures"]:  # the copy is made from this one
+            edited.add(lk["textures"][rec["own_copy_of"]]["package"])
     phys_ops = load_json(root / "work" / "phys_ops.json", {"assets": {}}).get("assets", {})
     for key, ops in phys_ops.items():
         if ops and key in lk.get("physics", {}):
@@ -145,10 +149,12 @@ def _packages(root: Path, cl: int, game_arg, pend: dict, hand: dict[str, str], e
     after = load_lock(root)["packages"]
     changed = sorted(p for p in before if after.get(p, {}).get("files") != seen[p])
     pend["packages_changed"] = sorted({*pend.get("packages_changed", []), *changed})
+    from . import share as SH
+    renewed = {load_lock(root)["textures"][n]["package"] for n in SH.refresh(root, pend["packages_changed"])}
     for w in r["warnings"]:
         if "kept your edited" not in w:
             _warn(root, pend, w)
-    for p in changed:
+    for p in sorted({*changed, *renewed}):
         if p in hand:
             _warn(root, pend, f"{hand[p]}: hand edit kept, but its vanilla changed in the patch; re-check it "
                   "(or reset it and redo the edit as ops)")

@@ -10,7 +10,7 @@ import copy
 import re
 from pathlib import Path
 
-from .util import ForgeError, UsageError, ensure_name, load_json, save_json
+from .util import ForgeError, UsageError, ensure_name, fname_split, load_json, save_json, sha256_file
 
 _LINEAR_COLOR = {"$type": "UAssetAPI.PropertyTypes.Structs.LinearColorPropertyData, UAssetAPI", "Name": "ParameterValue",
                  "ArrayIndex": 0, "IsZero": False, "PropertyTagFlags": "None", "PropertyTagExtensions": "NoExtension",
@@ -104,6 +104,87 @@ def package_refs(d: dict) -> list[str]:
                    and str(i.get("ObjectName", "")).startswith("/Game/")})
 
 
+def game_path(pkg: str) -> str:
+    """Marvel/Content/X/Y.uasset -> /Game/X/Y, the way assets refer to each other."""
+    return "/Game/" + pkg.removeprefix("Marvel/Content/").removesuffix(".uasset")
+
+
+def _strings(node) -> set[str]:
+    """Every string value below node, the name map left out."""
+    out, todo = set(), [node]
+    while todo:
+        x = todo.pop()
+        if isinstance(x, dict):
+            todo += [v for k, v in x.items() if k != "NameMap"]
+        elif isinstance(x, list):
+            todo += x
+        elif isinstance(x, str):
+            out.add(x)
+    return out
+
+
+def _swap(node, words: dict[str, str]):
+    """Exact string values replaced everywhere below node, the name map left out."""
+    if isinstance(node, dict):
+        return {k: v if k == "NameMap" else _swap(v, words) for k, v in node.items()}
+    if isinstance(node, list):
+        return [_swap(v, words) for v in node]
+    return words.get(node, node) if isinstance(node, str) else node
+
+
+def _rename_in_map(d: dict, words: dict[str, str]) -> None:
+    """The name map holds a name whole or as its base (util.fname_split). An entry nothing uses any more takes the new
+    text, so no index moves; otherwise the new text is appended."""
+    names = d.setdefault("NameMap", [])
+    used = {x for s in _strings(d) for x in (s, fname_split(s)[0])}
+    for old, new in words.items():
+        new = fname_split(new)[0]
+        for entry in (old, fname_split(old)[0]):
+            if entry in names and entry not in used and new not in names:
+                names[names.index(entry)] = new
+        if new not in names:
+            names.append(new)
+
+
+def rename_package(d: dict, old_pkg: str, new_pkg: str) -> None:
+    """The asset under another package path and object name (in place)."""
+    old, new = game_path(old_pkg), game_path(new_pkg)
+    words = {old: new, old.rsplit("/", 1)[1]: new.rsplit("/", 1)[1]}
+    done = _swap(d, words)
+    d.clear()
+    d.update(done)
+    _rename_in_map(d, words)
+
+
+def retarget(d: dict, old: str, new: str) -> bool:
+    """Import the texture `new` (a /Game/ path) where the instance imports `old`. False when it does not import it."""
+    imports = d.get("Imports", [])
+    hit = [i for i, x in enumerate(imports) if x.get("ClassName") == "Package" and str(x.get("ObjectName", "")).lower() == old.lower()]
+    if not hit:
+        return False
+    was, obj, now = imports[hit[0]]["ObjectName"], old.rsplit("/", 1)[1], new.rsplit("/", 1)[1]
+    for i in hit:
+        imports[i]["ObjectName"] = new
+        for x in imports:  # the object inside that package; another package may hold one of the same name
+            if x.get("OuterIndex") == -(i + 1) and str(x.get("ObjectName", "")).lower() == obj.lower():
+                obj, x["ObjectName"] = x["ObjectName"], now
+    done = _swap(d, {was: new, f"{was}.{obj}": f"{new}.{now}"})
+    d.clear()
+    d.update(done)
+    _rename_in_map(d, {was: new, obj: now})
+    return True
+
+
+def identity_problems(d: dict, pkg: str) -> list[str]:
+    """Whether an asset read back is the one its package path says."""
+    path = game_path(pkg)
+    probs = [f"holds the package {d['FolderName']}"] if d.get("FolderName") not in (None, path) else []
+    held = [e.get("ObjectName") for e in d.get("Exports", [])]
+    if path.rsplit("/", 1)[1] not in held:
+        probs.append(f"holds {held[:3]} instead of {path.rsplit('/', 1)[1]}")
+    return probs
+
+
 def parse_value(kind: str, text: str):
     t = str(text).strip()
     if kind == "scalar":
@@ -141,6 +222,9 @@ def set_param(d: dict, name: str, value) -> dict:
             if _entry_name(ent) != name:
                 continue
             pv = ent["Value"][1]
+            if kind in ("scalar", "vector") and isinstance(value, (list, tuple)) != (kind == "vector"):
+                raise ForgeError("PARAM_TYPE", f"{name} is a {kind} on this material, not {value!r}",
+                                 "mrforge mat list shows the type of each parameter")
             if kind == "scalar":
                 if (pv.get("IsZero") or _zero(pv.get("Value"))) and float(value) != 0.0:
                     # A zero scalar is not serialized: the entry's captured unversioned header marks it zero. Writing a
@@ -281,12 +365,20 @@ def ops_path(root: Path) -> Path:
 
 
 def load_ops(root: Path) -> dict:
-    """{"materials": {key: {param: value}}, "added": {key: {param: {"type", "guid"}}}}: values to set, and the
-    overrides `mat set --add` appends before they are set."""
+    """{"materials": {key: {param: value}}, "added": {key: {param: {"type", "guid"}}}, "copies": {key: key},
+    "textures": {key: [[old, new]]}}: values to set, the overrides `mat set --add` appends before they are set, the
+    material another one is a copy of (`mat copy-to`), and the textures imported instead of the game's (`tex own`)."""
     ops = load_json(ops_path(root), {"materials": {}})
     ops.setdefault("materials", {})
     ops.setdefault("added", {})
+    ops.setdefault("copies", {})
+    ops.setdefault("textures", {})
     return ops
+
+
+def edited_keys(ops: dict) -> set[str]:
+    """Materials any recorded edit touches."""
+    return {k for part in ("materials", "added", "copies", "textures") for k, v in ops.get(part, {}).items() if v}
 
 
 def resolve_keys(lock: dict, name: str) -> list[str]:
@@ -301,10 +393,48 @@ def resolve_keys(lock: dict, name: str) -> list[str]:
     return sorted(hits)
 
 
-def base_json(root: Path, lock: dict, key: str) -> dict:
-    """Work JSON when hand-edited, otherwise the pristine vanilla JSON."""
+def dropped(ops: dict, key: str) -> str:
+    """What a reset of this material takes with it, for the messages that suggest one."""
+    what = [f"{p} {v}" for p, v in ops["materials"].get(key, {}).items()]
+    what += [new.rsplit("/", 1)[-1] for _, new in ops["textures"].get(key, [])]
+    return f" (it also drops {', '.join(what)}: set them again afterwards)" if what else ""
+
+
+FILE_PROBLEMS = ("HAND_EDIT_CONFLICT", "WORK_JSON_MISSING", "WORK_JSON_BROKEN")  # these carry their own way out
+
+
+def hand_edited(root: Path, lock: dict, key: str) -> bool:
     rec = lock["materials"][key]
-    return load_json(Path(root) / rec["work_json"])
+    if not (Path(root) / rec["work_json"]).is_file():
+        raise ForgeError("WORK_JSON_MISSING", f"{rec['work_json']} is gone", f"copy {rec['vanilla_json']} there")
+    return sha256_file(Path(root) / rec["work_json"]) != rec["json_sha256"]
+
+
+def base_json(root: Path, lock: dict, key: str, ops: dict | None = None) -> dict:
+    """Work JSON when hand-edited, otherwise the pristine vanilla JSON; for a copy the finished original, renamed."""
+    rec = lock["materials"][key]
+    ops = ops or load_ops(root)
+    of = ops["copies"].get(key)
+    if of:
+        if hand_edited(root, lock, key):
+            raise ForgeError("HAND_EDIT_CONFLICT", f"{key} is edited by hand and would be a copy of {of}, which drops those "
+                             "edits", f"to have the copy: copy {rec['vanilla_json']} over {rec['work_json']}; to keep the "
+                             f"edits: no copy-to for this skin, mrforge mat reset {key} ends one already made{dropped(ops, key)}")
+        d = apply(root, lock, of, ops)
+        rename_package(d, lock["materials"][of]["package"], rec["package"])
+        return d
+    work = Path(root) / rec["work_json"]
+    if not work.is_file():
+        raise ForgeError("WORK_JSON_MISSING", f"{rec['work_json']} is gone", f"copy {rec['vanilla_json']} there")
+    try:
+        doc = load_json(work)
+        params(doc)
+    except (ForgeError, ValueError, KeyError, IndexError, TypeError, AttributeError) as e:
+        if sha256_file(work) == rec["json_sha256"]:  # the game's own file, of a kind the forge does not read
+            return doc
+        raise ForgeError("WORK_JSON_BROKEN", f"{rec['work_json']} does not read as a material instance: {getattr(e, 'message', e)}",
+                         f"correct it, or copy {rec['vanilla_json']} over it to start from the game's") from e
+    return doc
 
 
 def siblings(root: Path, lock: dict, key: str, d: dict | None = None, docs: dict | None = None) -> list[dict]:
@@ -385,6 +515,7 @@ def record(root: Path, lock: dict, name: str, param: str, text: str, add: bool =
         value = parse_value(cur[param]["type"], text)
         ops["materials"].setdefault(key, {})[param] = value
         done.append({"material": key, "param": param, "type": cur[param]["type"], "old": cur[param]["value"], "new": value})
+    _check_copies(root, lock, keys, ops)
     save_json(ops_path(root), ops)
     return done, warns
 
@@ -414,22 +545,63 @@ def reset(root: Path, lock: dict, name: str) -> list[str]:
     ops = load_ops(root)
     keys = resolve_keys(lock, name)
     for k in keys:
-        ops["materials"].pop(k, None)
-        ops["added"].pop(k, None)
+        for part in ("materials", "added", "copies", "textures"):
+            ops[part].pop(k, None)
+    _check_copies(root, lock, keys, ops)
     save_json(ops_path(root), ops)
     return keys
 
 
-def apply(root: Path, lock: dict, key: str) -> dict:
+def _check_copies(root: Path, lock: dict, keys: list[str], ops: dict) -> None:
+    """Refuse a change of these materials that a copy of them could not follow: a copy may set a parameter that only the
+    original's edits brought in, or have one of the same name and another type."""
+    for k in sorted(c for c, of in ops["copies"].items() if of in keys and of in lock["materials"]):
+        try:
+            apply(root, lock, k, ops)
+        except ForgeError as e:
+            if e.code in FILE_PROBLEMS:
+                raise
+            raise ForgeError("COPY_LOSES_EDIT", f"{k} is a copy of this material and its own edits do not fit any more: "
+                             f"{e.message}", f"mrforge mat reset {k} first, its copy-to ends too{dropped(ops, k)}") from e
+
+
+def _same_texture(lock: dict, path: str) -> list[str]:
+    """`path`, then the game's texture it goes back to and that one's own copies: a copied material may import any of
+    them, depending on what `tex own` and `mat reset` did to the original since."""
+    recs = lock.get("textures", {})
+    name = next((n for n, r in recs.items() if game_path(r["package"]).lower() == path.lower()), None)
+    root = recs[name].get("own_copy_of") or name if name else None
+    kin = [r for n, r in recs.items() if n == root] + [r for r in recs.values() if root and r.get("own_copy_of") == root]
+    return [path, *(p for r in kin if (p := game_path(r["package"])).lower() != path.lower())]
+
+
+def apply(root: Path, lock: dict, key: str, ops: dict | None = None) -> dict:
     """Vanilla (or hand-edited work JSON) with this material's ops: added overrides appended when missing, then every
     value set. Replays the same on a new game build (rebase)."""
-    d = base_json(root, lock, key)
-    ops = load_ops(root)
+    ops = ops or load_ops(root)
+    d = base_json(root, lock, key, ops)
     for param, spec in ops["added"].get(key, {}).items():
         add_param(d, param, spec["type"], spec.get("guid", ZERO_GUID))
     for param, value in ops["materials"].get(key, {}).items():
         set_param(d, param, value)
+    for old, new in ops["textures"].get(key, []):
+        if not any(retarget(d, o, new) for o in _same_texture(lock, old) if o != new) and new not in package_refs(d):
+            raise ForgeError("TEXTURE_NOT_IMPORTED", f"{key} does not import {old.rsplit('/', 1)[1]} any more, so it cannot "
+                             f"use {new.rsplit('/', 1)[1]} instead", f"the material changed: mrforge mat reset {key}"
+                             f"{dropped(ops, key)}, then mrforge tex own for the texture it uses now")
     return d
+
+
+def check_imports(root: Path, lock: dict, key: str, d: dict) -> list[str]:
+    """Problems of a copy or a retargeted material read back from a built asset: another identity or other imports."""
+    ops = load_ops(root)
+    if key not in ops["copies"] and not ops["textures"].get(key):
+        return []
+    want, got = set(package_refs(apply(root, lock, key))), set(package_refs(d))
+    probs = identity_problems(d, lock["materials"][key]["package"])
+    if want != got:
+        probs.append(f"imports differ: missing {sorted(want - got)[:4]}, unexpected {sorted(got - want)[:4]}")
+    return [f"{key}: {p}" for p in probs]
 
 
 def parent_package(d: dict) -> str | None:

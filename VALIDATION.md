@@ -4,6 +4,20 @@ Evidence per tier. `static`, `build`, `package` are proven by the forge; `load` 
 look (`mrforge check-load --confirm`). "live" = run on the build machine against the installed game and tools.
 Earlier releases: this file at their tags.
 
+## v1.14.0 - 2026-12-25 (textures and meshes other skins share; game build 1.1.4265000)
+
+| Check | Result | How |
+|---|---|---|
+| Reading imports straight from the package | 222 material instances of one hero in 0.9 s; 45 random ones equal UAssetTool's JSON (322 imports) | live |
+| Recolours of a base skin | for hero 1062 the forge names 1062003, 1062100 and 1062101, the three a finished mesh mod had found by hand; 1062300 and 1062301 have no mesh either and are left out. Borrowed textures per material on five heroes: 1.9 to 6 for recolours of the base skin, under 0.5 for the others | live |
+| `tex own` | a colour edit on `T_Common_Body_D_1062` moves to the copy; two materials import it; the mod holds three packages and not the shared texture; V-TEX and V-MAT pass on the read-back | live |
+| `mat copy-to` | 14 instances of 1062100 become copies in 19 s; with an own colour texture for that recolour 18 packages build and 16 materials read back with the right identity and imports | live |
+| V-SHARED | editing the shared texture itself warns and names 1062300 | live |
+| Unedited own copy | ships with the materials that import it; a texture that declares 4096 and stores 1024 is built at 4096 (V-TEX pass) | live |
+| Second agent | five rounds with own inputs: 55 defects found and fixed, the last 11 confirmed by the test suite only, among them an own copy that was imported but not packed; 25 random sequences of the new commands with two recolours kept every value; a plain colour and material edit builds byte-identical to 1.13.0 | live + offline |
+| Rebase | a changed original makes the copy again and the mod builds and validates | unittest |
+| Not run | `--live`, a mesh cook, anything in game | - |
+
 ## v1.13.0 - 2026-12-25 (which mod wins, old builds, names, morphs, safe rebase; game build 1.1.4265000)
 
 | Check | Result | How |
