@@ -1,8 +1,8 @@
 # STATE
 
-Version: 1.14.1, being released. History: CHANGELOG.md and git tags; evidence: VALIDATION.md.
+Version: 1.14.1, released. History: CHANGELOG.md and git tags; evidence: VALIDATION.md.
 Updated: 2026-12-26
-Last known good: v1.14.0 (fd5254b), published 2026-12-26. Rollback: v1.13.0 (4b6ddad).
+Last known good: v1.14.1 (02cfe66), published 2026-12-26. Rollback: v1.14.0 (fd5254b).
 Game build verified: 1.1.4265000 (packages read back from it; 1.1.4228930 for the selftests and cooks).
 
 ## Goal
@@ -26,7 +26,7 @@ pinned tools, facts from the installed game, build -> validate -> package -> dep
 
 ## Not done / open limits
 
-- In game: nothing built on 4190311 or 4228930 has been looked at; butt/thigh springs and in-match chains never looked at.
+- In game: nothing built on 4190311, 4228930 or 4265000 has been looked at; butt/thigh springs and in-match chains never looked at.
 - Load-order rule measured with Project Galacta mounting the mods only (PLAN A3).
 - In-game chest "bump" on a 1032304 field mod unsolved; owner accepted the mod as-is (VALIDATION.md field reports).
 - LOD0-only cooked meshes, no animation route, no Galacta authoring, Wwise metadata-FX stride unverified, Unreal
