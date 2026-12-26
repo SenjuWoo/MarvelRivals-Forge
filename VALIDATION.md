@@ -4,6 +4,15 @@ Evidence per tier. `static`, `build`, `package` are proven by the forge; `load` 
 look (`mrforge check-load --confirm`). "live" = run on the build machine against the installed game and tools.
 Earlier releases: this file at their tags.
 
+## v1.14.1 - 2026-12-26 (which mesh a skin draws; game build 1.1.4265000)
+
+| Check | Result | How |
+|---|---|---|
+| Blueprints of every skin | 1710 match and lobby blueprints of the build read; 296 of 298 skins without a mesh lead to one skin; the two others are entries without any mesh in the game. No skin with a body mesh is told to draw another's | live |
+| Against 1.14.0 | hero 1062: 1062003, 1062100 and 1062101 draw the mesh of 1062001, as before; 1062300 and 1062301 are recolours of 1062501, which 1.14.0 could not say | live |
+| Commands | `skin inspect` on 1062001; V-SHARED, `mat copy-to` and an unreadable blueprint | live + unittest |
+| Not run | V-SHARED on a cooked mesh mod, `--live`, a mesh cook, anything in game | - |
+
 ## v1.14.0 - 2026-12-25 (textures and meshes other skins share; game build 1.1.4265000)
 
 | Check | Result | How |

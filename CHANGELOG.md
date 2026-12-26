@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.14.1 - 2026-12-26
+
+- Which mesh a skin draws is read from its blueprints now, not concluded from the textures it borrows. V-SHARED and
+  `skin inspect` name exactly the recolours a mesh mod shows on, also recolours of another skin than the base one, and skins
+  whose only mesh is a companion's. `skin inspect` says whose mesh a skin draws (`draws_mesh_of`).
+- `mat copy-to` warns when the recolour draws another skin's mesh than this project's.
+- V-SHARED says so when a skin's blueprints cannot be read, instead of passing.
+- `phys list` says that it shows the recorded edits, not a built mod.
+
 ## 1.14.0 - 2026-12-26
 
 A mod for one skin no longer changes the hero's other skins without a word, and there are commands to keep them apart.

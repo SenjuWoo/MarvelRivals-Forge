@@ -326,6 +326,8 @@ def cmd_skin(args, out):
     if d.get("deep", {}).get("textures_other_skins_use"):
         out.warn("other skins use some of this skin's textures (textures_other_skins_use): mrforge tex own <texture> gives "
                  "this skin its own copy (not extracted yet: mrforge extract --package <its path>)")
+    if d.get("deep", {}).get("draws_mesh_of") not in (None, d["skin"]["skin_id"]):
+        out.warn(f"this skin has no body mesh of its own in use: it draws the one of {d['deep']['draws_mesh_of']}")
     if d.get("deep", {}).get("recolours_drawing_this_mesh"):
         out.warn(f"{', '.join(d['deep']['recolours_drawing_this_mesh'])} draw this skin's mesh: a mesh mod shows on them with "
                  "their own textures (mrforge mat copy-to <skin>)")
@@ -680,6 +682,8 @@ def cmd_phys(args, out):
             res.append({"asset": k, **info, "edits": PH.load_ops(root)["assets"].get(k, [])})
         if not res:
             raise ForgeError("PHYSICS_NOT_EXTRACTED", "no physics asset extracted", "mrforge extract --physics")
+        out.gaps.append("chains and limits are the game's asset with the recorded edits applied: what the next build writes, not "
+                        "read from a built mod (validate V-PHYS reads that back)")
         return {"assets": res}
     if a == "limits":
         return _phys_limits(args, out, root, lk)

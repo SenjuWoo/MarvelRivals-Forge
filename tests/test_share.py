@@ -55,11 +55,21 @@ class ShareCase(ForgeCase):
             for skin in (BASE, RECOLOUR):
                 self.packages[f"{HERO}/{skin}/Materials/{sub}MI_{skin}_Body.uasset"]["json"]["FolderName"] = \
                     f"{gp(HERO)}/{skin}/Materials/{sub}MI_{skin}_Body"
+        self.packages |= {p: self.blueprint(s, kind, parent, named) for s, parent, named in (
+            (BASE, None, BASE), (RECOLOUR, BASE, None), (OTHER, BASE, OTHER)) for kind in ("ChildBP", "ShowBP")
+            for p in [f"{HERO}/{s}/{s}_{kind}.uasset"]}
         self.write_game()
         self.ready()
         self.root = self.tmp / "p"
         self.ok("new", "Red Suit", "--skin", BASE, "--kind", "texture", "--out", str(self.root))
         self.ok("extract", "--materials", "--textures", "T_*", "--package", COMMON)
+
+    def blueprint(self, skin, kind, parent=None, named=None):
+        """A skin's actor: derived from the parent's, naming a mesh by its base name (the number is stored apart)."""
+        refs = [f"{gp(HERO)}/{parent}/{parent}_{kind}"] if parent else []
+        names = [f"{gp(HERO)}/{skin}/{skin}_{kind}", *refs, *([f"{gp(HERO)}/{named}/Meshes/SK_1061"] if named else [])]
+        return {"kind": "json", "json": {"NameMap": names, "Exports": [], "Imports": [
+            {"ObjectName": r, "OuterIndex": 0, "ClassName": "Package"} for r in refs]}}
 
     def write_game(self):
         (self.paks / "fake_vanilla.json").write_text(json.dumps({"packages": self.packages}), encoding="utf-8")
@@ -86,7 +96,7 @@ class NamingTheOthers(ShareCase):
     def test_inspect_names_skins_without_a_mesh_and_shared_textures(self):
         d = self.ok("skin", "inspect", BASE)["data"]
         self.assertEqual(d["hero_skins_without_a_mesh"], [RECOLOUR])  # a weapon mesh is not a body
-        self.assertEqual(d["deep"]["recolours_drawing_this_mesh"], [RECOLOUR])
+        self.assertEqual((d["deep"]["draws_mesh_of"], d["deep"]["recolours_drawing_this_mesh"]), (BASE, [RECOLOUR]))
         self.assertEqual(d["deep"]["textures_other_skins_use"],
                          {gp(COMMON): [OTHER], gp(self.normal): [RECOLOUR]})
 
@@ -119,24 +129,31 @@ class Imports(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             f = Path(tmp) / "x.uasset"
             f.write_bytes(self.package(names, rows))
-            self.assertEqual(share.imported_packages(f), {"/Game/A/T_Body_D_1062", "/Game/A/T_Body_D", "/Game/A/T_Body_D_7"})
+            self.assertEqual(share.read_header(f), (names, {"/Game/A/T_Body_D_1062", "/Game/A/T_Body_D", "/Game/A/T_Body_D_7"}))
             for bad in (self.package(names, rows, version=-9), self.package(names, rows)[:-40], b"{}", b""):
                 f.write_bytes(bad)
-                self.assertIsNone(share.imported_packages(f))
+                self.assertIsNone(share.read_header(f))
 
-    def test_recolours_are_told_by_what_they_borrow(self):
-        idx = {"_lower": {p.lower(): p for p in (f"{HERO}/{s}/Materials/MI_{s}_{n}.uasset" for s in (BASE, RECOLOUR, OTHER, "1061301")
-                                                 for n in "AB")}}
-        for s in (BASE, OTHER):
-            p = f"{HERO}/{s}/Meshes/SK_1061_{s}.uasset"
-            idx["_lower"][p.lower()] = p
-        lent = {f"/game/marvel/characters/1061/{BASE}/textures/t_{n}" for n in "abc"}
-        imports = {BASE: [set(), set()], OTHER: [lent, lent], RECOLOUR: [lent, lent],
-                   "1061301": [{f"/game/marvel/characters/1061/{OTHER}/textures/t_a"}, set()]}
-        self.assertEqual(share.recolours(imports, idx, BASE), [RECOLOUR])  # the other one has its own mesh
-        self.assertEqual(share.recolours(imports, idx, OTHER), ["1061301"])
-        imports[RECOLOUR] = [set(list(lent)[:1]), set()]  # eyes and masks everyone borrows
-        self.assertEqual(share.recolours(imports, idx, BASE), [])
+    def test_the_blueprints_say_which_mesh_a_skin_draws(self):
+        bp = lambda s, k="ChildBP": f"/Game/Marvel/Characters/1061/{s}/{s}_{k}"  # noqa: E731
+        sk = lambda s, stem="SK_1061": f"/Game/Marvel/Characters/1061/{s}/Meshes/{stem}"  # noqa: E731
+        paths = [f"{HERO}/{s}/Materials/MI_{s}_A.uasset" for s in (BASE, OTHER, "1061003", "1061301", "1061302", "1061303", "1061304", "1061900")]
+        paths += [f"{HERO}/{s}/Meshes/SK_1061_{s}.uasset" for s in (BASE, OTHER)] + [f"{HERO}/1061304/Meshes/SK_1061_Girl_1061304.uasset"]
+        idx = {"_lower": {p.lower(): p for p in paths}}
+        heads = {(BASE, "childbp"): ([sk(BASE), sk(BASE, "SK_Physics_Death")], set()),
+                 (OTHER, "childbp"): ([sk(OTHER)], {bp(BASE)}),
+                 ("1061003", "childbp"): ([sk(BASE, "SK_1061_Accessory_2")], {bp(BASE)}),
+                 ("1061301", "childbp"): ([], {bp(BASE), bp(OTHER)}),  # derived from OTHER, which is derived from BASE
+                 ("1061302", "childbp"): ([sk(OTHER)], {bp(BASE)}),  # names another skin's mesh than its parent has
+                 ("1061303", "showbp"): ([], {bp(OTHER, "ShowBP")}),  # no match blueprint
+                 ("1061304", "childbp"): ([sk(OTHER)], {bp(BASE)}),  # its own mesh is a companion's
+                 ("1061900", "childbp"): ([], set())}
+        got = share.drawn_meshes(idx, "1061", heads)
+        self.assertEqual(got, {BASE: BASE, OTHER: OTHER, "1061003": BASE, "1061301": OTHER, "1061302": OTHER, "1061303": OTHER,
+                               "1061304": OTHER, "1061900": None})
+        self.assertEqual(share.recolours(got, OTHER), ["1061301", "1061302", "1061303", "1061304"])
+        loop = {("1061301", "childbp"): ([], {bp("1061302")}), ("1061302", "childbp"): ([], {bp("1061301")})}
+        self.assertIsNone(share.drawn_meshes(idx, "1061", loop)["1061301"])
 
 
 class OwnTexture(ShareCase):
@@ -508,6 +525,18 @@ class CopyMaterials(ShareCase):
         self.ok("build")
         self.assertEqual(self.with_mesh()["recolours"] if "recolours" in self.with_mesh() else [], [])
 
+    def test_a_blueprint_that_says_nothing_is_reported(self):
+        for kind in ("ChildBP", "ShowBP"):
+            del self.packages[f"{HERO}/{RECOLOUR}/{RECOLOUR}_{kind}.uasset"]
+        self.write_game()
+        self.patch_game()
+        self.ok("rebase")
+        self.ok("mat", "set", f"MI_{BASE}_Body", "Roughness", "0.9")
+        self.ok("build")
+        rule = self.with_mesh()
+        self.assertEqual(rule["status"], "warn")
+        self.assertIn(f"could not be read: {RECOLOUR}", rule["detail"])
+
     def test_a_recolour_no_material_fits_is_still_named(self):
         for sub in ("", "Lobby/"):
             rec = self.packages.pop(f"{HERO}/{RECOLOUR}/Materials/{sub}MI_{RECOLOUR}_Body.uasset")
@@ -681,6 +710,16 @@ class CopyMaterials(ShareCase):
     def test_a_skin_with_its_own_mesh_is_named(self):
         self.packages[f"{HERO}/{OTHER}/Material/MI_{OTHER}_Body.uasset"]["json"]["FolderName"] = f"{gp(HERO)}/{OTHER}/Material/MI_{OTHER}_Body"
         self.assertIn("mesh of its own", " ".join(self.ok("mat", "copy-to", OTHER)["warnings"]))
+
+    def test_a_recolour_of_another_skin_is_named_as_that(self):
+        self.packages |= {f"{HERO}/{RECOLOUR}/{RECOLOUR}_{kind}.uasset": self.blueprint(RECOLOUR, kind, OTHER) for kind in ("ChildBP", "ShowBP")}
+        self.write_game()
+        self.patch_game()
+        self.ok("rebase")
+        self.assertIn(f"draws the mesh of {OTHER}", " ".join(self.ok("mat", "copy-to", RECOLOUR)["warnings"]))
+        d = self.ok("skin", "inspect", RECOLOUR)
+        self.assertEqual(d["data"]["deep"]["draws_mesh_of"], OTHER)
+        self.assertIn(f"it draws the one of {OTHER}", " ".join(d["warnings"]))
 
 
 if __name__ == "__main__":

@@ -36,9 +36,10 @@ Recolours that draw a replaced mesh
 - Many recolours have no mesh of their own: they draw the mesh of the skin they recolour with their own material
   instances and colour textures. Replace that mesh and those textures land on it with the wrong layout.
   `skin inspect` lists them (`recolours_drawing_this_mesh`), and V-SHARED names the ones a mesh mod leaves out.
-- The index does not say which mesh a skin draws; the forge tells it by the textures a skin borrows. Counted on five
-  heroes: a recolour of the base skin borrows more than one texture for each material instance (1.9 to 6), other skins
-  without a mesh less than half of one (eyes, masks). It is a strong hint, not proof: look at the skin in game.
+- Which mesh a skin draws stands in its blueprints, `<skin>/<skin>_ChildBP` (match) and `<skin>_ShowBP` (lobby): the mesh
+  the blueprint names, or else the mesh of the skin whose blueprint it is derived from. A recolour is not always one of the
+  base skin: 1062300 and 1062301 draw the mesh of 1062501, 1062003, 1062100 and 1062101 that of 1062001. `skin inspect`
+  says it for the skin (`draws_mesh_of`). Read on 4265000: 296 of 298 skins without a mesh lead to one this way.
 - `mrforge mat copy-to <skin>` makes the recolour's instances copies of this skin's finished ones, slot by slot; it then
   looks like this skin. The copies follow later `mat set` edits of the originals, and values set on a copy stay its own.
   `without_a_counterpart` lists slots of this skin the recolour has no instance for: the mesh brings those itself.

@@ -1,10 +1,10 @@
 ---
 name: marvelrivals-forge
 description: Make, check, package and deploy Marvel Rivals skin mods (recolors, retextures, logos, skin tone, material tints and glow, body-shape and outfit mesh edits, jiggle/hair/cloth physics, custom weapon/ability/hero-select sounds) with the mrforge CLI. Use for any Marvel Rivals mod, .pak/.utoc/.ucas, ~mods, skin id, texture, material, mesh, physics or sound edit request, and for Project Galacta, the Skin Swapper, Skin VFX or a GAL_ModSkinConfig request.
-version: 1.14.0
+version: 1.14.1
 ---
 
-# MarvelRivals-Forge (mrforge 1.14.0)
+# MarvelRivals-Forge (mrforge 1.14.1)
 
 Every command prints JSON `{ok, data, errors[{code,message,fix}], warnings, gaps}`; exit 0/1/2 (usage)/3
 (environment). Follow `errors[].fix` (a usage error also names the `next` command). Commands: `mrforge capabilities`

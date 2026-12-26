@@ -16,7 +16,6 @@ import re
 import shutil
 import struct
 import tempfile
-from collections import Counter
 from pathlib import Path
 
 from . import index as I
@@ -24,7 +23,7 @@ from . import mat as M
 from . import project as P
 from . import tex as X
 from .extract import load_lock, lock_path
-from .game import layout
+from .game import find_game, layout
 from .sync import require_usmap
 from .tools import run_tool
 from .uat import extract_vanilla, parse_extract_texture, pattern_for
@@ -34,9 +33,9 @@ SKIN_RE = re.compile(r"/characters/\d{4}/(\d{7})/", re.I)
 FILES = (".uasset", ".uexp", ".ubulk", ".uptnl")
 
 
-def imported_packages(ua: Path) -> set[str] | None:
-    """Package paths in the import table of an extracted .uasset, read directly: a conversion to JSON takes half a second
-    a file and a hero has hundreds. None when the header is not laid out as expected (the caller converts it then)."""
+def read_header(ua: Path) -> tuple[list[str], set[str]] | None:
+    """(name map, package paths in the import table) of an extracted .uasset, read directly: a conversion to JSON takes half
+    a second a file and a hero has hundreds. None when the header is not laid out as expected (the caller converts it then)."""
     b = ua.read_bytes()
 
     def ints(at: int, n: int) -> tuple:
@@ -62,13 +61,18 @@ def imported_packages(ua: Path) -> set[str] | None:
             _p, _pn, cls, _cn, _outer, obj, number, _opt = ints(imports_at + 32 * i, 8)
             if names[cls] == "Package":
                 out.add(names[obj] + (f"_{number - 1}" if number else ""))
-        return out
+        return names, out
     except (struct.error, IndexError, UnicodeDecodeError):
         return None
 
 
 def _hero_materials(idx: dict, hero: str) -> list[str]:
     return [p for low, p in idx["_lower"].items() if f"/characters/{hero}/" in low and I.classify(p) == "material"]
+
+
+def _is_body_mesh(stem: str, hero: str) -> bool:
+    """SK_1062_1062001, SK_1062_1062001_Lobby, SK_10290_1029001 (one body of a hero with several)."""
+    return bool(re.fullmatch(rf"SK_{hero}\d?_\d{{7}}(_Lobby)?", stem, re.I))
 
 
 def meshless_skins(idx: dict, hero: str) -> list[str]:
@@ -78,35 +82,90 @@ def meshless_skins(idx: dict, hero: str) -> list[str]:
         m = SKIN_RE.search(low)
         if m and m[1].startswith(hero):
             cls = I.classify(p)
-            if cls == "material" or (cls == "mesh" and Path(p).stem.startswith(f"SK_{hero}")):
+            if cls == "material" or (cls == "mesh" and _is_body_mesh(Path(p).stem, hero)):
                 has.setdefault(m[1], set()).add(cls)
     return sorted(s for s, kinds in has.items() if kinds == {"material"})
 
 
-def hero_imports(groot: Path, changelist: int, hero: str) -> dict[str, list[set[str]]]:
-    """{skin id: [the packages each of its material instances imports, in lower case]} for every skin of the hero
-    (effect materials are not read). About six seconds."""
-    mats = _hero_materials(I.load(changelist), hero)
-    out: dict[str, list] = {}
-    if not mats:
+def _blueprints(idx: dict, hero: str) -> dict[tuple[str, str], str]:
+    """{(skin, "childbp"|"showbp"): package}: the actors of a skin in a match and in the lobby."""
+    pat = re.compile(rf"/characters/{hero}/({hero}\d{{3}})/\1_(childbp|showbp)\.uasset$")
+    return {(m[1], m[2]): p for low, p in idx["_lower"].items() if (m := pat.search(low))}
+
+
+def drawn_meshes(idx: dict, hero: str, heads: dict[tuple[str, str], tuple]) -> dict[str, str | None]:
+    """{skin: the skin whose body mesh it draws}, None when its blueprints do not say. A skin's blueprint names the mesh; one
+    that names none has its own or the one of the blueprint it is derived from (the import that is not an ancestor of
+    another import). heads: {(skin, kind): (names, imported packages)}. Read on 4265000: 296 of 298 skins without a mesh
+    lead to one, and the blueprints of the skins with a mesh name their own."""
+    meshless = set(meshless_skins(idx, hero))
+    mesh = re.compile(rf"/({hero}\d{{3}})/(?:[^/]+/)*SK_{hero}\d?(?:_\d{{7}}(?:_Lobby)?)?$", re.I)
+
+    def parents(skin: str, kind: str) -> set[str]:
+        refs = heads.get((skin, kind), ((), ()))[1]
+        return {m[1] for r in refs if (m := re.search(rf"/(\d{{7}})/\1_{kind}$", r, re.I)) and m[1] != skin}
+
+    def ancestors(skin: str, kind: str) -> set[str]:
+        out, todo = set(), [skin]
+        while todo:
+            new = parents(todo.pop(), kind) - out
+            out |= new
+            todo += new
         return out
+
+    def drawn(skin: str, seen: tuple = ()) -> str | None:
+        if skin in seen:
+            return None
+        for kind in ("childbp", "showbp"):
+            named = {m[1] for n in heads.get((skin, kind), ((), ()))[0] if (m := mesh.search(n))}
+            if skin in named or (not named and skin not in meshless):
+                return skin
+            if not named:
+                up = parents(skin, kind)
+                named = {u for u in up if not any(u in ancestors(o, kind) for o in up - {u})}
+                if len(named) == 1:
+                    return drawn(named.pop(), (*seen, skin))
+            elif len(named) == 1:
+                return named.pop()
+        return None
+    return {s: drawn(s) for s in sorted({s for s, _ in heads} | meshless)}
+
+
+def read_hero(groot: Path, changelist: int, hero: str) -> tuple[dict[str, list[set[str]]], dict[str, str | None]]:
+    """({skin: [the packages each of its material instances imports, in lower case]}, {skin: the skin whose mesh it draws})
+    for every skin of the hero (effect materials are not read). About eight seconds."""
+    idx = I.load(changelist)
+    mats, bps = _hero_materials(idx, hero), _blueprints(idx, hero)
+    if not mats:
+        return {}, {}
+    imports: dict[str, list] = {}
+    heads = {}
     tmp = Path(tempfile.mkdtemp(prefix="mrf-users-"))
+
+    def head(pkg: str) -> tuple | None:
+        ua = tmp / "raw" / pkg
+        if not ua.is_file():
+            return None
+        got = read_header(ua)
+        if got is None:
+            run_tool("uassettool", ["to_json", fwd(ua), fwd(require_usmap(changelist)), fwd(tmp / "json")], timeout=600)
+            j = tmp / "json" / (Path(pkg).stem + ".json")
+            doc = load_json(j) if j.is_file() else {}
+            got = [str(n) for n in doc.get("NameMap", [])], set(M.package_refs(doc)) if doc else set()
+            j.unlink(missing_ok=True)
+        return got
     try:
-        extract_vanilla(layout(groot)["paks_dir"], tmp / "raw", [pattern_for(p) for p in mats])
+        extract_vanilla(layout(groot)["paks_dir"], tmp / "raw", [pattern_for(p) for p in (*mats, *bps.values())])
         for mp in mats:
-            ua, skin = tmp / "raw" / mp, SKIN_RE.search(mp)
-            if not ua.is_file() or not skin:
-                continue
-            refs = imported_packages(ua)
-            if refs is None:
-                run_tool("uassettool", ["to_json", fwd(ua), fwd(require_usmap(changelist)), fwd(tmp / "json")], timeout=600)
-                j = tmp / "json" / (Path(mp).stem + ".json")
-                refs = M.package_refs(load_json(j)) if j.is_file() else []
-                j.unlink(missing_ok=True)
-            out.setdefault(skin[1], []).append({r.lower() for r in refs})
+            skin, got = SKIN_RE.search(mp), head(mp)
+            if got and skin:
+                imports.setdefault(skin[1], []).append({r.lower() for r in got[1]})
+        for key, bp in bps.items():
+            if got := head(bp):
+                heads[key] = got
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
-    return out
+    return imports, drawn_meshes(idx, hero, heads)
 
 
 def users(imports: dict[str, list[set[str]]], packages: list[str]) -> dict[str, list[str]]:
@@ -114,17 +173,9 @@ def users(imports: dict[str, list[set[str]]], packages: list[str]) -> dict[str, 
     return {p: sorted(s for s, mats in imports.items() if any(M.game_path(p).lower() in refs for refs in mats)) for p in packages}
 
 
-def recolours(imports: dict[str, list[set[str]]], idx: dict, skin: str) -> list[str]:
-    """Skins without a mesh that draw this skin's, told by the textures they borrow. The index does not name the mesh, and
-    every skin of a hero borrows a few of the base skin's (eyes, masks): a recolour of the base skin borrows more than one
-    for each of its materials, other skins less than half of one."""
-    out = []
-    for other in meshless_skins(idx, skin[:4]):
-        mats = imports.get(other, [])
-        lent = Counter(m[1] for refs in mats for r in refs if (m := SKIN_RE.search(r)) and m[1] != other)
-        if other != skin and lent[skin] and lent[skin] == max(lent.values()) and (lent[skin] > len(mats) or not skin.endswith("001")):
-            out.append(other)
-    return out
+def recolours(draws: dict[str, str | None], skin: str) -> list[str]:
+    """The other skins that draw this skin's mesh."""
+    return sorted(s for s, d in draws.items() if d == skin and s != skin)
 
 
 def _skin_materials(root: Path, lk: dict, idx: dict, skin: str) -> dict[str, str]:
@@ -423,8 +474,10 @@ def copy_materials(root: Path, skin: str, game_arg=None) -> dict:
     odd = sorted(p.split(f"/{skin}/", 1)[-1].removesuffix(".uasset") for p in body_materials(idx, skin) if p not in pairs)
     warnings = [f"{len(odd)} material(s) of {skin} have no counterpart in {base} and stay as the game has them: "
                 f"{', '.join(odd[:8])}; look in game whether they draw on the mesh"] if odd else []
-    if skin not in meshless_skins(idx, str(m["hero_id"])):
-        warnings.append(f"skin {skin} has a mesh of its own: these materials are laid out for {base}'s mesh")
+    mesh_of = read_hero(find_game(game_arg)[0], lk["changelist"], str(m["hero_id"]))[1].get(skin)
+    if mesh_of != base:
+        whose = {None: "draws a mesh its blueprints do not name", skin: "has a mesh of its own"}.get(mesh_of, f"draws the mesh of {mesh_of}")
+        warnings.append(f"skin {skin} {whose}: these materials are laid out for {base}'s mesh")
     return {"skin": skin, "copies": dict(sorted(copies.items())),
             "without_a_counterpart": sorted(k for k, p in own.items() if k not in pairs.values()
                                             and re.search(rf"/{base}/materials?/", p, re.I)),  # not weapons and accessories

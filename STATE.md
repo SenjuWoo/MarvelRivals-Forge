@@ -1,8 +1,8 @@
 # STATE
 
-Version: 1.14.0, being released. History: CHANGELOG.md and git tags; evidence: VALIDATION.md.
-Updated: 2026-12-25
-Last known good: v1.13.0 (4b6ddad), published 2026-12-25. Rollback: v1.12.0 (e64a6f4).
+Version: 1.14.1, being released. History: CHANGELOG.md and git tags; evidence: VALIDATION.md.
+Updated: 2026-12-26
+Last known good: v1.14.0 (fd5254b), published 2026-12-26. Rollback: v1.13.0 (4b6ddad).
 Game build verified: 1.1.4265000 (packages read back from it; 1.1.4228930 for the selftests and cooks).
 
 ## Goal

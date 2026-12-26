@@ -29,7 +29,7 @@ than the lowest score allows.
 - No mod built on the current game build (1.1.4228930) has been looked at in game: load and gameplay tiers are unproven for this build.
 - The last field body mod still shows a chest bump in game; the isolation test (rival jiggle-physics mods moved out of `~mods`) has not been run.
 - The load-order rule was measured with Project Galacta mounting the mods; without it the order is not measured.
-- Which mesh a recolour draws is told by the textures it borrows, not read from the game; right on the one hero checked by hand.
+- Which skins draw a mesh is read from the game's blueprints and has not been compared with the game on screen.
 - Meshes cook with LOD0 only; requests for animation edits or Galacta-native skins have no build route.
 
 ## Not checked

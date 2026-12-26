@@ -56,7 +56,7 @@ def _deep(groot: Path, cl: int, sid: str, groups: dict, refresh: bool) -> dict:
     marker = cache / "inspect.json"
     if marker.is_file() and not refresh:
         known = load_json(marker)
-        if "textures_other_skins_use" in known:  # written since 1.14.0
+        if "draws_mesh_of" in known:  # written since 1.14.1
             return known
     usmap = require_usmap(cl)
     if cache.exists():
@@ -94,9 +94,10 @@ def _deep(groot: Path, cl: int, sid: str, groups: dict, refresh: bool) -> dict:
             deep["materials"][key] = {"error": "not a material instance"}
     deep["shared_from_other_skins"] = sorted(shared)
     imported = {t for x in deep["materials"].values() for t in x.get("textures", []) if "/Characters/" in t}
-    every = SH.hero_imports(groot, cl, sid[:4])
+    every, draws = SH.read_hero(groot, cl, sid[:4])
     found = SH.users(every, [I.norm_pkg(t) for t in sorted(imported)])
-    deep["recolours_drawing_this_mesh"] = SH.recolours(every, I.load(cl), sid)
+    deep["draws_mesh_of"] = draws.get(sid)  # itself, or the skin whose mesh a recolour draws
+    deep["recolours_drawing_this_mesh"] = SH.recolours(draws, sid)
     deep["textures_other_skins_use"] = {M.game_path(p): [s for s in skins if s != sid] for p, skins in found.items()
                                         if set(skins) - {sid}}  # paths: tex own and extract --package take them
     r = run_tool("uassettool", ["batch_extract_texture", fwd(raw), fwd(cache / "mip"), "--usmap", fwd(usmap), "--mip", "8"],

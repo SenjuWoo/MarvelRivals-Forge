@@ -325,13 +325,14 @@ def _shared_rule(root: Path, m: dict, lk: dict, idx: dict, pkgs: list[str], groo
     if not tex and not mesh:
         return []
     try:
-        imports = SH.hero_imports(groot, lk["changelist"], hero)
+        imports, draws = SH.read_hero(groot, lk["changelist"], hero)
         key = {r["package"].lower(): n for n, r in lk.get("textures", {}).items()}
         users = {key.get(p.lower(), M.game_path(p)): skins for p, skins in SH.users(imports, tex).items()}
         shared = {t: [s for s in skins if s != sid] for t, skins in users.items() if set(skins) - {sid}}
         copies = {lk["materials"][k]["package"].lower() for k in M.load_ops(root)["copies"] if k in lk.get("materials", {})}
         fitted = copies & {p.lower() for p in pkgs}
-        slots = {s: SH.counterparts(idx, sid, s) for s in SH.recolours(imports, idx, sid)} if mesh else {}
+        slots = {s: SH.counterparts(idx, sid, s) for s in SH.recolours(draws, sid)} if mesh else {}
+        unknown = [s for s, d in draws.items() if d is None and s != sid] if mesh else []
         bare = [s for s, c in slots.items() if not c or any(p.lower() not in fitted for p in c)]
         odd = {s: n for s, c in slots.items() if s not in bare and (n := len(SH.body_materials(idx, s)) - len(c))}
     except Exception as e:  # advisory: the mod itself is fine
@@ -357,6 +358,9 @@ def _shared_rule(root: Path, m: dict, lk: dict, idx: dict, pkgs: list[str], groo
             step = f"no material of this skin uses {first}: mrforge tex reset {first} leaves it out"
         fix.append(step + "; meant to change them all: list the package under \"allow\" in mrforge.json")
     allowed = f"list {' and '.join(mesh)} under \"allow\" in mrforge.json"
+    if unknown:
+        parts.append(f"which mesh these skins draw could not be read: {', '.join(unknown)}")
+        fix.append(f"look at them in game; when they are right: {allowed}")
     if odd:
         parts.append("recolours fitted to the mesh, except for materials with no counterpart in this skin: "
                      + ", ".join(f"{s} ({n})" for s, n in odd.items()))
