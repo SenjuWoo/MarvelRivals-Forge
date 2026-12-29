@@ -176,6 +176,9 @@ class MatJson(ForgeCase):
         d = copy.deepcopy(material_json())
         M.set_param(d, "BaseTint", M.parse_value("vector", "#ff0000"))
         M.set_param(d, "Roughness", M.parse_value("scalar", "0.25"))
+        # The game's own UIHeroTable pairs hex 387458 with these numbers.
+        self.assertEqual(M.parse_value("vector", "#387458", [1, 1, 1, 0]), [0.039546, 0.174647, 0.097587, 0.0])
+        self.assertEqual(M.parse_value("vector", "0.1,0.2,0.3", [1, 1, 1, 0.5]), [0.1, 0.2, 0.3, 0.5])
         M.set_param(d, "BackRimColor", [0.2, 0.4, 0.6, 1.0])
         ps = {p["name"]: p["value"] for p in M.params(d)}
         self.assertEqual(ps["BaseTint"], [1.0, 0.0, 0.0, 1.0])

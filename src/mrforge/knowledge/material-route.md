@@ -9,7 +9,7 @@ mrforge new "Glow Up" --skin 1061303 --kind material
 cd projects/glow-up
 mrforge extract --materials
 mrforge mat list MI_1061303_Body_01
-mrforge mat set MI_1061303_Body_01 BaseTint "#ff3366"          # vector: #rrggbb or r,g,b[,a] (HDR > 1 allowed)
+mrforge mat set MI_1061303_Body_01 BaseTint "#ff3366"          # vector: #rrggbb (as in a picture, converted) or linear r,g,b[,a] (HDR > 1 allowed); no alpha = keep it
 mrforge mat set Lobby/MI_1061303_Body_01 Roughness 0.8         # scalar
 mrforge mat set MI_1061303_Body_01 NormalIntensity 0.25 --add  # a parameter the instance does not override yet
 mrforge build && mrforge validate

@@ -185,8 +185,17 @@ def identity_problems(d: dict, pkg: str) -> list[str]:
     return probs
 
 
-def parse_value(kind: str, text: str):
+def _linear(srgb: float) -> float:
+    return srgb / 12.92 if srgb <= 0.04045 else ((srgb + 0.055) / 1.055) ** 2.4
+
+
+def parse_value(kind: str, text: str, current=None):
+    """`r,g,b[,a]` numbers are linear, as the material stores them; `#rrggbb[aa]` is the colour a picture
+    shows (sRGB) and is converted. Without an alpha the parameter keeps the one it has in `current`."""
     t = str(text).strip()
+    alpha = 1.0
+    if isinstance(current, (list, tuple)) and len(current) == 4:
+        alpha = float(current[3])
     if kind == "scalar":
         try:
             return float(t)
@@ -196,8 +205,7 @@ def parse_value(kind: str, text: str):
         if re.fullmatch(r"#?[0-9a-fA-F]{6}([0-9a-fA-F]{2})?", t):
             h = t.lstrip("#")
             vals = [int(h[i:i + 2], 16) / 255.0 for i in range(0, len(h), 2)]
-            if len(vals) == 3:
-                vals.append(1.0)
+            vals = [_linear(v) for v in vals[:3]] + (vals[3:] or [alpha])
             return [round(v, 6) for v in vals]
         parts = [x for x in re.split(r"[,\s]+", t) if x]
         try:
@@ -205,7 +213,7 @@ def parse_value(kind: str, text: str):
         except ValueError as e:
             raise UsageError(f"{t!r} is not a colour", "use r,g,b[,a] (0-1, HDR allowed) or #rrggbb") from e
         if len(vals) == 3:
-            vals.append(1.0)
+            vals.append(alpha)
         if len(vals) != 4:
             raise UsageError(f"{t!r} needs 3 or 4 numbers", "use r,g,b[,a]")
         return vals
@@ -512,7 +520,7 @@ def record(root: Path, lock: dict, name: str, param: str, text: str, add: bool =
             done.append({"material": key, "param": param, "type": spec["type"], "old": None, "new": value,
                          "added": True, "identity": src})
             continue
-        value = parse_value(cur[param]["type"], text)
+        value = parse_value(cur[param]["type"], text, cur[param]["value"])
         ops["materials"].setdefault(key, {})[param] = value
         done.append({"material": key, "param": param, "type": cur[param]["type"], "old": cur[param]["value"], "new": value})
     _check_copies(root, lock, keys, ops)

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.14.2 - 2026-12-29
+
+- Fixed: a hex colour in `mat set` came out too bright in the game. `#387458` is the colour a picture shows, the material stores linear light, and the number was written without the conversion. It now matches the values in the game's own table. Numbers (`r,g,b`) are linear, as before.
+- Fixed: a colour without an alpha set the alpha to 1. The parameter keeps the alpha it has.
+
 ## 1.14.1 - 2026-12-26
 
 - Which mesh a skin draws is read from its blueprints now, not concluded from the textures it borrows. V-SHARED and
