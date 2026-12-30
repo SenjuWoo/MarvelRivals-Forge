@@ -1,6 +1,8 @@
 # STATE
 
-Version: 1.14.1, released. History: CHANGELOG.md and git tags; evidence: VALIDATION.md.
+Latest change, 1.14.2 (2026-12-29): see the top of `CHANGELOG.md`; evidence in `QUALITY.md`. The open rows of the audit of that day are in the bundle's `PLAN.md` (T01).
+
+Version: 1.14.2, released. History: CHANGELOG.md and git tags; evidence: VALIDATION.md.
 Updated: 2026-12-26
 Last known good: v1.14.1 (02cfe66), published 2026-12-26. Rollback: v1.14.0 (fd5254b).
 Game build verified: 1.1.4265000 (packages read back from it; 1.1.4228930 for the selftests and cooks).

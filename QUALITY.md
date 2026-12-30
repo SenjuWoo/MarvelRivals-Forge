@@ -4,15 +4,16 @@ How good the current version really is, scored from evidence. "Done" means the
 tasks are finished; this file says whether the result is good. Re-assess after
 every release or any change that touches what is scored here.
 
-Version: 1.14.1
-Commit: f7c9077
-Date: 2026-12-26
+Version: 1.14.2
+Commit: 7053b354dfb6
+Date: 2026-12-29
 Assessor: maintainer agent session, checked by a second agent. 1.14.1 reads from the skin blueprints which mesh a skin draws (all 298 skins without a mesh, VALIDATION.md v1.14.1), not reviewed by a second agent; 1.14.0 adds own copies of shared textures, recolour materials and V-SHARED, assessed from the VALIDATION.md v1.14.0 table (real game files) and `python tools/verify.py`; 1.13.0 works off eleven field notes; what it touches was re-assessed from the VALIDATION.md v1.13.0 table, with `mrforge selftest mesh --lobby` (exit 0, two meshes cooked in Unreal) and `python tools/verify.py` (exit 0); the rest stands from 1.11.0 (`python tools/verify.py --live`, exit 0 at 027bb11). Nothing was looked at in game by this release; the in-game evidence is that of earlier releases.
 Verdict: usable-with-gaps
 Bar: the community Marvel Rivals modding toolchain it wraps and competes with as a workflow: repak-rivals/retoc (packing), UAssetGUI/UAssetToolRivals (asset edits), FModel (export), the Project Galacta companion app, and hand-run Unreal 5.3 cooking - none of which offers a scripted extract -> edit -> build -> validate -> package loop with evidence tiers
 
 | Dimension | Score | Evidence |
 |---|---|---|
+| Hex colours in `mat set` (1.14.2) | 4 | compare: `#387458` gives 0.039546, 0.174647, 0.097587, the numbers the game's own table pairs with that hex; a colour without alpha keeps the material's. Not checked: the colour in a match. |
 | Works as asked (every requested feature, end to end) | 3 | run: `verify.py --live` (doctor + selftest texture/physics/sound on 1.1.4228930); run: `selftest mesh --lobby` (cook + validate, 2 meshes match vanilla bones, bind pose, slots); cmd: export sets of 324 catalogued skins against the 4228930 index: only the 7 two-body skins gain their pilot meshes, no Environment/IPAsset copy (an independent verifier caught that leak before release); run: a two-body skin exports all four body meshes (game + lobby) in 25 s, a skin whose mesh lives in the game-patch container exports, `--mesh` cooks one lobby mesh with 12 slots whose material refs equal vanilla. Gaps: nothing built on 4228930 looked at in game, `--new-match` not cooked in Unreal (offline test only), LOD0 only, no animation route, no Galacta authoring |
 | Output quality (look, feel, sound, craft against the bar) | 3 | user: texture, mesh, lobby chest jiggle and sound confirmed in game on older builds; user: the last field body mod accepted with a chest bump left unsolved (VALIDATION.md field reports); compare: cooked meshes ship LOD0 vs vanilla's 4 |
 | Robustness (errors, edge cases, bad input, other mods/apps) | 4 | cmd: the predicted order of 263 installed mods equals the loader's own mount list; `doctor` names mods built for an older game; V-NAMES lists the names behind a body that was missing in a match and passes its fixed build; run: a rebase stopped in any step can be repeated (test); run: a failed build leaves a marker that `validate` (V-BUILD), `package` and `deploy` refuse; V-INPUTS fails after an edit without a rebuild; a second Unreal cook waits on the project lock and stops with UE_PROJECT_BUSY naming the holder, and a waiter that loses the race for a dead holder's lock puts the winner's lock back (test); ambiguous texture names refused with the full keys; collapsed-mesh seam check 6.9 s instead of timing out, equal to brute force (test); cmd: live `conflicts --mine` against 263 installed mods (1.9.x) |
