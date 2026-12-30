@@ -5,7 +5,7 @@ tasks are finished; this file says whether the result is good. Re-assess after
 every release or any change that touches what is scored here.
 
 Version: 1.14.2
-Commit: 7053b354dfb6
+Commit: e22d792e3314
 Date: 2026-12-29
 Assessor: maintainer agent session, checked by a second agent. 1.14.1 reads from the skin blueprints which mesh a skin draws (all 298 skins without a mesh, VALIDATION.md v1.14.1), not reviewed by a second agent; 1.14.0 adds own copies of shared textures, recolour materials and V-SHARED, assessed from the VALIDATION.md v1.14.0 table (real game files) and `python tools/verify.py`; 1.13.0 works off eleven field notes; what it touches was re-assessed from the VALIDATION.md v1.13.0 table, with `mrforge selftest mesh --lobby` (exit 0, two meshes cooked in Unreal) and `python tools/verify.py` (exit 0); the rest stands from 1.11.0 (`python tools/verify.py --live`, exit 0 at 027bb11). Nothing was looked at in game by this release; the in-game evidence is that of earlier releases.
 Verdict: usable-with-gaps
